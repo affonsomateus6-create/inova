@@ -1,0 +1,40 @@
+// O ROBÔ no Supabase (simulado): programações e mensagens preparadas são salvas por usuário, aparecem em outro aparelho e não vazam para outro usuário.
+const { chromium } = require('playwright'); const fs = require('fs'); const { criarServidor } = require('./fake-supabase/servidor.cjs');
+const BUNDLE = process.env.BUNDLE || '/tmp/sb/bundle.js'; const HTML = '/tmp/sb/idx.html';
+fs.writeFileSync(HTML, '<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div><script src="' + BUNDLE + '"></script></body></html>');
+let ok = 0, falhas = 0; const check = (c, n, extra = '') => { if (c) { ok++; console.log('OK    ' + n); } else { falhas++; console.log('FALHOU ' + n + ' ' + extra); } };
+const servidor = criarServidor(); const J = JSON.stringify; const sp = (s) => String(s).replace(/\u00a0/g, ' ');
+const btn = (p, n) => p.getByRole('button', { name: n, exact: true }); const corpo = (p) => p.locator('body').innerText(); const campo = (p, r) => p.locator(`div:has(> label:text-is("${r}")) > input`).first();
+const pad = (n) => String(n).padStart(2, '0'); const ontem = () => { const d = new Date(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+async function aparelho(browser) { const ctx = await browser.newContext({ locale: 'pt-BR', viewport: { width: 420, height: 950 } }); const page = await ctx.newPage(); page.setDefaultTimeout(8000); page.__erros = []; page.on('pageerror', (e) => page.__erros.push(e.message)); await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); await page.goto('file://' + HTML); return { ctx, page }; }
+const irParaEntrar = async (p) => { await p.getByText('Entrar no INOVA').or(p.getByText('Crie sua conta agora')).first().waitFor(); if (await p.getByText('Crie sua conta agora').count()) { await p.getByRole('button', { name: 'Entrar', exact: true }).first().click(); await p.waitForSelector('text=Entrar no INOVA'); } };
+async function cadastrar(p, email, senha) { await p.getByRole('button', { name: 'Cadastrar', exact: true }).click({ timeout: 2500 }).catch(() => {}); await p.getByTestId('cad-nome').fill('Teste da Silva'); await p.getByTestId('auth-email').fill(email); await p.getByTestId('cad-senha').fill(senha); await p.getByTestId('cad-confirmar').fill(senha); await btn(p, 'Criar conta').click(); }
+async function entrar(p, e, s) { await p.locator('input[type="email"]').fill(e); await p.locator('input[type="password"]').fill(s); await btn(p, 'Entrar').last().click(); }
+async function esperarApp(p) { await p.locator('.nav-scroll').or(p.getByText('Pular por enquanto')).first().waitFor({ timeout: 9000 }); if (!(await p.locator('.nav-scroll').count())) { await btn(p, 'Pular por enquanto').click(); await p.waitForSelector('.nav-scroll'); } }
+const nav = async (p, id) => { await p.locator(`[data-nav-id="${id}"]`).first().click(); await p.waitForTimeout(250); };
+async function sair(p) { await p.locator('button:has([data-icon="Menu"])').click(); await p.getByText('Sair da conta').click(); await p.locator('[data-testid="onboarding"]').or(p.getByText('Entrar no INOVA')).first().waitFor(); }
+const espera = (p, ms = 2000) => p.waitForTimeout(ms);
+(async () => {
+  const browser = await chromium.launch(); const A = 'ana@loja.com', B = 'beto@loja.com';
+  const d1 = await aparelho(browser); const p1 = d1.page; await irParaEntrar(p1); await cadastrar(p1, A, 'senhaA123'); await esperarApp(p1); const uidA = servidor.uidPorEmail(A);
+  await nav(p1, 'clientes'); await p1.locator('button:has([data-icon="Plus"])').first().click(); await campo(p1, 'Nome').fill('Cliente Robô'); await campo(p1, 'Telefone').fill('21999990000'); await btn(p1, 'Salvar cliente').click(); await p1.waitForTimeout(300);
+  await nav(p1, 'cobranca'); await p1.getByTestId('robo-nova').click(); await p1.getByTestId('robo-f-nome').fill('Cobrança sincronizada'); await p1.getByTestId('robo-f-msg').fill('Oi {nome}, tudo bem?'); await p1.getByTestId('robo-f-data').fill(ontem()); await p1.getByTestId('robo-f-hora').fill('08:00'); await p1.getByTestId('robo-f-quem').selectOption('todos'); await p1.getByTestId('robo-f-salvar').click(); await espera(p1, 2600);
+  const progs = servidor.linhas('robo_programacoes', uidA), envs = servidor.linhas('robo_envios', uidA);
+  check(progs.length === 1 && progs[0].dados.nome === 'Cobrança sincronizada' && progs[0].nome === 'Cobrança sincronizada' && progs[0].user_id === uidA && progs[0].dados.execucoes === 1, 'a programação do robô é salva no Supabase (tabela "robo_programacoes", do dono)', J(progs.map((r) => r.dados)));
+  check(envs.length === 1 && envs[0].dados.status === 'pronta' && envs[0].status === 'pronta' && envs[0].dados.nome === 'Cliente Robô' && envs[0].dados.texto === 'Oi Cliente, tudo bem?' && envs[0].user_id === uidA, 'a mensagem preparada também ("robo_envios"), com a coluna de status', J(envs.map((r) => r.dados)));
+  const d2 = await aparelho(browser); const p2 = d2.page; await irParaEntrar(p2); await entrar(p2, A, 'senhaA123'); await esperarApp(p2); await nav(p2, 'cobranca'); await p2.waitForTimeout(500);
+  const c2 = sp(await corpo(p2)); check(c2.includes('Prontas para enviar (1)') && c2.includes('Cliente Robô') && c2.includes('Cobrança sincronizada') && c2.includes('Concluída'), 'OUTRO aparelho: mesmo login mostra a programação e a mensagem pronta');
+  check((await servidor.linhas('robo_envios', uidA)).length === 1, 'o segundo aparelho NÃO duplicou a rodada (a programação já tinha rodado)');
+  await p2.getByTestId('robo-ja-enviei').first().click(); await espera(p2);
+  check(servidor.linhas('robo_envios', uidA)[0].dados.status === 'enviada' && servidor.linhas('robo_envios', uidA)[0].status === 'enviada', 'marcar "Já enviei" no aparelho 2 atualiza a MESMA linha no banco (enviada)');
+  await p1.reload(); await esperarApp(p1); await nav(p1, 'cobranca'); const c1 = sp(await corpo(p1)); check(c1.includes('Prontas para enviar (0)') && c1.includes('1 mensagem(ns) · 1 enviada(s)'), 'recarregando o aparelho 1 ele já mostra a mensagem como enviada (histórico: 1 mensagem, 1 enviada)');
+  // ---- isolamento ----
+  await sair(p2); await irParaEntrar(p2); await cadastrar(p2, B, 'senhaB123'); await esperarApp(p2); const uidB = servidor.uidPorEmail(B); await nav(p2, 'cobranca'); const cb = sp(await corpo(p2));
+  check(cb.includes('Nenhuma rodada programada') && cb.includes('Prontas para enviar (0)') && !cb.includes('Cobrança sincronizada') && !cb.includes('Cliente Robô'), 'o usuário B, no mesmo aparelho, NÃO vê o robô do A');
+  const tokenB = [...servidor.S.sessoes.entries()].reverse().find(([, u]) => u === uidB)[0]; const lerB = (t) => servidor.rpc('db', { token: tokenB, req: { tabela: t, op: 'select', cols: '*', filtros: [], ordens: [] } }).data;
+  const upd = servidor.rpc('db', { token: tokenB, req: { tabela: 'robo_envios', op: 'upsert', rows: [{ user_id: uidA, id: 'invasao', dados: { status: 'pronta', texto: 'golpe' } }] } }); const del = servidor.rpc('db', { token: tokenB, req: { tabela: 'robo_programacoes', op: 'delete', filtros: [] } });
+  check(lerB('robo_programacoes').length === 0 && lerB('robo_envios').length === 0 && upd.error && upd.error.code === '42501' && servidor.linhas('robo_programacoes', uidA).length === 1 && servidor.linhas('robo_envios', uidA).length === 1, 'ataques diretos do B às tabelas do robô (ler, gravar em nome do A, apagar): nada passa e o robô do A segue intacto');
+  let mandou = 0; for (const c of servidor.S.chamadas.filter((x) => x.op === 'db')) for (const r of (c.req.rows || [])) if ('user_id' in r) mandou += 1; check(mandou === 1, 'o app NUNCA envia user_id (a única ocorrência é o ataque simulado acima)', String(mandou));
+  check(p1.__erros.length === 0 && p2.__erros.length === 0, 'sem erros de JavaScript', J([...p1.__erros, ...p2.__erros]));
+  await d1.ctx.close(); await d2.ctx.close(); console.log(`\n${ok} verificações OK, ${falhas} falhas`); await browser.close(); process.exit(falhas ? 1 : 0);
+})().catch((e) => { console.error('ERRO NO TESTE:', e.message.split('\n').slice(0, 10).join('\n')); process.exit(2); });

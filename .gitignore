@@ -1,0 +1,15 @@
+
+# Segredos: nunca versionar
+.env
+.env.*
+!.env.example
+
+# Dependências e builds (a Vercel instala e gera sozinha)
+node_modules/
+dist/
+.vercel/
+android/
+ios/
+functions/node_modules/
+*.log
+.DS_Store

@@ -1,0 +1,16 @@
+import * as M from '../src/modeloEtiqueta.js';
+let ok = 0, f = 0; const check = (c, n, x) => { if (c) { ok++; console.log('OK   ' + n); } else { f++; console.log('FALHOU ' + n, x ?? ''); } };
+const ids = ['40x30', '50x30', 'custom'];
+check(JSON.stringify(M.normalizarModelo(null, ids)) === JSON.stringify(M.MODELO_PADRAO), 'null → modelo padrão');
+check(JSON.stringify(M.normalizarModelo('lixo', ids)) === JSON.stringify(M.MODELO_PADRAO) && JSON.stringify(M.normalizarModelo([1], ids)) === JSON.stringify(M.MODELO_PADRAO), 'texto/lista → padrão');
+const m = M.normalizarModelo({ tamId: 'custom', largura: '60,5', altura: 40, mostrarNome: false, borda: 'grossa', fonte: 'serif', tamanhoTexto: 'grande', alinhamento: 'centro', precoEstilo: 'destaque' }, ids);
+check(m.tamId === 'custom' && m.largura === 60.5 && m.altura === 40 && m.mostrarNome === false && m.borda === 'grossa' && m.fonte === 'serif' && m.tamanhoTexto === 'grande' && m.alinhamento === 'centro' && m.precoEstilo === 'destaque', 'valores válidos são mantidos (inclusive vírgula decimal)', JSON.stringify(m));
+const r = M.normalizarModelo({ tamId: 'nao-existe', largura: 5000, altura: -3, mostrarPreco: 'sim', borda: 'x', fonte: 9, tamanhoTexto: 'gigante', alinhamento: 'topo', precoEstilo: '' }, ids);
+check(r.tamId === '40x30' && r.largura === 150 && r.altura === M.MODELO_PADRAO.altura && r.mostrarPreco === true && r.borda === 'nenhuma' && r.fonte === 'sans' && r.tamanhoTexto === 'medio' && r.alinhamento === 'esquerda' && r.precoEstilo === 'negrito', 'valores inválidos voltam ao padrão / limites', JSON.stringify(r));
+check(M.normalizarModelo({ largura: 3 }).largura === 20 && M.normalizarModelo({ altura: 2 }).altura === 15, 'largura/altura mínimas (20 × 15 mm)');
+check(M.validarModelo(M.MODELO_PADRAO) === '', 'modelo padrão é válido');
+const nada = { ...M.MODELO_PADRAO, mostrarNome: false, mostrarPreco: false, mostrarCodigo: false, mostrarNumero: false, mostrarEmpresa: true };
+check(M.validarModelo(nada, { temEmpresa: false }) !== '' && M.validarModelo(nada, { temEmpresa: true }) === '', 'sem nenhuma informação → erro; só a empresa (se existir) basta');
+check(M.modeloIgual({}, M.MODELO_PADRAO) && !M.modeloIgual({ borda: 'fina' }, M.MODELO_PADRAO), 'modeloIgual compara depois de normalizar');
+const j = JSON.parse(JSON.stringify(m)); check(JSON.stringify(M.normalizarModelo(j, ids)) === JSON.stringify(m), 'passa pelo banco (JSON) sem mudar');
+console.log(`\n${ok} OK, ${f} falhas`); process.exit(f ? 1 : 0);

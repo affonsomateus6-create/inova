@@ -1,0 +1,192 @@
+{
+  "_comentario": "Fonte ÚNICA do mapa de dados: chave do app -> tabela do Supabase. Tabela com 'leitura': true = o USUÁRIO só lê (quem grava é o servidor); hoje nenhuma. colunas: nome -> chave do json (texto).",
+  "entidades": [
+    {
+      "chave": "novix-clients",
+      "tabela": "clientes",
+      "colunas": {
+        "nome": "nome"
+      }
+    },
+    {
+      "chave": "novix-products",
+      "tabela": "produtos",
+      "colunas": {
+        "nome": "nome",
+        "codigo": "codigo"
+      }
+    },
+    {
+      "chave": "novix-sales",
+      "tabela": "vendas",
+      "colunas": {
+        "data": "data"
+      }
+    },
+    {
+      "chave": "novix-pedidos",
+      "tabela": "pedidos",
+      "colunas": {
+        "data": "data"
+      }
+    },
+    {
+      "chave": "novix-precos-compra",
+      "tabela": "precos_compra",
+      "colunas": {
+        "data": "data"
+      }
+    },
+    {
+      "chave": "novix-mov-estoque",
+      "tabela": "movimentos_estoque",
+      "colunas": {
+        "data": "data"
+      }
+    },
+    {
+      "chave": "novix-fornecedores",
+      "tabela": "fornecedores",
+      "colunas": {
+        "nome": "nome"
+      }
+    },
+    {
+      "chave": "novix-contas-pagar",
+      "tabela": "contas_pagar",
+      "colunas": {
+        "vencimento": "vencimento"
+      }
+    },
+    {
+      "chave": "novix-recebiveis",
+      "tabela": "recebiveis",
+      "colunas": {
+        "vencimento": "vencimento"
+      }
+    },
+    {
+      "chave": "novix-cobrancas",
+      "tabela": "cobrancas",
+      "colunas": {}
+    },
+    {
+      "chave": "novix-payments",
+      "tabela": "pagamentos",
+      "colunas": {
+        "data": "data"
+      }
+    },
+    {
+      "chave": "novix-investments",
+      "tabela": "investimentos",
+      "colunas": {
+        "nome": "nome"
+      }
+    },
+    {
+      "chave": "novix-funcionarios",
+      "tabela": "funcionarios",
+      "colunas": {
+        "nome": "nome"
+      }
+    },
+    {
+      "chave": "novix-tap-orders",
+      "tabela": "pedidos_tap",
+      "colunas": {}
+    },
+    {
+      "chave": "novix-cenarios",
+      "tabela": "cenarios",
+      "colunas": {
+        "nome": "nome"
+      }
+    },
+    {
+      "chave": "novix-robo-programacoes",
+      "tabela": "robo_programacoes",
+      "colunas": {
+        "nome": "nome"
+      }
+    },
+    {
+      "chave": "novix-robo-envios",
+      "tabela": "robo_envios",
+      "colunas": {
+        "status": "status"
+      }
+    },
+    {
+      "chave": "novix-categorias",
+      "tabela": "categorias",
+      "colunas": {
+        "nome": "nome"
+      }
+    },
+    {
+      "chave": "novix-retiradas",
+      "tabela": "retiradas_pessoais",
+      "colunas": {
+        "data": "data"
+      }
+    },
+    {
+      "chave": "novix-entradas-caixa",
+      "tabela": "entradas_caixa",
+      "colunas": {
+        "data": "data"
+      }
+    },
+    {
+      "chave": "novix-orcamentos",
+      "tabela": "orcamentos",
+      "colunas": {
+        "data": "criadoEm"
+      }
+    },
+    {
+      "chave": "novix-pedidos-venda",
+      "tabela": "pedidos_venda",
+      "colunas": {
+        "data": "criadoEm"
+      }
+    },
+    {
+      "chave": "novix-boletos",
+      "tabela": "boletos",
+      "colunas": {
+        "vencimento": "vencimento"
+      }
+    },
+    {
+      "chave": "novix-custos-producao",
+      "tabela": "custos_producao",
+      "colunas": {
+        "data": "data"
+      }
+    },
+    {
+      "chave": "novix-despesas-equipe",
+      "tabela": "despesas_equipe",
+      "colunas": {
+        "data": "data"
+      }
+    }
+  ],
+  "config": [
+    "novix-settings",
+    "novix-protecao",
+    "novix-acessos"
+  ],
+  "perfil": "novix-account",
+  "locais": [
+    "novix-lang",
+    "novix-tema",
+    "novix-onb-draft",
+    "novix-plano-cache",
+    "novix-users",
+    "novix-legado-adotado",
+    "novix-token"
+  ]
+}

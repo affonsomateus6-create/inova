@@ -1,0 +1,9 @@
+{
+  "appId": "com.novix.app",
+  "appName": "INOVA",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}

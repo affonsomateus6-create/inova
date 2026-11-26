@@ -1,0 +1,8 @@
+{"feito_em":"2026-11-26T07:47:50Z","projeto":"inova01 (meykcckydjhqsqupqdhy)","obs":"Cópia da CONFIGURAÇÃO antes da migração 0019. Sem dados pessoais. A 0019 só adiciona proteções: não altera nem apaga dados dos clientes. Para voltar atrás: supabase/migrations/0019_desfazer.sql. O backup completo do banco (dados) é o do próprio Supabase (Database → Backups).",
+"contagens":{"usuarios":3,"perfis":3,"admins":0,"assinaturas":0,"testes_gratis":2},
+"assinatura_config":{"id":true,"teste_dias":7,"dias_tolerancia":3,"teste_habilitado":true,"folga_renovacao_horas":24,"limitar_plano_inicial":true},
+"assinatura_planos":[{"plano":"inicial","nome":"Inicial","ordem":1,"ativo":true,"valor_centavos":4700},{"plano":"medio","nome":"Médio","ordem":2,"ativo":true,"valor_centavos":8900},{"plano":"avancado","nome":"Avançado","ordem":3,"ativo":true,"valor_centavos":13700}],
+"assinatura_ciclos":[{"plano":"inicial","ciclo":"semestral","valor_centavos":25662},{"plano":"inicial","ciclo":"anual","valor_centavos":47376},{"plano":"medio","ciclo":"semestral","valor_centavos":48594},{"plano":"medio","ciclo":"anual","valor_centavos":89712},{"plano":"avancado","ciclo":"semestral","valor_centavos":74802},{"plano":"avancado","ciclo":"anual","valor_centavos":138096}],
+"checkout_urls_configuradas":false,
+"tabelas_com_TRUNCATE_TRIGGER_REFERENCES_antes":["boletos","categorias","custos_producao","despesas_equipe","entradas_caixa","orcamentos","pedidos_venda","retiradas_pessoais"],
+"migracoes_aplicadas_antes":19}

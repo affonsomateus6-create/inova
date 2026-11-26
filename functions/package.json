@@ -1,0 +1,16 @@
+{
+  "name": "inova-functions",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "engines": { "node": "20" },
+  "scripts": {
+    "test": "node testes/rodar.mjs",
+    "semear": "node scripts/semear.js",
+    "admin": "node scripts/definir-admin.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.6.0",
+    "firebase-functions": "^6.0.1"
+  }
+}

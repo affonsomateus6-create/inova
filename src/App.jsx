@@ -369,6 +369,7 @@ function NovixAppInner() {
   // frase de cima da tela de planos: explica POR QUE a pessoa chegou ali (recurso trancado ou limite do plano)
   const subtituloPlanos = (foco) => (!foco ? '' : String(foco).startsWith('limite_') ? T('Você chegou ao limite do seu plano. Escolha um plano maior para continuar.') : T('{0} faz parte de um plano superior. Escolha um plano para liberar.', [rotuloRecurso(foco)]));
   const usarRecurso = (id, acao) => { if (podeUsar(id)) acao(); else abrirPlanos(id); };
+  useEffect(() => { const h = (e) => abrirPlanos((e && e.detail && e.detail.foco) || null); window.addEventListener('inova:abrir-planos', h); return () => window.removeEventListener('inova:abrir-planos', h); });   // cartões de outros arquivos (leitor de código de barras) pedem a tela de planos por aqui
   const [tapAtivoId, setTapAtivoId] = useState(null);
   const desktop = useDesktop();
   const [boasVindasLegacy, setBoasVindasLegacy] = useState(null);
@@ -1227,7 +1228,7 @@ function NovixAppInner() {
         </div>
       )}
 
-      {desktop && <Sidebar NAV={NAVVis} tab={tab} onSelect={irParaAba} alertas={alertas} onSettings={ehFunc ? undefined : () => setSettingsOpen(true)} onSair={gateAtivo ? sairDoAcesso : undefined} modoFunc={ehFunc} nome={ehFunc ? funcAtual.nome : (account.nome || account.email)} bloqueadas={bloqueadasMap} podeBloquear={protAtiva && !trancado} onBloquear={protecaoCtl.bloquear} />}
+      {desktop && <Sidebar NAV={NAVVis} tab={tab} onSelect={irParaAba} alertas={alertas} onSettings={ehFunc ? undefined : () => setSettingsOpen(true)} onSair={gateAtivo ? sairDoAcesso : undefined} modoFunc={ehFunc} nome={ehFunc ? funcAtual.nome : (account.nome || account.email)} bloqueadas={bloqueadasMap} podeBloquear={protAtiva && !trancado} onBloquear={protecaoCtl.bloquear} onTrocarPlano={modoSb && !ehFunc && account.loggedIn ? () => abrirPlanos(null) : undefined} />}
 
       <div className="inova-main" data-testid="area-principal" style={{ flex: 1, minWidth: 0, paddingBottom: desktop ? 0 : 'calc(84px + env(safe-area-inset-bottom, 0px))' }}>
       {!desktop && tab !== 'dashboard' && (
@@ -1302,7 +1303,7 @@ function NovixAppInner() {
               <button onClick={() => setSaleModal(true)} style={{ width: '100%', background: 'rgb(255, 255, 255)', color: 'rgb(107, 31, 216)', border: 'none', borderRadius: 14, padding: '15px 0', fontWeight: 800, fontSize: 14.5, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, position: 'relative', boxShadow: '0 14px 28px -12px rgba(20,0,60,.6)' }}>
                 <Plus size={17} /> {t('hero.newSale')}
               </button>
-              <button data-testid="abrir-caixa-leitor" onClick={() => setCaixaAberto(true)} disabled={products.length === 0} style={{ width: '100%', marginTop: 10, background: 'rgba(255,255,255,.16)', color: 'white', border: '1.5px solid rgba(255,255,255,.45)', borderRadius: 14, padding: '12px 0', fontWeight: 700, fontSize: 13.5, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, position: 'relative', opacity: products.length === 0 ? 0.55 : 1, fontFamily: 'inherit' }}>
+              <button data-testid="abrir-caixa-leitor" onClick={() => usarRecurso('scanner', () => setCaixaAberto(true))} disabled={products.length === 0} style={{ width: '100%', marginTop: 10, background: 'rgba(255,255,255,.16)', color: 'white', border: '1.5px solid rgba(255,255,255,.45)', borderRadius: 14, padding: '12px 0', fontWeight: 700, fontSize: 13.5, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, position: 'relative', opacity: products.length === 0 ? 0.55 : 1, fontFamily: 'inherit' }}>
                 <IconeBarras size={17} /> {T('Venda com leitor de código de barras')}
               </button>
               <button data-testid="abrir-historico-vendas" onClick={() => { setTab('produtos'); setProdVisao('vendas'); }} style={{ width: '100%', marginTop: 10, background: 'transparent', color: 'white', border: 'none', padding: '8px 0 0', fontWeight: 700, fontSize: 13, cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 3 }}>
@@ -1478,7 +1479,7 @@ function NovixAppInner() {
             {prodVisao === 'giro' && <GiroView sales={sales} products={products} onAbrirProduto={(p) => setProductModal(p)} />}
             {prodVisao === 'lista' && <>
             <EstoqueGraficos products={products} />
-            <CodigosHub onAbrir={(aba) => (aba === 'etiquetas' ? usarRecurso('etiquetas', () => setCodigosView({ aba, n: Date.now() })) : setCodigosView({ aba, n: Date.now() }))} />
+            <CodigosHub onAbrir={(aba) => (aba === 'etiquetas' ? usarRecurso('etiquetas', () => setCodigosView({ aba, n: Date.now() })) : (aba === 'escanear' || aba === 'vender') ? usarRecurso('scanner', () => setCodigosView({ aba, n: Date.now() })) : setCodigosView({ aba, n: Date.now() }))} />
             {produtosVencendoLista.length > 0 && (
               <div style={{ background: 'var(--k-white-bg,white)', borderRadius: 14, border: '1px solid var(--k-f0eefa-line,#F0EEFA)', padding: 4, marginBottom: 16, overflow: 'hidden' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 14px 10px' }}>
@@ -1827,7 +1828,7 @@ function NovixAppInner() {
         </div>
       </div>
       </div>
-      {!desktop && <BottomNav NAV={NAVVis} tab={tab} onSelect={irParaAba} alertas={alertas} bloqueadas={bloqueadasMap} onSettings={ehFunc ? undefined : () => setSettingsOpen(true)} onSair={ehFunc ? sairDoAcesso : undefined} modoFunc={ehFunc} />}
+      {!desktop && <BottomNav NAV={NAVVis} tab={tab} onSelect={irParaAba} alertas={alertas} bloqueadas={bloqueadasMap} onSettings={ehFunc ? undefined : () => setSettingsOpen(true)} onSair={ehFunc ? sairDoAcesso : undefined} modoFunc={ehFunc} onTrocarPlano={modoSb && !ehFunc && account.loggedIn ? () => abrirPlanos(null) : undefined} />}
 
       {clientModal && (
         <ClientForm data={clientModal} onSave={saveClient} onClose={() => setClientModal(null)} />
@@ -5591,6 +5592,9 @@ const I18N_TXT = {
     "Funcionário excluído.": "Employee deleted.",
     "Sair": "Sign out",
     "Trocar de usuário": "Switch user",
+    "Trocar de plano": "Change plan",
+    "Trocar plano": "Change plan",
+    "Leitor de código de barras": "Barcode scanner",
     "Ajustes": "Settings",
     "Acesso de funcionários": "Employee access",
     "Escreva o nome do funcionário.": "Write the employee's name.",
@@ -7487,6 +7491,9 @@ const I18N_TXT = {
     "Funcionário excluído.": "Empleado eliminado.",
     "Sair": "Salir",
     "Trocar de usuário": "Cambiar de usuario",
+    "Trocar de plano": "Cambiar de plan",
+    "Trocar plano": "Cambiar plan",
+    "Leitor de código de barras": "Lector de código de barras",
     "Ajustes": "Ajustes",
     "Acesso de funcionários": "Acceso de empleados",
     "Escreva o nome do funcionário.": "Escribe el nombre del empleado.",
@@ -9256,7 +9263,7 @@ const itemLateral = (ativo) => ({
 });
 
 // ---------------- Computador: menu na esquerda ----------------
-function Sidebar({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, nome, bloqueadas = {}, podeBloquear, onBloquear }) {
+function Sidebar({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, nome, bloqueadas = {}, podeBloquear, onBloquear, onTrocarPlano }) {
   const { efetivo, alternar } = useTema();
   const escuro = efetivo === 'escuro';
   return (
@@ -9284,6 +9291,11 @@ function Sidebar({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, no
         })()}
       </nav>
       <div style={{ borderTop: '1px solid var(--k-f0eefa-line,#F0EEFA)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {onTrocarPlano && (
+          <button type="button" data-testid="botao-trocar-plano" className="inova-nav-item" onClick={onTrocarPlano} style={{ ...itemLateral(false), color: PURPLE_TEXT, fontWeight: 800 }}>
+            <RotateCcw size={18} /> <span>{T('Trocar de plano')}</span>
+          </button>
+        )}
         {podeBloquear && (
           <button type="button" data-testid="botao-bloquear" className="inova-nav-item" onClick={onBloquear} style={itemLateral(false)}>
             <Lock size={18} /> <span>{T('Bloquear agora')}</span>
@@ -9317,7 +9329,7 @@ function Sidebar({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, no
 }
 
 // ---------------- Celular: menu embaixo ----------------
-function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, bloqueadas = {} }) {
+function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, bloqueadas = {}, onTrocarPlano }) {
   const ref = useRef(null);
   const primeiraVez = useRef(true);
   const [borda, setBorda] = useState({ esq: false, dir: true });
@@ -9344,11 +9356,16 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
   return (
     <nav data-testid="menu-inferior" aria-label={T('Menu principal')} style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 40, background: 'rgba(255,255,255,.92)', WebkitBackdropFilter: 'saturate(1.5) blur(16px)', backdropFilter: 'saturate(1.5) blur(16px)', borderTop: '1px solid var(--k-f0eefa-line,#F0EEFA)', paddingBottom: 'env(safe-area-inset-bottom, 0px)', boxShadow: '0 -8px 28px -10px rgba(31,27,51,0.16)' }}>
       <div style={{ display: 'flex', alignItems: 'stretch' }}>
-        {(onSettings || onSair) && (
+        {(onSettings || onSair || onTrocarPlano) && (
           <div style={{ flex: '0 0 auto', display: 'flex', alignItems: 'center', padding: '4px 2px 4px 6px', borderRight: '1px solid var(--k-f0eefa-line,#F0EEFA)' }}>
             <button type="button" data-testid={modoFunc ? 'botao-sair-acesso' : 'botao-config'} aria-label={modoFunc ? T('Sair') : T('Configurações')} onClick={modoFunc ? onSair : onSettings} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, border: 'none', background: 'none', padding: '9px 10px 7px', cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5, fontWeight: 700, color: 'var(--k-8a84a0-text,#8A84A0)', minWidth: 56 }}>
               {modoFunc ? <LogOut size={21} /> : <Menu size={22} data-testid="icone-menu" />}<span>{modoFunc ? T('Sair') : T('Ajustes')}</span>
             </button>
+            {onTrocarPlano && (
+              <button type="button" data-testid="botao-trocar-plano" aria-label={T('Trocar de plano')} onClick={onTrocarPlano} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, border: 'none', background: 'none', padding: '9px 8px 7px', cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5, fontWeight: 800, color: PURPLE_TEXT, minWidth: 56 }}>
+                <RotateCcw size={21} /><span>{T('Trocar plano')}</span>
+              </button>
+            )}
           </div>)}
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
         <div ref={ref} onScroll={medir} className="nav-scroll" style={{ position: 'relative', display: 'flex', overflowX: 'auto', padding: '4px 6px', scrollSnapType: 'x proximity' }}>
@@ -9873,7 +9890,7 @@ const PLANO_CACHE_MS = 72 * 3600e3;   // sem internet: usa a última confirmaç�
 const rotuloRecurso = (id) => ({
   orcamentos: T('Orçamentos e pedidos'), dashboard: T('Início (painel)'), clientes: T('Clientes'), produtos: T('Produtos'), cobranca: T('Cobranças'), financeiro: T('Financeiro'), investimentos: T('Investimentos'),
   contas: T('Contas a pagar e receber'), fornecedores: T('Fornecedores e pedidos'), equipe: T('Equipe e folha'), cartao_tap: T('Cartão na maquininha do celular (Tap to Pay)'),
-  etiquetas: T('Etiquetas de produtos'), exportar_dados: T('Exportar dados'), protecao_senha: T('Proteção do financeiro por senha'), cofre: T('Cofre de documentos'), simulador: T('Simulador de crescimento'), robo_mensagens: T('Robô de cobrança'), acesso_funcionarios: T('Acesso de funcionários'),
+  scanner: T('Leitor de código de barras'), etiquetas: T('Etiquetas de produtos'), exportar_dados: T('Exportar dados'), protecao_senha: T('Proteção do financeiro por senha'), cofre: T('Cofre de documentos'), simulador: T('Simulador de crescimento'), robo_mensagens: T('Robô de cobrança'), acesso_funcionarios: T('Acesso de funcionários'),
 }[id] || id);
 
 function calcularAcessoPlano({ assinatura, planos, config, agora }) {
@@ -10039,7 +10056,7 @@ function TelaRecursoExclusivo({ recurso, planosLista, onVerPlanos }) {
       <div data-testid="recurso-titulo" style={{ fontSize: 21, fontWeight: 800, letterSpacing: '-0.02em', color: PC.txt, lineHeight: 1.25, marginBottom: 8 }}>{T('Você encontrou um recurso exclusivo para assinantes')}</div>
       <div style={{ fontSize: 13.5, fontWeight: 700, color: PURPLE_TEXT, marginBottom: 6 }}>{rotuloRecurso(recurso)}</div>
       <div style={{ fontSize: 13.5, color: PC.mut, lineHeight: 1.55, marginBottom: 22 }}>{T('Este recurso faz parte do plano {0}. Conheça todos os nossos planos e libere agora.', [nomeAlvo])}</div>
-      <button type="button" data-testid="recurso-upgrade" style={{ ...btnPrimary, width: '100%', padding: '15px 20px', letterSpacing: '.06em', textTransform: 'uppercase' }} onClick={onVerPlanos}>{T('Assinar')}</button>
+      <button type="button" data-testid="recurso-upgrade" style={{ ...btnPrimary, width: '100%', padding: '15px 20px', letterSpacing: '.06em', textTransform: 'uppercase' }} onClick={onVerPlanos}>{planoLimitado() ? T('Trocar de plano') : T('Assinar')}</button>
     </div>
   );
 }

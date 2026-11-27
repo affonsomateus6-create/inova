@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { limparCodigo, codigoValido, desenharCodigo, barrasSvg, MODULO_MIN_MM, pareceGtinComErro, tipoDoCodigo } from './codigoBarras.js';
 import { MODELO_PADRAO, TAM_TEXTO, FONTES, normalizarModelo, validarModelo, LIMITES } from './modeloEtiqueta.js';
 import { lerImagemCinza, rgbaParaCinza } from './leitorImagem.js';
+import { recursoLiberado, pedirPlano } from './planoRecursos.js';
 import { acharPorCodigo, codigoDeBarrasDe, validarBarcode, gerarCodigoParaProduto, comCodigo, codigosRepetidos, carrinhoAdicionar, carrinhoAlterar, carrinhoRemover, carrinhoResumo, FORMAS_CAIXA } from './estoqueCodigos.js';
 
 let K = {};   // kit do app: T, brl, Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, PixPaymentFlow
@@ -656,7 +657,7 @@ export function CodigosModulo({ inicial = 'escanear', onClose, ...ctx }) {
   const [aba, setAba] = useState(inicial); const [selEtiquetas, setSelEtiquetas] = useState(ctx.preSelecionados || []);
   useEffect(() => { setAba(inicial); }, [inicial]);
   const irEtiquetas = (ids) => { ctx.guardarEtiquetas(() => { setSelEtiquetas(ids || []); setAba('etiquetas'); }); };
-  const abrir = (id) => { if (id === 'etiquetas') irEtiquetas(selEtiquetas); else setAba(id); };
+  const abrir = (id) => { if (id === 'etiquetas') irEtiquetas(selEtiquetas); else if ((id === 'escanear' || id === 'vender') && !recursoLiberado('scanner')) pedirPlano('scanner'); else setAba(id); };   // leitor de código de barras = plano Médio ou maior
   return (
     <K.Modal title={t('Código de barras e etiquetas')} onClose={onClose} wide>
       <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
@@ -685,7 +686,7 @@ export function CampoCodigoBarras({ form, setForm, products }) {
           <input data-testid="produto-barcode" style={{ ...K.inputStyle, fontFamily: 'ui-monospace, Menlo, Consolas, monospace' }} autoComplete="off" spellCheck={false} placeholder={t('Leia com o leitor, digite ou gere')} value={form.barcode || ''} onChange={e => setForm({ ...form, barcode: e.target.value.replace(/\s+/g, ''), codigoInterno: undefined })} />
           <button type="button" data-testid="produto-gerar-codigo" onClick={gerar} style={{ ...K.btnGhost, padding: '10px 12px', whiteSpace: 'nowrap', fontSize: 13 }}>{form.barcode ? t('Trocar por código novo') : t('Gerar código de barras')}</button>
         </div>
-        <button type="button" data-testid="produto-escanear" onClick={() => setLendo(x => !x)} style={{ ...(lendo ? K.btnGhost : K.btnPrimary), width: '100%', marginTop: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><IconeCamera size={16} />{lendo ? t('Cancelar leitura') : t('Escanear o código do produto com a câmera')}</button>
+        <button type="button" data-testid="produto-escanear" onClick={() => { if (!recursoLiberado('scanner')) { pedirPlano('scanner'); return; } setLendo(x => !x); }} style={{ ...(lendo ? K.btnGhost : K.btnPrimary), width: '100%', marginTop: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><IconeCamera size={16} />{lendo ? t('Cancelar leitura') : t('Escanear o código do produto com a câmera')}</button>
         {lendo && <div style={{ marginTop: 8 }}><CapturaCodigo onLido={lerPelaCamera} compacto autoIniciar /></div>}
         {!v.ok && v.erro === 'formato' && <div data-testid="produto-barcode-erro" style={{ fontSize: 12, color: ERRO, marginTop: 6 }}>{t('Use só letras, números e símbolos comuns, sem espaços (até 64 caracteres).')}</div>}
         {!v.ok && v.erro === 'duplicado' && <div data-testid="produto-barcode-erro" style={{ fontSize: 12, color: ERRO, marginTop: 6 }}>{t('Este código já é do produto "{0}". Cada código só pode ter um produto.', [v.produto.nome])}</div>}

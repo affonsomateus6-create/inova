@@ -43,6 +43,8 @@ const semLimite = (a) => a.limitar === false || a.limitarInicial === false;
 export const planoLimitado = (a = atual) => !!a && a.estado === "assinante" && (a.plano === "inicial" || a.plano === "medio") && !semLimite(a);
 // true = pode usar.
 export function recursoLiberado(id, a = atual) { return !planoLimitado(a) || RECURSOS_POR_PLANO[a.plano].includes(id); }
+// Pede à tela principal para abrir a escolha de planos (quem não tem acesso ao controle de planos, como os cartões de código de barras, avisa por aqui).
+export function pedirPlano(foco = null) { try { window.dispatchEvent(new CustomEvent('inova:abrir-planos', { detail: { foco } })); } catch (e) { /* sem janela: nada a fazer */ } }
 export const proximoPlano = (p) => ORDEM_PLANOS[ORDEM_PLANOS.indexOf(p) + 1] || null;
 // Menor plano que abre esse recurso (para dizer "faz parte do plano Médio / Avançado").
 export const planoMinimoDoRecurso = (id) => ORDEM_PLANOS.find((p) => p === "avancado" || RECURSOS_POR_PLANO[p].includes(id));

@@ -107,15 +107,15 @@ begin
   r := r || jsonb_build_object('t','plano','teste','plano rebaixado pode APAGAR (e exportar) o que e dele','pass',n=1);
   insert into public.clientes (id,dados) select 'c'||g,'{"nome":"x"}'::jsonb from generate_series(1,30) g;
   begin insert into public.clientes (id,dados) values ('c31','{"nome":"x"}'); ok:=true; s:=''; exception when others then ok:=false; s:=sqlstate||':'||sqlerrm; end;
-  r := r || jsonb_build_object('t','limite','teste','Inicial: 31o cliente recusado (limite 30)','pass',not ok and s like '23514:limite_do_plano%','erro',s);
+  r := r || jsonb_build_object('t','limite','teste','Inicial SEM LIMITE: 31o cliente gravado','pass',ok,'erro',s);
   begin update public.clientes set dados='{"nome":"editado"}' where id='c30'; get diagnostics n=row_count; ok:=n=1; exception when others then ok:=false; end;
   r := r || jsonb_build_object('t','limite','teste','Inicial no limite ainda EDITA clientes que ja tem','pass',ok);
   insert into public.produtos (id,dados) select 'p'||g,'{"nome":"x"}'::jsonb from generate_series(1,20) g;
   begin insert into public.produtos (id,dados) values ('p21','{}'); ok:=true; exception when others then ok:=false; end;
-  r := r || jsonb_build_object('t','limite','teste','Inicial: 21o produto recusado (limite 20)','pass',not ok);
+  r := r || jsonb_build_object('t','limite','teste','Inicial SEM LIMITE: 21o produto gravado','pass',ok);
   insert into public.vendas (id,dados) select 'v'||g, jsonb_build_object('data',mes,'valor',1) from generate_series(1,50) g;
   begin insert into public.vendas (id,dados) values ('v51', jsonb_build_object('data',mes)); ok:=true; exception when others then ok:=false; end;
-  r := r || jsonb_build_object('t','limite','teste','Inicial: 51a venda do mes recusada (limite 50)','pass',not ok);
+  r := r || jsonb_build_object('t','limite','teste','Inicial SEM LIMITE: 51a venda do mes gravada','pass',ok);
   -- C = Medio
   execute 'reset role'; execute format(sw, uc, uc); execute 'set local role authenticated';
   begin insert into public.investimentos (id,dados) values ('i1','{}'); ok:=true; exception when others then ok:=false; end;
@@ -124,7 +124,7 @@ begin
   r := r || jsonb_build_object('t','plano','teste','Medio NAO grava Fornecedores (Avancado)','pass',not ok);
   insert into public.clientes (id,dados) select 'c'||g,'{"nome":"x"}'::jsonb from generate_series(1,70) g;
   begin insert into public.clientes (id,dados) values ('c71','{}'); ok:=true; exception when others then ok:=false; end;
-  r := r || jsonb_build_object('t','limite','teste','Medio: 71o cliente recusado (limite 70)','pass',not ok);
+  r := r || jsonb_build_object('t','limite','teste','Medio SEM LIMITE: 71o cliente gravado','pass',ok);
   -- B = Avancado
   execute 'reset role'; execute format(sw, ub, ub); execute 'set local role authenticated';
   begin insert into public.fornecedores (id,dados) values ('f1','{}'); insert into public.orcamentos (id,dados) values ('o1','{}'); insert into public.funcionarios (id,dados) values ('fu1','{}'); ok:=true; exception when others then ok:=false; s:=sqlerrm; end;

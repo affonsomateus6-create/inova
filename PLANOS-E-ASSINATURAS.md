@@ -9,11 +9,11 @@
 | Preço | **R$ 47,00 / mês** | **R$ 89,00 / mês** | **R$ 137,00 / mês** |
 | Cobrança | Assinatura mensal recorrente na Cakto | idem | idem |
 | Abre | Início (painel de faturamento), Clientes, Cobranças (controle de fiado), Produtos | Tudo do Inicial + Financeiro (relatório financeiro), leitor de código de barras, **Investimentos** e **cartão na maquininha (InfinitePay)** | Tudo do INOVA |
-| Limites | **30 clientes, 20 produtos, 50 vendas por mês** | **70 clientes, 35 produtos, 100 vendas por mês** | Sem limite |
+| Limites | **Sem limite** de clientes, produtos e vendas | **Sem limite** | **Sem limite** |
 | Trancado | Financeiro, scanner, Orçamentos, Contas a pagar, Fornecedores, Equipe, Cofre e Boletos, Simulador, Investimentos, cartão na maquininha (InfinitePay), robô de cobrança | Orçamentos e pedidos, Contas a pagar, Fornecedores, Equipe, Cofre e Boletos, Simulador, robô de cobrança | — |
 
 ## Tela de planos: funções com ícone e diferenças em destaque
-Cada cartão de plano mostra: **descrição do plano** (logo abaixo do preço), a lista **"O que está incluso"** com **um ícone por função**, e os **limites** (30/20/50, 70/35/100, sem limite).
+Cada cartão de plano mostra: **descrição do plano** (logo abaixo do preço), a lista **"O que está incluso"** com **um ícone por função**, (os planos **não têm limite** de clientes, produtos nem vendas: o texto de limites saiu da tela).
 * **Inicial (R$ 47):** Controle de vendas, Cadastro de produtos, Cadastro de clientes, Controle de estoque, Relatórios, Meios de pagamento, Histórico de vendas, Registro de vendas.
 * **Médio (R$ 89):** tudo do Inicial + Integração do INOVA com o computador, Integração com a InfinitePay, Leitor de código de barras, Investimentos.
 * **Avançado (R$ 137):** tudo do Médio + Cadastro de funcionários, Senha para pessoa com acesso restrito, Fornecedores, Simulador, Orçamentos.
@@ -27,10 +27,9 @@ Cada cartão de plano mostra: **descrição do plano** (logo abaixo do preço), 
 * As **perguntas iniciais** (onboarding) só aparecem para **conta criada hoje** que ainda não respondeu nem pulou. Quem já tinha cadastro nunca mais as vê, nem entrando em outro aparelho (`resolverEntrada` em `src/App.jsx`).
 
 * A tela trancada diz **qual plano libera aquilo** ("faz parte do plano Médio" ou "do plano Avançado").
-* Quando o plano chega ao limite, o app avisa, abre o **Meu Plano** para o upgrade e **não grava** o item novo. Quem já passou do limite (por exemplo, veio de teste grátis) **não perde nada**: só não consegue cadastrar mais.
-* Vendas por mês: um carrinho com vários produtos conta como **uma** venda. Acréscimos em venda já feita não contam de novo.
-* **Os números de limite do Inicial (30/20/50) e do Médio (70/35/100) e a divisão das telas entre os planos foram uma proposta minha**: ajuste em `src/planoRecursos.js` (`LIMITES_POR_PLANO` e `RECURSOS_POR_PLANO`, um lugar só).
-* **Os limites são aplicados no app**, não no banco. O banco decide **quem tem plano**; o app decide o que mostrar e quantos itens deixa cadastrar. Quem ler/gravar direto na API do Supabase, fora do app, não esbarra nos limites de quantidade.
+* **Todos os planos são sem limite de quantidade** (clientes, produtos, vendas por mês): isso vale no app e no banco (migração `0022_sem_limites_de_quantidade.sql`). O que diferencia os planos são as **telas e funções** de cada um.
+* A divisão das telas entre os planos fica em `src/planoRecursos.js` (`RECURSOS_POR_PLANO`, um lugar só). Para voltar a limitar quantidade: preencher `LIMITES_POR_PLANO` ali e reaplicar o corpo de `inova_limite_plano` da migração 0020.
+* O banco decide **quem tem plano** e barra a gravação das telas pagas (Médio e Avançado); o leitor de código de barras é barrado só no app.
 * Teste grátis de 7 dias: opcional, uma vez por pessoa, liga/desliga em **Clientes e Assinaturas → Configurações**. Durante o teste tudo fica liberado.
 * A limitação dos planos Inicial e Médio pode ser desligada em Configurações (`limitar_plano_inicial`).
 * Cobrança **Mensal, Semestral ou Anual**. O **Mensal não tem desconto**; o **Semestral tem 9%** e o **Anual tem 16%** de desconto sobre o mensal: total = mensal × meses × (100 − desconto) ÷ 100, em centavos (Inicial: R$ 256,62 em 6 meses ou **R$ 473,76 em 12**; Médio: R$ 485,94 ou **R$ 897,12**; Avançado: R$ 748,02 ou **R$ 1.380,96**). A tela mostra o equivalente por mês no anual (R$ 39,48 / R$ 74,76 / R$ 115,08), o total da cobrança e **quanto o cliente economiza** (Inicial R$ 90,24, Médio R$ 170,88, Avançado R$ 263,04 por ano). Os valores mudam na hora ao trocar de plano ou de ciclo. O cálculo está em `totalCiclo`, `descontoCiclo`, `economiaCiclo` e `porMesCiclo` (`src/planoRecursos.js`) e no banco (`assinatura_ciclos`, migrations `0015` e `0017`).

@@ -11,7 +11,7 @@ Este é o guia do que **você** precisa fazer. O código, o banco e as duas fun�
 ## 0. Como funciona (resumo de 30 segundos)
 
 1. Pessoa abre o link (site ou WhatsApp) → cria conta (nome, e-mail, telefone, senha). A **origem** (`site` ou `whatsapp`) fica gravada.
-2. Vê os três planos lado a lado, com o que cada um inclui (Inicial: até 30 clientes, 20 produtos e 50 vendas/mês, fiado e painel; Médio: até 70 clientes, 35 produtos e 100 vendas/mês, financeiro e scanner; Avançado: tudo, sem limites): **Inicial R$ 47/mês, Médio R$ 89/mês e Avançado R$ 137/mês** (ou o teste grátis de 7 dias, se estiver habilitado e ela ainda não usou).
+2. Vê os três planos lado a lado, com o que cada um inclui (Inicial: fiado, clientes, produtos e painel; Médio: + financeiro, scanner, investimentos e InfinitePay; Avançado: tudo; nenhum plano tem limite de quantidade): **Inicial R$ 47/mês, Médio R$ 89/mês e Avançado R$ 137/mês** (ou o teste grátis de 7 dias, se estiver habilitado e ela ainda não usou).
 3. Escolhe **Mensal, Semestral ou Anual** no topo da tela de planos e toca em **ASSINAR** no plano → o app pede ao banco um *checkout* (um código ligado ao usuário e ao plano/ciclo) e **abre direto o pagamento da Cakto** (não há mais tela intermediária)
 4. Paga. A Cakto envia o aviso (webhook) para a função `cakto-webhook`, que confere a assinatura, acha o cliente, grava a assinatura e o pagamento
    e só então marca o acesso no banco.
@@ -190,7 +190,7 @@ que a Cakto manda no aviso**. Se o código vier diferente, o aviso **não libera
 * O código de oferta e o retorno do `sck`/`callback` (que liga o pagamento ao usuário) **podem variar**. Se o aviso não trouxer esse código, o sistema tenta
   ligar pelo **e-mail confirmado**; se também falhar, o pagamento fica como **vínculo pendente** (Alertas) e você usa o botão **Vincular** — nunca libera por palpite.
 * **Upgrade (Inicial → Médio/Avançado, Médio → Avançado)** cria uma segunda assinatura na Cakto. O sistema mostra o alerta; você cancela a antiga manualmente.
-* O limite de recursos dos planos Inicial e Médio é aplicado **no app** (esconde/bloqueia telas). Os dados do cliente seguem protegidos por RLS por conta.
+* As telas de cada plano são barradas no banco (Médio e Avançado) e no app (esconde/bloqueia telas). Os dados do cliente seguem protegidos por RLS por conta.
 * Anti-abuso do teste: e-mail e telefone. Quem usar e-mail e telefone novos consegue outro teste (não existe forma 100% segura sem cartão).
 * A versão de demonstração usa Supabase simulado; só o app publicado na Vercel conversa com o banco real.
 

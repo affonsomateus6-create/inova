@@ -1,10 +1,11 @@
 // O QUE CADA PLANO ABRE E QUANTO CADA UM PERMITE (lado do app; o banco decide QUEM tem plano, o app só decide o que mostrar).
 //  • teste grátis e Avançado: tudo, sem limite.
-//  • Inicial (R$ 47):  Início, Clientes, Cobranças (fiado) e Produtos — com limites menores.
-//  • Médio (R$ 89):    tudo do Inicial + Scanner, Financeiro, Investimentos e InfinitePay (cobrança no cartão) — com limites maiores.
-//  • Avançado (R$ 137): tudo do INOVA, sem limites.
+//  • Inicial (R$ 47):  Início, Clientes, Cobranças (fiado) e Produtos.
+//  • Médio (R$ 89):    tudo do Inicial + Scanner, Financeiro, Investimentos e InfinitePay (cobrança no cartão).
+//  • Avançado (R$ 137): tudo do INOVA.
+//  • NENHUM plano tem limite de clientes, produtos ou vendas (a mudança vale também no banco: migração 0022).
 // O administrador pode desligar a limitação em "Clientes e Assinaturas > Configurações" (assinatura_config.limitar_plano_inicial; vale para Inicial e Médio).
-// Para mudar um número ou uma tela: mude só aqui (a tela de planos e as mensagens leem daqui). Quem já tem mais do que o limite não perde nada: só não consegue cadastrar mais.
+// Para mudar uma tela: mude só aqui (a tela de planos e as mensagens leem daqui).
 export const ORDEM_PLANOS = ["inicial", "medio", "avancado"];
 export const NOME_PLANO = { inicial: "Inicial", medio: "Médio", avancado: "Avançado" };
 export const PRECO_PADRAO_CENTAVOS = { inicial: 4700, medio: 8900, avancado: 13700 };
@@ -28,10 +29,8 @@ export const FUNCOES_NIVEL = {
 export const FUNCOES_DO_PLANO = (id) => ORDEM_PLANOS.slice(0, ORDEM_PLANOS.indexOf(id) + 1).map((n) => ({ plano: n, funcoes: FUNCOES_NIVEL[n] }));
 const BASE = ["dashboard", "clientes", "cobranca", "produtos"];
 export const RECURSOS_POR_PLANO = { inicial: BASE, medio: [...BASE, "scanner", "financeiro", "investimentos", "cartao_tap"] };   // Avançado: tudo (não precisa de lista)
-export const LIMITES_POR_PLANO = {
-  inicial: { clientes: 30, produtos: 20, vendasMes: 50 },
-  medio: { clientes: 70, produtos: 35, vendasMes: 100 },
-};
+// Limites de quantidade: NENHUM (todos os planos são sem limite). Para voltar a limitar, preencha aqui e desfaça a migração 0022 no banco.
+export const LIMITES_POR_PLANO = { inicial: {}, medio: {} };
 export const RECURSOS_INICIAL = RECURSOS_POR_PLANO.inicial;
 export const LIMITES_INICIAL = LIMITES_POR_PLANO.inicial;
 
@@ -51,7 +50,7 @@ export const planoMinimoDoRecurso = (id) => ORDEM_PLANOS.find((p) => p === "avan
 
 // Limite de quantidade: {bloqueado, limite, plano, proximo}. `quantidade` = quantos já existem (para vendasMes: quantas vendas no mês).
 export function conferirLimite(tipo, quantidade, a = atual) {
-  if (!planoLimitado(a) || !(tipo in LIMITES_POR_PLANO[a.plano])) return { bloqueado: false, limite: null, plano: a ? a.plano || null : null, proximo: null };
+  if (!planoLimitado(a) || !LIMITES_POR_PLANO[a.plano] || !(tipo in LIMITES_POR_PLANO[a.plano])) return { bloqueado: false, limite: null, plano: a ? a.plano || null : null, proximo: null };
   const limite = LIMITES_POR_PLANO[a.plano][tipo];
   return { bloqueado: (Number(quantidade) || 0) >= limite, limite, plano: a.plano, proximo: proximoPlano(a.plano) };
 }

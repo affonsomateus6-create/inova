@@ -10,13 +10,11 @@ const sql = ler('supabase/migrations/0019_seguranca_servidor.sql');
 const mapa = JSON.parse(ler('src/tabelasSupabase.json')); const tabelas = new Set(mapa.entidades.map((e) => e.tabela));
 const arvore = (dir) => fs.readdirSync(path.join(raiz, dir), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? (d.name === 'legado-firebase' ? [] : arvore(path.join(dir, d.name))) : [path.join(dir, d.name)]));
 
-await t('limites do plano no BANCO = limites que o app mostra (clientes, produtos, vendas do mês)', () => {
-  const corpo = sql.slice(sql.indexOf('function public.inova_limite_do_plano'), sql.indexOf('function public.inova_exigir_plano'));
-  for (const plano of ['inicial', 'medio']) {
-    const bloco = corpo.match(new RegExp("when '" + plano + "' then case p_tipo when 'clientes' then (\\d+) when 'produtos' then (\\d+) when 'vendasMes' then (\\d+)"));
-    assert.ok(bloco, 'bloco do plano ' + plano + ' não encontrado no SQL');
-    assert.deepEqual([+bloco[1], +bloco[2], +bloco[3]], [LIMITES_POR_PLANO[plano].clientes, LIMITES_POR_PLANO[plano].produtos, LIMITES_POR_PLANO[plano].vendasMes], 'limites do ' + plano);
-  }
+await t('SEM limites de quantidade: o app não limita e a migração 0022 deixa a trava do banco passar tudo', () => {
+  assert.deepEqual(LIMITES_POR_PLANO, { inicial: {}, medio: {} }, 'o app não pode ter limite de quantidade');
+  const m22 = ler('supabase/migrations/0022_sem_limites_de_quantidade.sql');
+  assert.ok(/create or replace function public\.inova_limite_plano\(\)[\s\S]*begin\s+return new;\s+end/.test(m22), 'inova_limite_plano precisa só devolver new');
+  assert.ok(!/limite_do_plano/.test(m22.replace(/--[^\n]*/g, '')), 'a trava não pode mais recusar por limite');
 });
 const listaGatilho = (min) => { const m = sql.match(new RegExp("foreach t in array array\\[([^\\]]+)\\] loop\\s+execute format\\('drop trigger if exists inova_exigir_plano on public\\.%I', t\\);\\s+execute format\\('create trigger inova_exigir_plano[^;]+%L\\)', t, '" + min + "'\\)")); return m ? m[1].match(/'([a-z_]+)'/g).map((x) => x.replace(/'/g, '')) : null; };
 await t('telas pagas no BANCO: Médio = Investimentos/Custos/Cartão; Avançado = Fornecedores, Orçamentos, Equipe...', () => {

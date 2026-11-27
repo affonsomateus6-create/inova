@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import * as store from "./storage-shim";
 import { diasRestantes } from "./acessoService";
 import { abrirCheckout, listarPlanos, listarCiclos } from "./assinaturaService";
-import { LIMITES_POR_PLANO, FUNCOES_DO_PLANO, ORDEM_PLANOS, NOME_PLANO, PRECO_PADRAO_CENTAVOS, CICLOS, MESES_CICLO, descontoCiclo, DESCONTO_CICLO, totalCiclo, porMesCiclo, economiaCiclo } from "./planoRecursos";
+import { FUNCOES_DO_PLANO, ORDEM_PLANOS, NOME_PLANO, PRECO_PADRAO_CENTAVOS, CICLOS, MESES_CICLO, descontoCiclo, DESCONTO_CICLO, totalCiclo, porMesCiclo, economiaCiclo } from "./planoRecursos";
 
 // Planos para MOSTRAR (nome e preço oficiais: Inicial R$ 47, Médio R$ 89 e Avançado R$ 137 por mês). Se o banco responder, vale o dele.
 // O pagamento NÃO usa estes dados: o link do checkout vem do banco (inova_iniciar_checkout), já amarrado a esta conta.
@@ -16,7 +16,6 @@ const T = {
     descPlano: {"inicial": "Para organizar vendas, estoque e clientes do seu negócio.", "medio": "Para quem vende mais e quer conectar a maquininha, o computador e o leitor de código de barras.", "avancado": "Para negócios com equipe: acesso com senha, fornecedores, orçamentos e simulador."},
     tudo: {"medio": "Tudo do Inicial", "avancado": "Tudo do Médio"}, novo: {"medio": "Só no Médio (o que muda)", "avancado": "Só no Avançado (o que muda)"},
     incluso: "O que está incluso", novoSel: "NOVO",
-    lim: {"inicial": "Limites: até {0} clientes, {1} produtos e {2} vendas por mês.", "medio": "Limites: até {0} clientes, {1} produtos e {2} vendas por mês.", "avancado": "Sem limite de clientes, produtos e vendas."},
     semestral: "Semestral", anual: "Anual", renovadoSem: "Renovado a cada 6 meses", renovadoAnu: "Renovado a cada ano", total: "{0} no total", off: "{0}% OFF", melhorPreco: "Melhor preço", descNota: "Plano anual com {0}% de desconto", economiza: "Você economiza {0}", economizaTotal: "Economia de {0} no plano anual", planoAtual: "Seu plano atual", tituloTela: "Planos", fechar: "Fechar", 
     mensal: "Mensal", renovado: "Renovado a cada mês", selRec: "Selecione uma recorrência:", termos: "Ao assinar, você concorda com os termos de uso e a política de privacidade do INOVA. Você pode cancelar quando quiser e continua usando até o fim do período já pago.", planoDe: "Plano {0}", assinarPlano: "Assinar plano {0}", voltarPlanos: "Voltar para os planos",
     tituloNovo: "Como você quer começar?", subNovo: "Assine um plano agora ou experimente grátis por 7 dias. Depois do teste, é preciso assinar para continuar.",
@@ -37,7 +36,6 @@ const T = {
     descPlano: {"inicial": "To organize your sales, stock and customers.", "medio": "For those who sell more and want to connect the card machine, the computer and the barcode scanner.", "avancado": "For businesses with a team: password access, suppliers, quotes and simulator."},
     tudo: {"medio": "Everything in Starter", "avancado": "Everything in Medium"}, novo: {"medio": "Only in Medium (what changes)", "avancado": "Only in Advanced (what changes)"},
     incluso: "What is included", novoSel: "NEW",
-    lim: {"inicial": "Limits: up to {0} customers, {1} products and {2} sales per month.", "medio": "Limits: up to {0} customers, {1} products and {2} sales per month.", "avancado": "No limit on customers, products and sales."},
     semestral: "Semiannual", anual: "Annual", renovadoSem: "Renews every 6 months", renovadoAnu: "Renews every year", total: "{0} in total", off: "{0}% OFF", melhorPreco: "Best price", descNota: "Annual plan with {0}% off", economiza: "You save {0}", economizaTotal: "Save {0} with the annual plan", planoAtual: "Your current plan", tituloTela: "Plans", fechar: "Close", 
     mensal: "Monthly", renovado: "Renews every month", selRec: "Select a billing period:", termos: "By subscribing, you agree to INOVA's terms of use and privacy policy. You can cancel anytime and keep using it until the end of the period you already paid.", planoDe: "{0} plan", assinarPlano: "Subscribe to {0} plan", voltarPlanos: "Back to plans",
     tituloNovo: "How do you want to start?", subNovo: "Subscribe to a plan now or try it free for 7 days. After the trial you need a plan to keep going.",
@@ -58,7 +56,6 @@ const T = {
     descPlano: {"inicial": "Para organizar las ventas, el stock y los clientes de tu negocio.", "medio": "Para quien vende más y quiere conectar la terminal, la computadora y el lector de código de barras.", "avancado": "Para negocios con equipo: acceso con contraseña, proveedores, presupuestos y simulador."},
     tudo: {"medio": "Todo lo del Inicial", "avancado": "Todo lo del Médio"}, novo: {"medio": "Solo en el Médio (lo que cambia)", "avancado": "Solo en el Avanzado (lo que cambia)"},
     incluso: "Qué incluye", novoSel: "NUEVO",
-    lim: {"inicial": "Límites: hasta {0} clientes, {1} productos y {2} ventas por mes.", "medio": "Límites: hasta {0} clientes, {1} productos y {2} ventas por mes.", "avancado": "Sin límite de clientes, productos y ventas."},
     semestral: "Semestral", anual: "Anual", renovadoSem: "Se renueva cada 6 meses", renovadoAnu: "Se renueva cada año", total: "{0} en total", off: "{0}% OFF", melhorPreco: "Mejor precio", descNota: "Plan anual con {0}% de descuento", economiza: "Ahorras {0}", economizaTotal: "Ahorro de {0} con el plan anual", planoAtual: "Tu plan actual", tituloTela: "Planes", fechar: "Cerrar", 
     mensal: "Mensual", renovado: "Se renueva cada mes", selRec: "Selecciona una recurrencia:", termos: "Al suscribirte, aceptas los términos de uso y la política de privacidad de INOVA. Puedes cancelar cuando quieras y sigues usando hasta el final del período ya pagado.", planoDe: "Plan {0}", assinarPlano: "Suscribirme al plan {0}", voltarPlanos: "Volver a los planos",
     tituloNovo: "¿Cómo quieres empezar?", subNovo: "Suscríbete a un plan ahora o prueba gratis por 7 días. Después de la prueba necesitas un plan para seguir.",
@@ -140,7 +137,6 @@ export default function TelaAcesso({ estado, email, acesso, onIniciar, onVerific
     return () => { clearInterval(i); document.removeEventListener("visibilitychange", vis); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [espera]);
-  const limTxt = (id) => { const lim = LIMITES_POR_PLANO[id] || {}; return ((t.lim || {})[id] || "").replace("{0}", lim.clientes).replace("{1}", lim.produtos).replace("{2}", lim.vendasMes); };
   const precoDe = (p, c) => {     // total do período e valor por mês (oficial do banco; senão a conta do desconto)
     if (c === "mensal") return { total: p.centavos, porMes: p.centavos };
     const row = ciclos.find((x) => x.plano === p.id && x.ciclo === c);
@@ -169,7 +165,6 @@ export default function TelaAcesso({ estado, email, acesso, onIniciar, onVerific
               <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{proprio.funcoes.map((f) => <Item key={f} f={f} destaque />)}</ul>
             </div>
           </>}
-        <div data-testid={"acesso-limites-" + id} style={{ fontSize: 11.5, color: "#6B6580", lineHeight: 1.45, marginTop: 10 }}>{limTxt(id)}</div>
       </div>);
   };
   let titulo = t.tituloFim, sub = t.subFim;

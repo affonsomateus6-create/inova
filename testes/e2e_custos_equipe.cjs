@@ -107,11 +107,12 @@ const dinheiro = (s) => { const m = String(s).replace(/\s/g, ' ').match(/R\$ ([\
   check(await tid(p1, 'desp-item').count() === 3 && dinheiro(await tid(p1, 'desp-total-geral').innerText()) === 57 && dinheiro(await tid(p1, 'desp-total-lista').innerText()) === 57, 'João: Alimentação 25 + Passagem 12 + Alimentação 20 = total R$ 57,00');
   const porTipo = (await tid(p1, 'desp-por-tipo').innerText()).replace(/\s/g, ' '); check(porTipo.includes('Alimentação: R$ 45,00') && porTipo.includes('Passagem de ônibus: R$ 12,00'), 'resumo por tipo: Alimentação R$ 45,00 e Passagem R$ 12,00', porTipo);
   let dd = despDb(); check(dd.length === 3 && dd.every((x) => x.funcionarioId && x.data === hojeISO) && dd.reduce((a, x) => a + x.valor, 0) === 57 && dd.some((x) => x.tipo === 'passagem' && x.descricao === 'Ônibus'), 'gravado no banco: 3 despesas do João (tipo, descrição, valor, data)', J(dd));
-  await despesa('ajuda_custo', 'Ajuda de custo antiga', '30', '2026-10-20');
-  check(await tid(p1, 'desp-item').count() === 3 && dinheiro(await tid(p1, 'desp-total-geral').innerText()) === 87, 'despesa de outubro não aparece no mês atual, mas entra no total geral (R$ 87,00)');
+  const mesPassado = (() => { const d = new Date(); const m = new Date(d.getFullYear(), d.getMonth() - 1, 20); return m.getFullYear() + '-' + String(m.getMonth() + 1).padStart(2, '0') + '-20'; })();   // sempre o mês ANTERIOR ao de hoje (não pode ser uma data fixa)
+  await despesa('ajuda_custo', 'Ajuda de custo antiga', '30', mesPassado);
+  check(await tid(p1, 'desp-item').count() === 3 && dinheiro(await tid(p1, 'desp-total-geral').innerText()) === 87, 'despesa do mês passado não aparece no mês atual, mas entra no total geral (R$ 87,00)');
   await tid(p1, 'desp-modo-todos').click(); check(await tid(p1, 'desp-item').count() === 4 && dinheiro(await tid(p1, 'desp-total-lista').innerText()) === 87, 'histórico completo: as 4 despesas, R$ 87,00');
   await p1.screenshot({ path: SAIDA + '/03-despesas-joao.png' });
-  await tid(p1, 'desp-modo-mes').click(); await p1.getByRole('button', { name: 'Mês anterior' }).last().click(); await p1.waitForTimeout(300); check(await tid(p1, 'desp-item').count() === 1 && dinheiro(await tid(p1, 'desp-total-lista').innerText()) === 30, 'consulta por mês: voltando para outubro só aparece a de R$ 30,00');
+  await tid(p1, 'desp-modo-mes').click(); await p1.getByRole('button', { name: 'Mês anterior' }).last().click(); await p1.waitForTimeout(300); check(await tid(p1, 'desp-item').count() === 1 && dinheiro(await tid(p1, 'desp-total-lista').innerText()) === 30, 'consulta por mês: voltando para o mês anterior só aparece a de R$ 30,00');
   await p1.getByRole('button', { name: 'Próximo mês' }).last().click(); await p1.waitForTimeout(300);
   // editar e excluir
   await tid(p1, 'desp-editar').first().click(); await tid(p1, 'desp-valor').fill('27,50'); await tid(p1, 'desp-salvar').click(); await p1.waitForTimeout(900);

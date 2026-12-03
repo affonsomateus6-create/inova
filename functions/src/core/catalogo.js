@@ -16,7 +16,7 @@ export const RECURSOS = [
   { id: 'exportar_dados', grupo: 'funcao', rotulo: 'Exportar dados' },
   { id: 'protecao_senha', grupo: 'funcao', rotulo: 'Proteção do financeiro por senha' },
   { id: 'cofre', grupo: 'modulo', rotulo: 'Cofre de documentos' },
-  { id: 'simulador', grupo: 'modulo', rotulo: 'Simulador de crescimento' },
+  { id: 'caixa', grupo: 'modulo', rotulo: 'Caixa (abrir, fechar e conferir)' },
   { id: 'robo_mensagens', grupo: 'modulo', rotulo: 'Robô de cobrança' },
   { id: 'acesso_funcionarios', grupo: 'recurso', rotulo: 'Acesso de funcionários' },
 ];
@@ -28,7 +28,7 @@ const so = (lista) => Object.fromEntries(IDS_RECURSOS.map(id => [id, lista.inclu
 // ofertaId e checkoutUrl ficam VAZIOS até você criar as ofertas na Cakto e preencher no painel administrativo: sem eles o app mostra
 // os planos e os preços, mas o botão de assinar avisa que o pagamento ainda não foi habilitado.
 //  • INICIAL: só o essencial de ESTOQUE (Produtos) e de FATURAMENTO DE CLIENTES (Clientes, Cobranças e o
-//    Início para registrar vendas). Sem financeiro, contas, fornecedores, equipe, cofre, simulador nem funções extras.
+//    Início para registrar vendas). Sem financeiro, contas, fornecedores, equipe, cofre, caixa nem funções extras.
 //  • AVANÇADO: todos os recursos (todo recurso novo do catálogo entra aqui automaticamente).
 export const PLANOS_PADRAO = {
   inicial: {
@@ -39,7 +39,7 @@ export const PLANOS_PADRAO = {
   },
   avancado: {
     id: 'avancado', nome: 'Avançado', ordem: 2, ativo: true, destaque: true,
-    descricao: 'Tudo do INOVA: estoque, clientes, finanças, equipe, documentos e simulador, para decidir com segurança e crescer.',
+    descricao: 'Tudo do INOVA: estoque, clientes, finanças, equipe, documentos e caixa, para decidir com segurança e crescer.',
     periodos: { mensal: { precoCentavos: 17500, ofertaId: '39gcapd', checkoutUrl: 'https://pay.cakto.com.br/39gcapd', upgradeDe: {} } },  // oferta criada na Cakto (R$ 175,00/mês). ofertaId = código do link; confira no painel da Cakto se o webhook manda o mesmo código.
     recursos: so(IDS_RECURSOS),
   },

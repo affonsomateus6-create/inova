@@ -39,7 +39,7 @@ teste('PLANOS: valores e conteúdo do app (vitrine) = servidor; Inicial R$ 89,90
   assert.equal(PLANOS_PADRAO.inicial.periodos.mensal.precoCentavos, 8990); assert.equal(PLANOS_PADRAO.avancado.periodos.mensal.precoCentavos, 17500);
   const inclui = (id) => Object.entries(PLANOS_PADRAO[id].recursos).filter(([, v]) => v).map(([k]) => k);
   assert.deepEqual(inclui('inicial').sort(), ['clientes', 'cobranca', 'dashboard', 'produtos'], 'Inicial: só estoque (Produtos) e faturamento de clientes (Início, Clientes, Cobranças); o robô de cobrança é do Avançado');
-  for (const fora of ['financeiro', 'investimentos', 'contas', 'fornecedores', 'equipe', 'cofre', 'simulador', 'cartao_tap', 'etiquetas', 'exportar_dados', 'protecao_senha', 'acesso_funcionarios']) assert.equal(PLANOS_PADRAO.inicial.recursos[fora], false, 'Inicial não inclui ' + fora);
+  for (const fora of ['financeiro', 'investimentos', 'contas', 'fornecedores', 'equipe', 'cofre', 'caixa', 'cartao_tap', 'etiquetas', 'exportar_dados', 'protecao_senha', 'acesso_funcionarios']) assert.equal(PLANOS_PADRAO.inicial.recursos[fora], false, 'Inicial não inclui ' + fora);
   assert.deepEqual(inclui('avancado').sort(), [...IDS_RECURSOS].sort(), 'Avançado inclui TODOS os recursos'); assert.ok(Object.values(PLANOS_PADRAO.avancado.recursos).every(Boolean));
 });
 teste('PLANOS: Inicial e Avançado mensais têm link da Cakto; todo recurso tem explicação; a função de melhor preço da IA não existe mais', () => {

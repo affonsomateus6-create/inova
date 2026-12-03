@@ -172,6 +172,13 @@
       "colunas": {
         "data": "data"
       }
+    },
+    {
+      "chave": "novix-caixas",
+      "tabela": "caixas",
+      "colunas": {
+        "data": "abertoData"
+      }
     }
   ],
   "config": [

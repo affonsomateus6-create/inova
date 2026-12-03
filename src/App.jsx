@@ -21,6 +21,8 @@ import { souAdmin } from './assinaturaService.js';
 import { acessoAtual, recursoLiberado, planoLimitado, conferirLimite, contarVendasDoMes, planoMinimoDoRecurso, NOME_PLANO } from './planoRecursos.js';
 import { querCadastro } from './origem.js';
 import { I18N_ASSINATURA } from './i18nAssinatura.js';
+import { CaixaModule, usarKitCaixa } from './CaixaUI.jsx';
+import { I18N_CAIXA } from './i18nCaixa.js';
 import { usarKit, CodigosHub, CodigosModulo, CampoCodigoBarras, barcodeInvalido, finalizarFormProduto, CaixaLeitorModal, IconeBarras } from './CodigosBarrasUI.jsx';
 import { registrarEntrada, gerarCodigoParaProduto, gerarCodigosEmLote, finalizarCarrinho, codigoDeBarrasDe } from './estoqueCodigos.js';
 
@@ -220,6 +222,7 @@ usarKitAssinatura({ T: (a, b) => T(a, b), Modal, Field, inputStyle, btnPrimary, 
 usarKitBoletos({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, ConfirmDialog, EmptyState, fmtData: (d) => fmtData(d), hojeLocal: () => hojeLocal(), uid: () => uid() });
 usarKitOrcamentos({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, ConfirmDialog, EmptyState, fmtData: (d) => fmtData(d), hojeLocal: () => hojeLocal(), uid: () => uid(), nowHM: () => nowHM(), comprimirFoto: (f, m, q) => comprimirFoto(f, m, q), zap: { disponivel: ZAP.whatsappDiretoDisponivel, status: ZAP.statusWhatsapp, conectar: ZAP.conectarWhatsapp, desconectar: ZAP.desconectarWhatsapp, enviar: ZAP.enviarOrcamentoWhatsapp, base64: ZAP.bytesParaBase64 } });
 usarKitGestao({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, SegTabs, EmptyState, ConfirmDialog, fmtData: (d) => fmtData(d), hojeLocal: () => hojeLocal(), uid: () => uid(), nowHM: () => nowHM() });
+usarKitCaixa({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, SegTabs, EmptyState, fmtData: (d) => fmtData(d), uid: () => uid() });
 usarKitCustos({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, SegTabs, EmptyState, ConfirmDialog, fmtData: (d) => fmtData(d), hojeLocal: () => hojeLocal(), rotuloMes: (m) => eqRotuloMes(m) });
 
 function MetricCard({ label, value, sub, icon: Icon }) {
@@ -313,7 +316,7 @@ function NovixAppInner() {
   const [onbDraft, setOnbDraft, onbDraftLoaded] = useStore('novix-onb-draft', null);
   const [tapOrders, setTapOrders, tapOrdersLoaded] = useStore('novix-tap-orders', []);
   const [funcionarios, setFuncionarios, funcionariosLoaded] = useStore('novix-funcionarios', []);
-  const [cenarios, setCenarios, cenariosLoaded] = useStore('novix-cenarios', []);   // cenários salvos do simulador
+  const [caixas, setCaixas, caixasLoaded] = useStore('novix-caixas', []);   // caixas abertos/fechados (aba Caixa)
   const [progsRobo, setProgsRobo, progsRoboLoaded] = useStore('novix-robo-programacoes', []);   // robô de cobrança: o que está programado
   const [enviosRobo, setEnviosRobo, enviosRoboLoaded] = useStore('novix-robo-envios', []);   // robô de cobrança: mensagens preparadas / enviadas
   const [protecaoRaw, setProtecaoStore, protecaoLoaded] = useStore('novix-protecao', null);
@@ -434,7 +437,7 @@ function NovixAppInner() {
   const [rankingFim, setRankingFim] = useState(todayISO());
   const [rankingAberto, setRankingAberto] = useState(true);
 
-  const loaded = clientsLoaded && productsLoaded && salesLoaded && paymentsLoaded && investmentsLoaded && settingsLoaded && accountLoaded && usersLoaded && cobrancasLoaded && contasPagarLoaded && recebiveisLoaded && fornecedoresLoaded && pedidosLoaded && movEstoqueLoaded && precosCompraLoaded && categoriasLoaded && retiradasLoaded && entradasCaixaLoaded && custosProducaoLoaded && despesasEquipeLoaded && orcamentosLoaded && pedidosVendaLoaded && boletosLoaded && onbDraftLoaded && langLoaded && tapOrdersLoaded && funcionariosLoaded && protecaoLoaded && planoCacheLoaded && cenariosLoaded;
+  const loaded = clientsLoaded && productsLoaded && salesLoaded && paymentsLoaded && investmentsLoaded && settingsLoaded && accountLoaded && usersLoaded && cobrancasLoaded && contasPagarLoaded && recebiveisLoaded && fornecedoresLoaded && pedidosLoaded && movEstoqueLoaded && precosCompraLoaded && categoriasLoaded && retiradasLoaded && entradasCaixaLoaded && custosProducaoLoaded && despesasEquipeLoaded && orcamentosLoaded && pedidosVendaLoaded && boletosLoaded && onbDraftLoaded && langLoaded && tapOrdersLoaded && funcionariosLoaded && protecaoLoaded && planoCacheLoaded && caixasLoaded;
 
   // Robô de cobrança: na hora marcada prepara as mensagens (se o app estava fechado, assim que abrir). Roda ao abrir, a cada 30 s e ao voltar para a aba.
   const roboRef = useRef(null); roboRef.current = { progs: progsRobo, envios: enviosRobo, clients, sales, payments, ctx: { pix: settings.pixKey || '', loja: account.nomeLoja || '' }, cobradosHoje: roboCobradosHoje(cobrancasEnviadas, enviosRobo, todayISO()) };
@@ -1187,7 +1190,7 @@ function NovixAppInner() {
     { id: 'fornecedores', label: t('nav.suppliers'), icon: Truck },
     { id: 'equipe', label: t('nav.team'), icon: Briefcase },
     { id: 'cofre', label: T('Cofre'), icon: Archive },
-    { id: 'simulador', label: T('Simulador'), icon: Calculator },
+    { id: 'caixa', label: T('Caixa'), icon: Calculator },
   ];
   const alertas = { cobranca: !!(isEndOfMonth && clientesDevendo.some(c => !jaCobradoEsteMes(c.id))) || enviosRobo.some(e => e.status === 'pronta') };
   const irParaAba = (id) => { setTab(id === 'robo' ? 'cobranca' : id); setSelectedClientId(null); };
@@ -1751,7 +1754,7 @@ function NovixAppInner() {
         )}
         {tabRender === 'orcamentos' && <OrcamentosModule orcamentos={orcamentos} setOrcamentos={setOrcamentos} pedidos={pedidosVenda} setPedidos={setPedidosVenda} clients={clients} products={products} empresa={O_limparEmpresa(settings.empresa)} setEmpresa={(e) => setSettings(st => ({ ...st, empresa: e }))} loja={account.nomeLoja || ''} notify={showToast} />}
         {tabRender === 'cofre' && <CofreComBoletos boletos={boletos} setBoletos={setBoletos} contasPagar={contasPagar} setContasPagar={setContasPagar} fornecedores={fornecedores} cofre={{ escopo: cofreEscopo(account.email), vinculos: vinculosCofre, senhaAtiva: protAtiva && areaProtegida(protecao, 'cofre'), onProteger: () => setSettingsOpen(true), notify: showToast }} />}
-        {tabRender === 'simulador' && <SimuladorModule sales={sales} products={products} contasPagar={contasPagar} funcionarios={funcionarios} cenarios={cenarios} setCenarios={setCenarios} />}
+        {tabRender === 'caixa' && <CaixaModule caixas={caixas} setCaixas={setCaixas} sales={sales} payments={payments} entradas={entradasCaixa} retiradas={retiradas} clients={clients} products={products} onEntrada={adicionarEntrada} onRetirada={adicionarRetirada} quem={ehFunc ? funcAtual.nome : ''} notificar={showToast} />}
 
         {tabRender === 'financeiro' && (
           <>
@@ -5431,10 +5434,8 @@ const I18N_TXT = {
     "Você continua usando o plano até {0}, o fim do período já pago. Depois disso a conta perde os recursos do plano. O cancelamento não gera reembolso automático.": "You keep using the plan until {0}, the end of the period already paid. After that the account loses the plan's features. Canceling does not trigger an automatic refund.",
     "Manter plano": "Keep plan",
     "Cofre": "Vault",
-    "Simulador": "Simulator",
     "Notas, contratos e documentos guardados": "Invoices, contracts and stored documents",
     "Cofre de documentos": "Document vault",
-    "Simulador de crescimento": "Growth simulator",
     "Notas fiscais": "Invoices",
     "Comprovantes": "Receipts",
     "Contratos": "Contracts",
@@ -5549,7 +5550,6 @@ const I18N_TXT = {
     "Despesas fixas: contas a pagar do período, exceto \"Mercadorias / Fornecedores\" e \"Salários / Equipe\" (já contados à parte).": "Fixed expenses: bills in the period, except \"Goods / Suppliers\" and \"Salaries / Team\" (counted separately).",
     "Folha: salários e bônus do mês atual da aba Equipe, sem encargos.": "Payroll: salaries and bonuses for the current month from the Team tab, without payroll taxes.",
     "É uma estimativa com premissas simples (ex.: o custo por unidade não muda e os demais custos ficam iguais). Não é previsão nem aconselhamento financeiro.": "This is an estimate with simple assumptions (e.g. unit cost does not change and other costs stay the same). It is not a forecast or financial advice.",
-    "Registre algumas vendas para liberar o simulador.": "Record a few sales to unlock the simulator.",
     "Vendas": "Sales",
     "Variação nas vendas (%)": "Change in sales (%)",
     "Mudar o preço de um produto": "Change a product's price",
@@ -5644,7 +5644,7 @@ const I18N_TXT = {
     "Valores ocultos. O dono pode liberar.": "Values hidden. The owner can allow them.",
     "O pagamento deste plano ainda não foi habilitado. Em breve você poderá assinar por aqui.": "Payment for this plan has not been enabled yet. You will soon be able to subscribe here.",
     "Para organizar o estoque e cobrar seus clientes sem complicação.": "To organize your stock and charge your customers without hassle.",
-    "Tudo do INOVA: estoque, clientes, finanças, equipe, documentos e simulador, para decidir com segurança e crescer.": "All of INOVA: stock, customers, finance, team, documents and simulator, to decide with confidence and grow.",
+    "Tudo do INOVA: estoque, clientes, finanças, equipe, documentos e caixa, para decidir com segurança e crescer.": "All of INOVA: stock, customers, finance, team, documents and cash register, to decide with confidence and grow.",
     "Painel com as vendas do dia e o botão para registrar uma venda.": "Dashboard with the day's sales and the button to register a sale.",
     "Cadastro de clientes, histórico de compras e controle do fiado.": "Customer records, purchase history and credit (tab) control.",
     "Cadastro de produtos com estoque, preço de compra e preço de venda.": "Product records with stock, purchase price and sale price.",
@@ -7330,10 +7330,8 @@ const I18N_TXT = {
     "Você continua usando o plano até {0}, o fim do período já pago. Depois disso a conta perde os recursos do plano. O cancelamento não gera reembolso automático.": "Sigues usando el plan hasta el {0}, el fin del período ya pagado. Después la cuenta pierde las funciones del plan. La cancelación no genera un reembolso automático.",
     "Manter plano": "Mantener plan",
     "Cofre": "Caja fuerte",
-    "Simulador": "Simulador",
     "Notas, contratos e documentos guardados": "Facturas, contratos y documentos guardados",
     "Cofre de documentos": "Caja fuerte de documentos",
-    "Simulador de crescimento": "Simulador de crecimiento",
     "Notas fiscais": "Facturas",
     "Comprovantes": "Comprobantes",
     "Contratos": "Contratos",
@@ -7448,7 +7446,6 @@ const I18N_TXT = {
     "Despesas fixas: contas a pagar do período, exceto \"Mercadorias / Fornecedores\" e \"Salários / Equipe\" (já contados à parte).": "Gastos fijos: cuentas por pagar del período, excepto \"Mercaderías / Proveedores\" y \"Salarios / Equipo\" (contados aparte).",
     "Folha: salários e bônus do mês atual da aba Equipe, sem encargos.": "Nómina: salarios y bonos del mes actual de la pestaña Equipo, sin cargas sociales.",
     "É uma estimativa com premissas simples (ex.: o custo por unidade não muda e os demais custos ficam iguais). Não é previsão nem aconselhamento financeiro.": "Es una estimación con supuestos simples (p. ej., el costo por unidad no cambia y los demás costos quedan iguales). No es una predicción ni asesoramiento financiero.",
-    "Registre algumas vendas para liberar o simulador.": "Registra algunas ventas para habilitar el simulador.",
     "Vendas": "Ventas",
     "Variação nas vendas (%)": "Variación en las ventas (%)",
     "Mudar o preço de um produto": "Cambiar el precio de un producto",
@@ -7543,7 +7540,7 @@ const I18N_TXT = {
     "Valores ocultos. O dono pode liberar.": "Valores ocultos. El dueño puede habilitarlos.",
     "O pagamento deste plano ainda não foi habilitado. Em breve você poderá assinar por aqui.": "El pago de este plan aún no fue habilitado. Pronto podrás suscribirte aquí.",
     "Para organizar o estoque e cobrar seus clientes sem complicação.": "Para organizar tu stock y cobrar a tus clientes sin complicaciones.",
-    "Tudo do INOVA: estoque, clientes, finanças, equipe, documentos e simulador, para decidir com segurança e crescer.": "Todo INOVA: stock, clientes, finanzas, equipo, documentos y simulador, para decidir con seguridad y crecer.",
+    "Tudo do INOVA: estoque, clientes, finanças, equipe, documentos e caixa, para decidir com segurança e crescer.": "Todo INOVA: stock, clientes, finanzas, equipo, documentos y caja, para decidir con seguridad y crecer.",
     "Painel com as vendas do dia e o botão para registrar uma venda.": "Panel con las ventas del día y el botón para registrar una venta.",
     "Cadastro de clientes, histórico de compras e controle do fiado.": "Registro de clientes, historial de compras y control del fiado.",
     "Cadastro de produtos com estoque, preço de compra e preço de venda.": "Registro de productos con stock, precio de compra y precio de venta.",
@@ -7694,7 +7691,8 @@ const I18N_TXT = {
   },
 };
 Object.assign(I18N_TXT.en, I18N_ASSINATURA.en); Object.assign(I18N_TXT.es, I18N_ASSINATURA.es);
-Object.assign(I18N_TXT.en, I18N_BOLETOS_PRODUTOS.en); Object.assign(I18N_TXT.es, I18N_BOLETOS_PRODUTOS.es);   // Boletos, campos novos do produto e imagem do produto   // Meu Plano e Clientes e Assinaturas
+Object.assign(I18N_TXT.en, I18N_BOLETOS_PRODUTOS.en); Object.assign(I18N_TXT.es, I18N_BOLETOS_PRODUTOS.es);
+Object.assign(I18N_TXT.en, I18N_CAIXA.en); Object.assign(I18N_TXT.es, I18N_CAIXA.es);   // aba Caixa   // Boletos, campos novos do produto e imagem do produto   // Meu Plano e Clientes e Assinaturas
 
 function detectarIdioma(navLang) {
   const l = String(navLang || '').toLowerCase();
@@ -9274,7 +9272,7 @@ function Sidebar({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, no
       </div>
       <nav className="nav-scroll" style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 0, marginTop: 20 }}>
         {(() => {
-          const GRUPOS = [[T('Principal'), ['dashboard', 'clientes', 'produtos', 'orcamentos']], [T('Finanças'), ['investimentos', 'cobranca', 'financeiro', 'contas', 'fornecedores']], [T('Equipe e documentos'), ['equipe', 'cofre']], [T('Inteligência'), ['simulador']]];
+          const GRUPOS = [[T('Principal'), ['dashboard', 'clientes', 'produtos', 'orcamentos']], [T('Finanças'), ['investimentos', 'cobranca', 'financeiro', 'caixa', 'contas', 'fornecedores']], [T('Equipe e documentos'), ['equipe', 'cofre']]];
           const usados = new Set(GRUPOS.flatMap(g => g[1])); const resto = NAV.filter(n => !usados.has(n.id)).map(n => n.id); if (resto.length) GRUPOS.push([T('Mais'), resto]);
           return GRUPOS.map(([rot, ids]) => (
             <div key={rot} style={{ marginBottom: 6 }}>
@@ -9882,15 +9880,15 @@ const RECURSOS_APP = [
   { id: 'dashboard', grupo: 'modulo' }, { id: 'clientes', grupo: 'modulo' }, { id: 'produtos', grupo: 'modulo' }, { id: 'cobranca', grupo: 'modulo' },
   { id: 'financeiro', grupo: 'modulo' }, { id: 'investimentos', grupo: 'modulo' }, { id: 'contas', grupo: 'modulo' }, { id: 'fornecedores', grupo: 'modulo' }, { id: 'equipe', grupo: 'modulo' },
   { id: 'cartao_tap', grupo: 'funcao' }, { id: 'etiquetas', grupo: 'funcao' }, { id: 'exportar_dados', grupo: 'funcao' }, { id: 'protecao_senha', grupo: 'funcao' },
-  { id: 'cofre', grupo: 'modulo' }, { id: 'simulador', grupo: 'modulo' }, { id: 'robo_mensagens', grupo: 'modulo' }, { id: 'acesso_funcionarios', grupo: 'recurso' },
+  { id: 'cofre', grupo: 'modulo' }, { id: 'caixa', grupo: 'modulo' }, { id: 'robo_mensagens', grupo: 'modulo' }, { id: 'acesso_funcionarios', grupo: 'recurso' },
 ];
 const IDS_RECURSOS_APP = RECURSOS_APP.map(r => r.id);
-const ABA_RECURSO = { orcamentos: 'orcamentos', dashboard: 'dashboard', clientes: 'clientes', produtos: 'produtos', investimentos: 'investimentos', cobranca: 'cobranca', financeiro: 'financeiro', contas: 'contas', fornecedores: 'fornecedores', equipe: 'equipe', cofre: 'cofre', simulador: 'simulador' };
+const ABA_RECURSO = { orcamentos: 'orcamentos', dashboard: 'dashboard', clientes: 'clientes', produtos: 'produtos', investimentos: 'investimentos', cobranca: 'cobranca', financeiro: 'financeiro', contas: 'contas', fornecedores: 'fornecedores', equipe: 'equipe', cofre: 'cofre', caixa: 'caixa' };
 const PLANO_CACHE_MS = 72 * 3600e3;   // sem internet: usa a última confirmação do servidor por até 72 h (só conforto; ver aviso na tela)
 const rotuloRecurso = (id) => ({
   orcamentos: T('Orçamentos e pedidos'), dashboard: T('Início (painel)'), clientes: T('Clientes'), produtos: T('Produtos'), cobranca: T('Cobranças'), financeiro: T('Financeiro'), investimentos: T('Investimentos'),
   contas: T('Contas a pagar e receber'), fornecedores: T('Fornecedores e pedidos'), equipe: T('Equipe e folha'), cartao_tap: T('Cartão na maquininha do celular (Tap to Pay)'),
-  scanner: T('Leitor de código de barras'), etiquetas: T('Etiquetas de produtos'), exportar_dados: T('Exportar dados'), protecao_senha: T('Proteção do financeiro por senha'), cofre: T('Cofre de documentos'), simulador: T('Simulador de crescimento'), robo_mensagens: T('Robô de cobrança'), acesso_funcionarios: T('Acesso de funcionários'),
+  scanner: T('Leitor de código de barras'), etiquetas: T('Etiquetas de produtos'), exportar_dados: T('Exportar dados'), protecao_senha: T('Proteção do financeiro por senha'), cofre: T('Cofre de documentos'), caixa: T('Caixa (abrir, fechar e conferir)'), robo_mensagens: T('Robô de cobrança'), acesso_funcionarios: T('Acesso de funcionários'),
 }[id] || id);
 
 function calcularAcessoPlano({ assinatura, planos, config, agora }) {
@@ -9951,7 +9949,7 @@ function planosPadraoApp() {
   const so = (lista) => Object.fromEntries(RECURSOS_APP.map(r => [r.id, lista.includes(r.id)]));
   return [
     { id: 'inicial', nome: 'Inicial', ordem: 1, ativo: true, destaque: false, descricao: T('Para organizar o estoque e cobrar seus clientes sem complicação.'), periodos: { mensal: { precoCentavos: 8990 } }, recursos: so(['dashboard', 'clientes', 'cobranca', 'produtos']) },
-    { id: 'avancado', nome: 'Avançado', ordem: 2, ativo: true, destaque: true, descricao: T('Tudo do INOVA: estoque, clientes, finanças, equipe, documentos e simulador, para decidir com segurança e crescer.'), periodos: { mensal: { precoCentavos: 17500 } }, recursos: so(RECURSOS_APP.map(r => r.id)) },
+    { id: 'avancado', nome: 'Avançado', ordem: 2, ativo: true, destaque: true, descricao: T('Tudo do INOVA: estoque, clientes, finanças, equipe, documentos e caixa, para decidir com segurança e crescer.'), periodos: { mensal: { precoCentavos: 17500 } }, recursos: so(RECURSOS_APP.map(r => r.id)) },
   ];
 }
 // Cada recurso explicado em linguagem simples (aparece nos cartões de plano).
@@ -9963,7 +9961,7 @@ const explicacaoRecurso = (id) => ({
   fornecedores: T('Fornecedores, pedidos de compra e histórico dos preços pagos.'), equipe: T('Funcionários, folha de pagamento, bônus e metas.'),
   cartao_tap: T('Receba no cartão usando só o celular (Tap to Pay).'), etiquetas: T('Imprima etiquetas com código de barras dos produtos.'),
   exportar_dados: T('Exporte seus dados para planilha e faça cópias de segurança.'), protecao_senha: T('Proteja as áreas financeiras com a senha do dono.'),
-  cofre: T('Guarde notas fiscais, contratos e comprovantes em pastas protegidas.'), simulador: T('Simule mais vendas, uma contratação ou um novo preço antes de decidir.'),
+  cofre: T('Guarde notas fiscais, contratos e comprovantes em pastas protegidas.'), caixa: T('Abra e feche o caixa e confira o dinheiro, o Pix e o cartão do dia.'),
   acesso_funcionarios: T('Senha e permissões diferentes para cada funcionário.'),
 }[id] || '');
 // PLANOS-PADRAO-END
@@ -10467,119 +10465,6 @@ function AdminPlanosModal({ bridge, onClose }) {
   );
 }
 
-// SIMULADOR-LOGIC-BEGIN
-// =====================================================================
-// SIMULADOR DE CRESCIMENTO (lógica pura e testável). Estima o impacto de cenários a partir dos dados JÁ cadastrados.
-// É uma ESTIMATIVA: usa a média dos últimos 90 dias e premissas simples (mostradas na tela). Não é previsão nem consultoria.
-// =====================================================================
-const SIM_JANELA_DIAS = 90;
-const SIM_CATEGORIAS_FORA = ['Mercadorias / Fornecedores', 'Salários / Equipe']; // já entram como custo das mercadorias e como folha
-const simR2 = (x) => Math.round((Number(x) + Number.EPSILON) * 100) / 100;
-const simMs = (iso) => Date.parse(iso + 'T00:00:00Z');
-const simDiasAtras = (hoje, n) => new Date(simMs(hoje) - n * 86400000).toISOString().slice(0, 10);
-const simDiff = (a, b) => Math.round((simMs(b) - simMs(a)) / 86400000);
-const simNum = (v, pad = 0) => { const n = Number(v); return Number.isFinite(n) ? n : pad; };
-
-// Foto de "como o negócio está hoje" (valores MENSAIS médios).
-function baseSimulador({ sales = [], products = [], contas = [], folhaMensal = 0, hoje, janelaDias = SIM_JANELA_DIAS }) {
-  const ini = simDiasAtras(hoje, janelaDias - 1);
-  const vendas = sales.filter(s => s && s.data >= ini && s.data <= hoje);
-  const primeira = vendas.reduce((m, s) => (m && m < s.data ? m : s.data), '');
-  const dias = primeira ? Math.min(janelaDias, simDiff(primeira, hoje) + 1) : janelaDias;
-  const meses = dias / 30;
-  const prod = new Map(products.map(p => [p.id, p]));
-  const linhasMap = new Map();
-  let recComCusto = 0, cmvConhecido = 0, recSemCusto = 0;
-  const semCusto = new Set(), semProduto = new Set();
-  for (const s of vendas) {
-    const p = prod.get(s.produtoId); const rec = simNum(s.valorTotal), q = simNum(s.quantidade);
-    const chave = p ? p.id : '__outros__';
-    const l = linhasMap.get(chave) || { produtoId: chave, nome: p ? p.nome : '', qtd: 0, receita: 0, cmv: 0, conhecido: !!p && simNum(p.valorCompra) > 0 };
-    l.qtd += q; l.receita += rec;
-    if (p && simNum(p.valorCompra) > 0) { l.cmv += simNum(p.valorCompra) * q; recComCusto += rec; cmvConhecido += simNum(p.valorCompra) * q; }
-    else { recSemCusto += rec; if (p) semCusto.add(p.id); else semProduto.add(s.produtoId || '?'); }
-    linhasMap.set(chave, l);
-  }
-  const cmvPct = recComCusto > 0 ? cmvConhecido / recComCusto : 0;   // margem média das vendas com custo conhecido
-  const linhas = [...linhasMap.values()].map(l => {
-    const cmv = l.conhecido ? l.cmv : l.receita * cmvPct;             // sem custo cadastrado: estima pela média das demais
-    return { produtoId: l.produtoId, nome: l.nome, qtdMes: l.qtd / meses, receitaMes: l.receita / meses, cmvMes: cmv / meses, custoEstimado: !l.conhecido };
-  }).sort((a, b) => b.receitaMes - a.receitaMes);
-  const receita = linhas.reduce((a, l) => a + l.receitaMes, 0), cmv = linhas.reduce((a, l) => a + l.cmvMes, 0);
-  const ativas = contas.filter(c => c && c.status !== 'cancelado' && c.vencimento >= ini && c.vencimento <= hoje && !SIM_CATEGORIAS_FORA.includes(c.categoria));
-  const despesas = ativas.reduce((a, c) => a + simNum(c.valor), 0) / meses;
-  const folha = simNum(folhaMensal);
-  const avisos = [];
-  if (!vendas.length) avisos.push('sem_vendas');
-  else if (dias < 14) avisos.push('poucos_dados');
-  if (semCusto.size) avisos.push('produtos_sem_custo');
-  if (semProduto.size) avisos.push('vendas_sem_produto');
-  if (!contas.length) avisos.push('sem_contas');
-  if (recComCusto === 0 && vendas.length) avisos.push('nenhum_custo_conhecido');
-  const resultado = receita - cmv - despesas - folha;
-  return {
-    meses: simR2(meses), dias, nVendas: vendas.length, receita: simR2(receita), cmv: simR2(cmv), despesas: simR2(despesas), folha: simR2(folha), resultado: simR2(resultado),
-    margemBruta: receita > 0 ? (receita - cmv) / receita : 0, margemLiquida: receita > 0 ? resultado / receita : 0, cmvPct: receita > 0 ? cmv / receita : 0, linhas,
-    nSemCusto: semCusto.size, avisos,
-  };
-}
-
-const CENARIO_VAZIO = { vendasPct: 0, custoPct: 0, precos: [], contratar: { ativo: false, quantidade: 1, salario: 0, encargosPct: 0, vendasGeradas: 0 }, despesaExtra: 0 };
-const dentro = (v, min, max) => v >= min && v <= max;
-// Valida e normaliza o cenário. Devolve { ok, cenario } ou { ok:false, erro }.
-function validarCenario(c) {
-  const x = { ...CENARIO_VAZIO, ...(c || {}) };
-  const v = simNum(x.vendasPct, NaN), k = simNum(x.custoPct, NaN), d = simNum(x.despesaExtra, NaN);
-  if (!dentro(v, -100, 1000)) return { ok: false, erro: 'vendasPct' };
-  if (!dentro(k, -100, 1000)) return { ok: false, erro: 'custoPct' };
-  if (!dentro(d, -10000000, 10000000)) return { ok: false, erro: 'despesaExtra' };
-  const precos = [];
-  for (const p of x.precos || []) {
-    const pct = simNum(p.pct, NaN), el = simNum(p.elasticidade, 0);
-    if (!p.produtoId || !dentro(pct, -100, 1000) || !dentro(el, 0, 5)) return { ok: false, erro: 'preco' };
-    if (pct !== 0) precos.push({ produtoId: p.produtoId, pct, elasticidade: el });
-  }
-  const h = { ...CENARIO_VAZIO.contratar, ...(x.contratar || {}) }; const hire = { ativo: !!h.ativo, quantidade: Math.round(simNum(h.quantidade, 1)), salario: simNum(h.salario, NaN), encargosPct: simNum(h.encargosPct, NaN), vendasGeradas: simNum(h.vendasGeradas, NaN) };
-  if (hire.ativo && (!dentro(hire.quantidade, 1, 100) || !dentro(hire.salario, 0, 1000000) || !dentro(hire.encargosPct, 0, 200) || !dentro(hire.vendasGeradas, 0, 100000000))) return { ok: false, erro: 'contratar' };
-  return { ok: true, cenario: { vendasPct: v, custoPct: k, precos, contratar: hire, despesaExtra: d } };
-}
-
-// Aplica o cenário à foto (tudo MENSAL). Ordem: volume e preço por produto → custo das mercadorias → contratação → despesa extra.
-function simularCenario(base, cenarioBruto) {
-  const val = validarCenario(cenarioBruto); if (!val.ok) return { ok: false, erro: val.erro };
-  const c = val.cenario; const fv = 1 + c.vendasPct / 100, fc = 1 + c.custoPct / 100;
-  const linhas = base.linhas.map(l => {
-    const ov = c.precos.find(p => p.produtoId === l.produtoId);
-    let q1 = l.qtdMes * fv, pf = 1;
-    if (ov) { pf = 1 + ov.pct / 100; q1 = Math.max(0, q1 * (1 - ov.elasticidade * ov.pct / 100)); }
-    const precoMed = l.qtdMes > 0 ? l.receitaMes / l.qtdMes : 0, cmvUn = l.qtdMes > 0 ? l.cmvMes / l.qtdMes : 0;
-    const rec1 = l.qtdMes > 0 ? q1 * precoMed * pf : l.receitaMes * fv;
-    const cmv1 = (l.qtdMes > 0 ? q1 * cmvUn : l.cmvMes * fv) * fc;
-    return { produtoId: l.produtoId, nome: l.nome, receita0: l.receitaMes, receita1: rec1, cmv0: l.cmvMes, cmv1, qtd0: l.qtdMes, qtd1: q1, resultado0: l.receitaMes - l.cmvMes, resultado1: rec1 - cmv1, alterado: !!ov };
-  });
-  let receita = linhas.reduce((a, l) => a + l.receita1, 0), cmv = linhas.reduce((a, l) => a + l.cmv1, 0);
-  const h = c.contratar; let custoContratacao = 0, vendasExtras = 0;
-  if (h.ativo) {
-    custoContratacao = h.quantidade * h.salario * (1 + h.encargosPct / 100); vendasExtras = h.vendasGeradas;
-    receita += vendasExtras; cmv += vendasExtras * base.cmvPct * fc;
-  }
-  const despesas = base.despesas + c.despesaExtra, folha = base.folha + custoContratacao;
-  const resultado = receita - cmv - despesas - folha;
-  const margemContrib = receita > 0 ? 1 - cmv / receita : 0, margemContribBase = base.receita > 0 ? 1 - base.cmv / base.receita : 0;
-  const cen = { receita: simR2(receita), cmv: simR2(cmv), despesas: simR2(despesas), folha: simR2(folha), resultado: simR2(resultado), margemBruta: receita > 0 ? (receita - cmv) / receita : 0, margemLiquida: receita > 0 ? resultado / receita : 0 };
-  const delta = { receita: simR2(cen.receita - base.receita), cmv: simR2(cen.cmv - base.cmv), despesas: simR2(cen.despesas - base.despesas), folha: simR2(cen.folha - base.folha), resultado: simR2(cen.resultado - base.resultado) };
-  // Pontos de equilíbrio (quanto precisa vender para cobrir o custo): usa a margem de contribuição (receita − custo das mercadorias).
-  const equilibrio = {
-    vendasParaPagarContratacao: h.ativo && margemContribBase > 0 ? simR2(custoContratacao / (margemContribBase)) : null,
-    custoContratacao: simR2(custoContratacao), vendasExtrasEstimadas: simR2(vendasExtras),
-    receitaEquilibrio: margemContrib > 0 ? simR2((despesas + folha) / margemContrib) : null,
-  };
-  const serie = []; let a0 = 0, a1 = 0;
-  for (let m = 1; m <= 12; m++) { a0 += base.resultado; a1 += cen.resultado; serie.push({ mes: m, base: simR2(base.resultado), cenario: cen.resultado, acumBase: simR2(a0), acumCenario: simR2(a1) }); }
-  return { ok: true, cenario: c, base: { receita: base.receita, cmv: base.cmv, despesas: base.despesas, folha: base.folha, resultado: base.resultado, margemBruta: base.margemBruta, margemLiquida: base.margemLiquida }, cen, delta, equilibrio, linhas, serie, ganho12: simR2(a1 - a0) };
-}
-const cenarioTemMudanca = (c) => { const v = validarCenario(c); if (!v.ok) return false; const x = v.cenario; return x.vendasPct !== 0 || x.custoPct !== 0 || x.despesaExtra !== 0 || x.precos.length > 0 || x.contratar.ativo; };
-// SIMULADOR-LOGIC-END
 
 // COFRE-LOGIC-BEGIN
 // =====================================================================
@@ -11016,98 +10901,6 @@ function PastaCofreModal({ pasta, onSalvar, onClose }) {
 }
 
 
-// ---------------- Simulador de crescimento: telas ----------------
-const numTxt = (s) => { const t = String(s == null ? '' : s).trim().replace(/\./g, (m, i, all) => (all.includes(',') ? '' : '.')).replace(',', '.'); return t === '' || t === '-' ? 0 : Number(t); };
-const pctTxt = (n) => (Number.isFinite(n) ? (n * 100).toFixed(1).replace('.', ',') + '%' : '—');
-const sinalBrl = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + brl(Math.abs(n));
-const corDelta = (n) => (n > 0.004 ? PC.okTxt : n < -0.004 ? PC.erro : PC.mut2);
-const AVISOS_SIM = () => ({
-  sem_vendas: T('Ainda não há vendas nos últimos 90 dias. Registre vendas para simular.'), poucos_dados: T('Há poucos dias de vendas registradas: a média mensal é extrapolada e pode estar longe da realidade.'),
-  produtos_sem_custo: T('Alguns produtos vendidos não têm "valor de compra" cadastrado. Usei a margem média dos demais; cadastre o custo para melhorar a estimativa.'), vendas_sem_produto: T('Há vendas de produtos que não existem mais no cadastro. Usei a margem média das demais.'),
-  sem_contas: T('Não há contas a pagar cadastradas: as despesas fixas aparecem como zero e o lucro pode estar superestimado.'), nenhum_custo_conhecido: T('Nenhum produto vendido tem custo cadastrado: o lucro aparece igual à receita menos despesas.'),
-});
-function SimuladorModule({ sales, products, contasPagar, funcionarios, cenarios, setCenarios }) {
-  // As vendas gravam a data em UTC (todayISO) e as contas em data local: usa a mais recente das duas para não cortar as vendas de hoje (ex.: 22h no Brasil).
-  const hoje = [hojeLocal(), todayISO()].sort().pop();
-  const folhaMensal = useMemo(() => { try { const f = folhaDoMes(funcionarios, hoje.slice(0, 7), { sales }); return f.totalBase + f.totalBonus; } catch (e) { return 0; } }, [funcionarios, sales]);
-  const base = useMemo(() => baseSimulador({ sales, products, contas: contasPagar, folhaMensal, hoje }), [sales, products, contasPagar, folhaMensal]);
-  const vendidos = base.linhas.filter(l => l.produtoId !== '__outros__');
-  const [f, setF] = useState({ vendas: '', custo: '', despesa: '', precoProd: '', precoPct: '', elast: '0', contratar: false, qtd: '1', salario: '', encargos: '', extras: '' });
-  const [nome, setNome] = useState(''); const [aberto, setAberto] = useState(false); const [msg, setMsg] = useState('');
-  const cenario = useMemo(() => ({ vendasPct: numTxt(f.vendas), custoPct: numTxt(f.custo), despesaExtra: numTxt(f.despesa), precos: f.precoProd && numTxt(f.precoPct) !== 0 ? [{ produtoId: f.precoProd, pct: numTxt(f.precoPct), elasticidade: Number(f.elast) }] : [], contratar: { ativo: f.contratar, quantidade: numTxt(f.qtd) || 1, salario: numTxt(f.salario), encargosPct: numTxt(f.encargos), vendasGeradas: numTxt(f.extras) } }), [f]);
-  const r = useMemo(() => simularCenario(base, cenario), [base, cenario]);
-  const tem = cenarioTemMudanca(cenario);
-  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
-  const chipPct = (k, v) => <button key={k + v} type="button" data-testid={`sim-chip-${k}-${v}`} onClick={() => set(k, String(v))} style={{ border: 'none', borderRadius: 999, padding: '5px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer', background: numTxt(f[k]) === v && f[k] !== '' ? PURPLE : PC.fundo, color: numTxt(f[k]) === v && f[k] !== '' ? 'white' : PC.mut2 }}>{v > 0 ? '+' + v : v}%</button>;
-  const nomeCenario = () => { const p = []; if (cenario.vendasPct) p.push(T('Vendas {0}%', [(cenario.vendasPct > 0 ? '+' : '') + cenario.vendasPct])); if (cenario.precos[0]) { const pr = products.find(x => x.id === cenario.precos[0].produtoId); p.push(T('Preço {0} {1}%', [pr ? pr.nome : '', (cenario.precos[0].pct > 0 ? '+' : '') + cenario.precos[0].pct])); } if (cenario.contratar.ativo) p.push(T('Contratar {0}', [cenario.contratar.quantidade])); if (cenario.custoPct) p.push(T('Custo {0}%', [(cenario.custoPct > 0 ? '+' : '') + cenario.custoPct])); if (cenario.despesaExtra) p.push(T('Despesa {0}', [(cenario.despesaExtra > 0 ? '+' : '') + brl(cenario.despesaExtra)])); return p.join(' • ') || T('Cenário'); };
-  function salvar() { if (!r.ok || !tem) return; const item = { id: uid(), nome: (nome.trim() || nomeCenario()).slice(0, 80), cenario: r.cenario, criadoEm: new Date().toISOString() }; setCenarios([item, ...cenarios].slice(0, 20)); setNome(''); setMsg(T('Cenário salvo.')); }
-  function abrirSalvo(c) { const x = c.cenario; setF({ vendas: x.vendasPct ? String(x.vendasPct).replace('.', ',') : '', custo: x.custoPct ? String(x.custoPct).replace('.', ',') : '', despesa: x.despesaExtra ? String(x.despesaExtra).replace('.', ',') : '', precoProd: x.precos[0] ? x.precos[0].produtoId : '', precoPct: x.precos[0] ? String(x.precos[0].pct).replace('.', ',') : '', elast: x.precos[0] ? String(x.precos[0].elasticidade) : '0', contratar: !!x.contratar.ativo, qtd: String(x.contratar.quantidade || 1), salario: x.contratar.salario ? String(x.contratar.salario).replace('.', ',') : '', encargos: x.contratar.encargosPct ? String(x.contratar.encargosPct).replace('.', ',') : '', extras: x.contratar.vendasGeradas ? String(x.contratar.vendasGeradas).replace('.', ',') : '' }); setMsg(''); }
-  const caixa = { border: '1px solid ' + PC.linha, borderRadius: 14, padding: '12px 14px', marginBottom: 12, background: PC.surf };
-  const tit = { fontSize: 13, fontWeight: 800, color: PC.txt, marginBottom: 8 };
-  const linhaTab = (rot, a, b, d, forte, custo) => <tr key={rot} style={{ fontWeight: forte ? 800 : 500 }}><td style={{ padding: '6px 4px', color: PC.txt }}>{rot}</td><td style={{ padding: '6px 4px', textAlign: 'right', color: PC.mut2 }}>{brl(a)}</td><td style={{ padding: '6px 4px', textAlign: 'right', color: PC.txt }}>{brl(b)}</td><td style={{ padding: '6px 4px', textAlign: 'right', color: corDelta(custo ? -d : d) }}>{sinalBrl(d)}</td></tr>;   // custo, despesa e folha: subir é RUIM
-  const avisos = AVISOS_SIM();
-  return (
-    <div data-testid="simulador">
-      <div style={{ fontSize: 22, fontWeight: 800, color: PC.txt }}>{T('Simulador de crescimento')}</div>
-      <div style={{ fontSize: 12.5, color: PC.mut, marginBottom: 12 }}>{T('Teste ideias antes de decidir: aumentar vendas, mudar um preço ou contratar alguém, com base nos seus dados.')}</div>
-      <div data-testid="sim-base" style={caixa}>
-        <div style={tit}>{T('Como o negócio está hoje (média mensal dos últimos {0} dias)', [base.dias])}</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 8 }}>
-          {[[T('Receita'), base.receita], [T('Custo das mercadorias'), base.cmv], [T('Despesas fixas'), base.despesas], [T('Folha da equipe'), base.folha], [T('Resultado'), base.resultado]].map(([rot, v]) => <div key={rot} style={{ background: PC.fundo, borderRadius: 10, padding: '8px 10px' }}><div style={{ fontSize: 11.5, color: PC.mut }}>{rot}</div><div data-testid={'sim-base-' + rot} style={{ fontSize: 16, fontWeight: 800, color: rot === T('Resultado') ? corDelta(v) : PC.txt }}>{brl(v)}</div></div>)}
-        </div>
-        <div style={{ fontSize: 12, color: PC.mut, marginTop: 8 }}>{T('Margem bruta {0} • Margem líquida {1}', [pctTxt(base.margemBruta), pctTxt(base.margemLiquida)])}</div>
-        {base.avisos.map(a => <div key={a} data-testid={'sim-aviso-' + a} style={{ background: PC.avisoBg, color: PC.avisoTxt, borderRadius: 8, padding: '7px 10px', fontSize: 12, marginTop: 8 }}>{avisos[a]}</div>)}
-        <button type="button" data-testid="sim-como" style={{ border: 'none', background: 'none', color: PURPLE_TEXT, fontWeight: 700, fontSize: 12.5, cursor: 'pointer', padding: '8px 0 0' }} onClick={() => setAberto(!aberto)}>{aberto ? T('Ocultar como calculamos') : T('Como calculamos?')}</button>
-        {aberto && <ul data-testid="sim-premissas" style={{ fontSize: 12, color: PC.mut2, lineHeight: 1.55, margin: '6px 0 0', paddingLeft: 18 }}>
-          <li>{T('Receita e custo vêm das suas vendas dos últimos 90 dias (já com descontos), convertidos para um mês de 30 dias.')}</li><li>{T('O custo das mercadorias usa o "valor de compra" de cada produto.')}</li>
-          <li>{T('Despesas fixas: contas a pagar do período, exceto "Mercadorias / Fornecedores" e "Salários / Equipe" (já contados à parte).')}</li><li>{T('Folha: salários e bônus do mês atual da aba Equipe, sem encargos.')}</li>
-          <li>{T('É uma estimativa com premissas simples (ex.: o custo por unidade não muda e os demais custos ficam iguais). Não é previsão nem aconselhamento financeiro.')}</li></ul>}
-      </div>
-      {base.avisos.includes('sem_vendas') ? <div data-testid="sim-sem-dados" style={{ textAlign: 'center', color: PC.mut, padding: 20 }}>{T('Registre algumas vendas para liberar o simulador.')}</div> : (<>
-        <div style={caixa}><div style={tit}>{T('Vendas')}</div><Field label={T('Variação nas vendas (%)')}><input data-testid="sim-vendas" inputMode="decimal" style={inputStyle} placeholder="15" value={f.vendas} onChange={e => set('vendas', e.target.value)} /></Field><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{[-10, 5, 10, 15, 25].map(v => chipPct('vendas', v))}</div></div>
-        <div style={caixa}><div style={tit}>{T('Mudar o preço de um produto')}</div>
-          <Field label={T('Produto')}><select data-testid="sim-preco-prod" style={inputStyle} value={f.precoProd} onChange={e => set('precoProd', e.target.value)}><option value="">{T('Nenhum')}</option>{vendidos.map(l => <option key={l.produtoId} value={l.produtoId}>{l.nome}</option>)}</select></Field>
-          {f.precoProd && <><Field label={T('Variação no preço (%)')}><input data-testid="sim-preco-pct" inputMode="decimal" style={inputStyle} placeholder="10" value={f.precoPct} onChange={e => set('precoPct', e.target.value)} /></Field>
-            <Field label={T('Se o preço subir, quantos clientes você perde?')}><select data-testid="sim-elast" style={inputStyle} value={f.elast} onChange={e => set('elast', e.target.value)}><option value="0">{T('Nenhum (vende o mesmo)')}</option><option value="0.5">{T('Poucos')}</option><option value="1">{T('Proporcional ao aumento')}</option><option value="2">{T('Muitos')}</option></select></Field></>}</div>
-        <div style={caixa}><div style={tit}>{T('Contratar alguém')}</div>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5, marginBottom: 8, color: PC.txt, cursor: 'pointer' }}><input type="checkbox" data-testid="sim-contratar" checked={f.contratar} onChange={e => set('contratar', e.target.checked)} />{T('Simular uma contratação')}</label>
-          {f.contratar && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 8 }}>
-            <Field label={T('Quantas pessoas')}><input data-testid="sim-qtd" inputMode="numeric" style={inputStyle} value={f.qtd} onChange={e => set('qtd', e.target.value)} /></Field>
-            <Field label={T('Salário de cada uma (R$/mês)')}><input data-testid="sim-salario" inputMode="decimal" style={inputStyle} placeholder="2000" value={f.salario} onChange={e => set('salario', e.target.value)} /></Field>
-            <Field label={T('Encargos estimados (%)')}><input data-testid="sim-encargos" inputMode="decimal" style={inputStyle} placeholder="30" value={f.encargos} onChange={e => set('encargos', e.target.value)} /></Field>
-            <Field label={T('Vendas extras que ela traria (R$/mês)')}><input data-testid="sim-extras" inputMode="decimal" style={inputStyle} placeholder="0" value={f.extras} onChange={e => set('extras', e.target.value)} /></Field></div>}
-          {f.contratar && <div style={{ fontSize: 11.5, color: PC.mut, marginTop: 4 }}>{T('O INOVA não calcula INSS, FGTS, férias e 13º: informe uma estimativa de encargos. Confirme com seu contador.')}</div>}</div>
-        <div style={caixa}><div style={tit}>{T('Custos')}</div><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <Field label={T('Custo das mercadorias (%)')}><input data-testid="sim-custo" inputMode="decimal" style={inputStyle} placeholder="5" value={f.custo} onChange={e => set('custo', e.target.value)} /></Field>
-          <Field label={T('Despesa nova ou economia (R$/mês)')}><input data-testid="sim-despesa" inputMode="decimal" style={inputStyle} placeholder="-200" value={f.despesa} onChange={e => set('despesa', e.target.value)} /></Field></div></div>
-        {!r.ok && <div data-testid="sim-erro" style={{ background: PC.erroBg, color: PC.erro, borderRadius: 10, padding: '9px 12px', fontSize: 12.5, marginBottom: 12 }}>{T('Confira os valores informados: algum está fora do limite.')}</div>}
-        {r.ok && tem && (
-          <div data-testid="sim-resultado" className="inova-surgir" style={{ ...caixa, border: '1.5px solid ' + PURPLE_SOFT }}>
-            <div style={tit}>{T('Resultado do cenário (por mês)')}</div>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
-              <div style={{ flex: '1 1 150px', background: PC.fundo, borderRadius: 10, padding: '10px 12px' }}><div style={{ fontSize: 11.5, color: PC.mut }}>{T('Variação no resultado')}</div><div data-testid="sim-delta" style={{ fontSize: 22, fontWeight: 800, color: corDelta(r.delta.resultado) }}>{sinalBrl(r.delta.resultado)}</div></div>
-              <div style={{ flex: '1 1 150px', background: PC.fundo, borderRadius: 10, padding: '10px 12px' }}><div style={{ fontSize: 11.5, color: PC.mut }}>{T('Em 12 meses')}</div><div data-testid="sim-ganho12" style={{ fontSize: 22, fontWeight: 800, color: corDelta(r.ganho12) }}>{sinalBrl(r.ganho12)}</div></div></div>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}><thead><tr style={{ color: PC.mut, fontSize: 11.5 }}><th style={{ textAlign: 'left', padding: '4px' }}></th><th style={{ textAlign: 'right', padding: '4px' }}>{T('Hoje')}</th><th style={{ textAlign: 'right', padding: '4px' }}>{T('Cenário')}</th><th style={{ textAlign: 'right', padding: '4px' }}>{T('Diferença')}</th></tr></thead>
-              <tbody>{linhaTab(T('Receita'), r.base.receita, r.cen.receita, r.delta.receita)}{linhaTab(T('Custo das mercadorias'), r.base.cmv, r.cen.cmv, r.delta.cmv, false, true)}{linhaTab(T('Despesas fixas'), r.base.despesas, r.cen.despesas, r.delta.despesas, false, true)}{linhaTab(T('Folha da equipe'), r.base.folha, r.cen.folha, r.delta.folha, false, true)}{linhaTab(T('Resultado'), r.base.resultado, r.cen.resultado, r.delta.resultado, true)}</tbody></table>
-            <div style={{ fontSize: 12, color: PC.mut, marginTop: 6 }}>{T('Margem líquida: {0} → {1}', [pctTxt(r.base.margemLiquida), pctTxt(r.cen.margemLiquida)])}</div>
-            {cenario.contratar.ativo && r.equilibrio.vendasParaPagarContratacao !== null && <div data-testid="sim-equilibrio" style={{ background: PC.fundo, borderRadius: 10, padding: '9px 12px', fontSize: 12.5, color: PC.mut2, marginTop: 10 }}>{T('Para pagar o custo da contratação ({0}/mês) você precisaria vender cerca de {1} a mais por mês. Você estimou {2}.', [brl(r.equilibrio.custoContratacao), brl(r.equilibrio.vendasParaPagarContratacao), brl(r.equilibrio.vendasExtrasEstimadas)])}</div>}
-            {r.linhas.filter(l => l.alterado).map(l => <div key={l.produtoId} data-testid="sim-produto" style={{ fontSize: 12.5, color: PC.mut2, marginTop: 8 }}>{T('{0}: de {1} para {2} unidades/mês; resultado do produto {3} → {4}', [l.nome, l.qtd0.toFixed(1).replace('.', ','), l.qtd1.toFixed(1).replace('.', ','), brl(l.resultado0), brl(l.resultado1)])}</div>)}
-            <div style={{ height: 180, marginTop: 10 }}><ResponsiveContainer width="100%" height="100%"><LineChart data={r.serie}><CartesianGrid strokeDasharray="3 3" stroke="var(--k-f0eefa-line,#F0EEFA)" /><XAxis dataKey="mes" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} width={56} /><Tooltip formatter={(v) => brl(v)} /><Line type="monotone" dataKey="acumBase" name={T('Hoje')} stroke="#8A84A0" dot={false} strokeWidth={2} /><Line type="monotone" dataKey="acumCenario" name={T('Cenário')} stroke={PURPLE} dot={false} strokeWidth={2.5} /></LineChart></ResponsiveContainer></div>
-            <div style={{ fontSize: 11.5, color: PC.suave, textAlign: 'center' }}>{T('Resultado acumulado em 12 meses')}</div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}><input data-testid="sim-nome" style={inputStyle} placeholder={T('Nome do cenário (opcional)')} value={nome} maxLength={80} onChange={e => setNome(e.target.value)} /><button type="button" data-testid="sim-salvar" style={btnPrimary} onClick={salvar}>{T('Salvar')}</button></div>
-            {msg && <div data-testid="sim-msg" style={{ color: PC.okTxt, fontSize: 12.5, marginTop: 6 }}>{msg}</div>}
-          </div>)}
-        {r.ok && !tem && <div data-testid="sim-dica" style={{ textAlign: 'center', color: PC.mut, fontSize: 13, padding: '6px 0 14px' }}>{T('Preencha acima o que quer testar, por exemplo "Vendas +15%".')}</div>}
-        {cenarios.length > 0 && <div data-testid="sim-salvos" style={caixa}><div style={tit}>{T('Cenários salvos')}</div>{cenarios.map(c => { const rc = simularCenario(base, c.cenario); return (
-          <div key={c.id} data-testid="sim-salvo" style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '7px 0', borderBottom: '1px solid ' + PC.linha }}>
-            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13, fontWeight: 700, color: PC.txt }}>{c.nome}</div>{rc.ok && <div style={{ fontSize: 12, color: corDelta(rc.delta.resultado) }}>{T('{0} por mês', [sinalBrl(rc.delta.resultado)])}</div>}</div>
-            <button type="button" data-testid="sim-abrir-salvo" style={cofreMini} onClick={() => abrirSalvo(c)}>{T('Abrir')}</button>
-            <button type="button" data-testid="sim-excluir-salvo" style={{ ...cofreMini, color: PC.erro }} onClick={() => setCenarios(cenarios.filter(x => x.id !== c.id))}>{T('Excluir')}</button></div>); })}</div>}
-      </>)}
-    </div>
-  );
-}
-
 // ACESSO-LOGIC-BEGIN
 // =====================================================================
 // ACESSO DE FUNCIONÁRIOS (trava no aparelho). O dono (com a senha do dono) cadastra funcionários com nome, senha e as áreas
@@ -11115,7 +10908,7 @@ function SimuladorModule({ sales, products, contasPagar, funcionarios, cenarios,
 // O QUE É: separar quem usa o MESMO aparelho (caixa, atendente). O QUE NÃO É: segurança de servidor: os dados ficam gravados no
 // aparelho e quem tem acesso técnico a ele consegue ler o armazenamento. Cada senha é guardada só como PBKDF2-SHA256 com sal.
 // =====================================================================
-const ACESSO_ABAS = ['clientes', 'produtos', 'orcamentos', 'investimentos', 'cobranca', 'financeiro', 'contas', 'fornecedores', 'equipe', 'cofre', 'simulador'];
+const ACESSO_ABAS = ['clientes', 'produtos', 'orcamentos', 'investimentos', 'cobranca', 'financeiro', 'contas', 'fornecedores', 'equipe', 'cofre', 'caixa'];
 const ACESSO_ABAS_PADRAO = ['clientes', 'produtos'];
 const ACESSO_INATIVIDADE = [5, 10, 15, 30, 0];   // minutos sem uso até sair sozinho; 0 = nunca
 const acessoVazio = () => ({ v: 1, itens: [], inatividadeMin: 10 });

@@ -49,6 +49,7 @@ insert into public.pedidos_venda (id, dados) values ('item-a', '{"nome":"DONO A"
 insert into public.boletos (id, dados) values ('item-a', '{"nome":"DONO A","data":"2026-01-01"}');
 insert into public.custos_producao (id, dados) values ('item-a', '{"nome":"DONO A","data":"2026-01-01"}');
 insert into public.despesas_equipe (id, dados) values ('item-a', '{"nome":"DONO A","data":"2026-01-01"}');
+insert into public.caixas (id, dados) values ('item-a', '{"nome":"DONO A","abertoData":"2026-01-01"}');
 update public.perfis set dados = '{"estabelecimento":"Loja do A"}' where user_id = '00000000-0000-4000-8000-00000000000a';
 do $$ begin
   if (select count(*) from public.perfis) < 1 then raise exception 'FALHA: A não enxerga o próprio dado em perfis'; end if;
@@ -78,6 +79,7 @@ do $$ begin
   if (select count(*) from public.boletos) < 1 then raise exception 'FALHA: A não enxerga o próprio dado em boletos'; end if;
   if (select count(*) from public.custos_producao) < 1 then raise exception 'FALHA: A não enxerga o próprio dado em custos_producao'; end if;
   if (select count(*) from public.despesas_equipe) < 1 then raise exception 'FALHA: A não enxerga o próprio dado em despesas_equipe'; end if;
+  if (select count(*) from public.caixas) < 1 then raise exception 'FALHA: A não enxerga o próprio dado em caixas'; end if;
 end $$;
 
 -- ===== tabelas SÓ-LEITURA: nem o A consegue gravar, alterar ou apagar =====
@@ -352,6 +354,16 @@ begin
   delete from public.despesas_equipe where id = 'item-a';
   get diagnostics n = row_count;
   if n <> 0 then raise exception 'FALHA: B apagou % linha(s) de A em despesas_equipe', n; end if;
+  select count(*) into n from public.caixas where user_id <> '00000000-0000-4000-8000-00000000000b';
+  if n <> 0 then raise exception 'FALHA: B enxerga % linha(s) de A em caixas', n; end if;
+  select count(*) into n from public.caixas where user_id = '00000000-0000-4000-8000-00000000000a';
+  if n <> 0 then raise exception 'FALHA: B consegue ler pelo id de A em caixas'; end if;
+  update public.caixas set dados = '{"nome":"HACK"}' where id = 'item-a';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FALHA: B alterou % linha(s) de A em caixas', n; end if;
+  delete from public.caixas where id = 'item-a';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FALHA: B apagou % linha(s) de A em caixas', n; end if;
 end $$;
 
 -- ===== B tenta gravar se passando por A (user_id de A) e tenta TROCAR o dono de uma linha dele =====
@@ -752,6 +764,21 @@ do $$ begin
   exception when insufficient_privilege then null;
   end;
 end $$;
+do $$ begin
+  begin
+    insert into public.caixas (user_id, id, dados) values ('00000000-0000-4000-8000-00000000000a', 'invasao', '{}');
+    raise exception 'FALHA: B conseguiu gravar em nome de A em caixas';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+do $$ begin
+  insert into public.caixas (id, dados) values ('meu', '{}');
+  begin
+    update public.caixas set user_id = '00000000-0000-4000-8000-00000000000a' where id = 'meu';
+    raise exception 'FALHA: B conseguiu passar uma linha dele para A em caixas';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
 
 -- ===== quem NÃO fez login (anon) não acessa nada =====
 reset role;
@@ -895,6 +922,11 @@ begin
     if n <> 0 then raise exception 'FALHA: anon enxerga % linha(s) em despesas_equipe', n; end if;
   exception when insufficient_privilege then null;
   end;
+  begin
+    select count(*) into n from public.caixas;
+    if n <> 0 then raise exception 'FALHA: anon enxerga % linha(s) em caixas', n; end if;
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 
 -- ===== A continua com os próprios dados intactos =====
@@ -929,6 +961,7 @@ do $$ begin
   if (select count(*) from public.boletos where id = 'item-a' and dados ->> 'nome' = 'DONO A') <> 1 then raise exception 'FALHA: o dado de A em boletos foi alterado ou apagado'; end if;
   if (select count(*) from public.custos_producao where id = 'item-a' and dados ->> 'nome' = 'DONO A') <> 1 then raise exception 'FALHA: o dado de A em custos_producao foi alterado ou apagado'; end if;
   if (select count(*) from public.despesas_equipe where id = 'item-a' and dados ->> 'nome' = 'DONO A') <> 1 then raise exception 'FALHA: o dado de A em despesas_equipe foi alterado ou apagado'; end if;
+  if (select count(*) from public.caixas where id = 'item-a' and dados ->> 'nome' = 'DONO A') <> 1 then raise exception 'FALHA: o dado de A em caixas foi alterado ou apagado'; end if;
 end $$;
 
 reset role;

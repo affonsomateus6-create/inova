@@ -1,7 +1,7 @@
 // O QUE CADA PLANO ABRE E QUANTO CADA UM PERMITE (lado do app; o banco decide QUEM tem plano, o app só decide o que mostrar).
 //  • teste grátis e Avançado: tudo, sem limite.
 //  • Inicial (R$ 47):  Início, Clientes, Cobranças (fiado) e Produtos.
-//  • Médio (R$ 89):    tudo do Inicial + Scanner, Financeiro, Investimentos e InfinitePay (cobrança no cartão).
+//  • Médio (R$ 89):    tudo do Inicial + Scanner, Financeiro, Investimentos, Caixa e InfinitePay (cobrança no cartão).
 //  • Avançado (R$ 137): tudo do INOVA.
 //  • NENHUM plano tem limite de clientes, produtos ou vendas (a mudança vale também no banco: migração 0022).
 // O administrador pode desligar a limitação em "Clientes e Assinaturas > Configurações" (assinatura_config.limitar_plano_inicial; vale para Inicial e Médio).
@@ -22,13 +22,13 @@ export const porMesCiclo = (mensalCentavos, ciclo, totalCentavos) => Math.round(
 // FUNÇÕES MOSTRADAS NA TELA DE PLANOS (o que cada plano anuncia). Cada plano inclui as funções dos anteriores; `ULTIMO` = o que só ele tem.
 export const FUNCOES_NIVEL = {
   inicial: ["vendas", "produtos", "clientes", "estoque", "relatorios", "pagamentos", "historico", "registro"],
-  medio: ["computador", "infinitepay", "leitor", "investimentos"],
-  avancado: ["funcionarios", "senha", "fornecedores", "simulador", "orcamentos"],
+  medio: ["computador", "infinitepay", "leitor", "investimentos", "caixa"],
+  avancado: ["funcionarios", "senha", "fornecedores", "orcamentos"],
 };
 // Funções acumuladas de um plano, separadas por nível: [{ plano, funcoes }] do Inicial até o próprio plano.
 export const FUNCOES_DO_PLANO = (id) => ORDEM_PLANOS.slice(0, ORDEM_PLANOS.indexOf(id) + 1).map((n) => ({ plano: n, funcoes: FUNCOES_NIVEL[n] }));
 const BASE = ["dashboard", "clientes", "cobranca", "produtos"];
-export const RECURSOS_POR_PLANO = { inicial: BASE, medio: [...BASE, "scanner", "financeiro", "investimentos", "cartao_tap"] };   // Avançado: tudo (não precisa de lista)
+export const RECURSOS_POR_PLANO = { inicial: BASE, medio: [...BASE, "scanner", "financeiro", "investimentos", "cartao_tap", "caixa"] };   // Avançado: tudo (não precisa de lista)
 // Limites de quantidade: NENHUM (todos os planos são sem limite). Para voltar a limitar, preencha aqui e desfaça a migração 0022 no banco.
 export const LIMITES_POR_PLANO = { inicial: {}, medio: {} };
 export const RECURSOS_INICIAL = RECURSOS_POR_PLANO.inicial;

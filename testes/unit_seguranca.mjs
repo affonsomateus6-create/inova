@@ -26,6 +26,14 @@ await t('telas pagas no BANCO: Médio = Investimentos/Custos/Cartão; Avançado 
   for (const base of ['clientes', 'produtos', 'vendas', 'categorias', 'movimentos_estoque']) assert.ok(!medio.includes(base) && !avancado.includes(base), base + ' é do plano Inicial e não pode ser trancada');
   for (const essencial of ['fornecedores', 'orcamentos', 'funcionarios', 'pedidos_venda']) assert.ok(avancado.includes(essencial), essencial + ' deve ser do Avançado');
 });
+await t('Caixa: o banco trava no plano Médio (migração 0023) e o app trata igual; a tabela está no mapa', () => {
+  const m23 = ler('supabase/migrations/0023_caixa.sql');
+  assert.ok(/create trigger inova_exigir_plano before insert or update on public\.caixas[^;]*inova_exigir_plano\('medio'\)/.test(m23), 'caixas precisa do gatilho de plano Médio');
+  assert.ok(/create policy inova_acesso_exigido on public\.caixas as restrictive/.test(m23), 'caixas precisa da trava de acesso (teste/assinatura)');
+  assert.ok(tabelas.has('caixas') && mapa.entidades.some((e) => e.chave === 'novix-caixas' && e.tabela === 'caixas'), 'novix-caixas precisa estar no mapa');
+  assert.ok(RECURSOS_POR_PLANO.medio.includes('caixa') && !RECURSOS_POR_PLANO.inicial.includes('caixa'), 'no app o Caixa é do Médio');
+  assert.ok(/'caixas'\]/.test(m23.replace(/\s+/g, ' ')), 'inova_versao precisa listar caixas');
+});
 await t('nenhuma chave secreta (service_role / sb_secret_ / token de API) no código do navegador', () => {
   const alvos = [...arvore('src'), ...arvore('public'), 'index.html', 'vercel.json', 'capacitor.config.json'].filter((f) => /\.(jsx?|json|html|css|txt|webmanifest)$/.test(f));
   for (const f of alvos) { const c = ler(f); assert.ok(!/service_role['"]?\s*[:=]\s*['"]eyJ|sb_secret_[A-Za-z0-9]{10,}|SUPABASE_SERVICE_ROLE_KEY\s*=|CAKTO_[A-Z_]*SECRET\s*=\s*['"][^'"]{8,}/.test(c), 'possível segredo em ' + f); }

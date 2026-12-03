@@ -100,6 +100,8 @@ begin
   r := r || jsonb_build_object('t','plano','teste','Inicial NAO grava Investimentos (Medio)','pass',not ok and s like '23514:%','erro',s);
   begin insert into public.orcamentos (id,dados) values ('o1','{}'); ok:=true; exception when others then ok:=false; end;
   r := r || jsonb_build_object('t','plano','teste','Inicial NAO grava Orcamentos (Avancado)','pass',not ok);
+  begin insert into public.caixas (id,dados) values ('cx1','{"abertoData":"2026-01-01"}'); ok:=true; s:=''; exception when others then ok:=false; s:=sqlstate||':'||sqlerrm; end;
+  r := r || jsonb_build_object('t','plano','teste','Inicial NAO grava Caixa (Medio)','pass',not ok and s like '23514:plano_nao_inclui_recurso%','erro',s);
   select count(*) into n from public.fornecedores; r := r || jsonb_build_object('t','plano','teste','plano rebaixado continua LENDO o que ja era dele','pass',n=1);
   begin update public.fornecedores set dados='{"nome":"G"}' where id='forn-antigo'; ok:=true; exception when others then ok:=false; end;
   r := r || jsonb_build_object('t','plano','teste','plano rebaixado NAO edita o recurso que saiu do plano','pass',not ok);
@@ -120,6 +122,8 @@ begin
   execute 'reset role'; execute format(sw, uc, uc); execute 'set local role authenticated';
   begin insert into public.investimentos (id,dados) values ('i1','{}'); ok:=true; exception when others then ok:=false; end;
   r := r || jsonb_build_object('t','plano','teste','Medio grava Investimentos','pass',ok);
+  begin insert into public.caixas (id,dados) values ('cx1','{"abertoData":"2026-01-01"}'); ok:=true; exception when others then ok:=false; end;
+  r := r || jsonb_build_object('t','plano','teste','Medio grava Caixa','pass',ok);
   begin insert into public.fornecedores (id,dados) values ('f1','{}'); ok:=true; exception when others then ok:=false; end;
   r := r || jsonb_build_object('t','plano','teste','Medio NAO grava Fornecedores (Avancado)','pass',not ok);
   insert into public.clientes (id,dados) select 'c'||g,'{"nome":"x"}'::jsonb from generate_series(1,70) g;

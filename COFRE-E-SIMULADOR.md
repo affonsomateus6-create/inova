@@ -1,3 +1,5 @@
+> **Atenção:** o Simulador de crescimento foi removido e substituído pela aba Caixa (veja `CAIXA.md`). A parte do Cofre continua valendo.
+
 # Cofre de documentos e Simulador de crescimento — INOVA
 
 Duas abas novas no menu: **Cofre** e **Simulador**. Ambas entram como recursos de plano (sugestão: só no Avançado; edite em Administração → Planos e preços).

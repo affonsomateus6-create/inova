@@ -8,7 +8,9 @@ const aqui = dirname(fileURLToPath(import.meta.url));
 const arqMig = process.argv[2] || join(aqui, 'migrations', '0001_inova_dados.sql');
 const arqTeste = process.argv[3] || join(aqui, 'tests', 'isolamento.sql');
 const mapa = JSON.parse(readFileSync(join(aqui, '..', 'src', 'tabelasSupabase.json'), 'utf8'));
-const sqlBruto = readFileSync(arqMig, 'utf8'); const teste = readFileSync(arqTeste, 'utf8');
+// Sem argumento: a base (0001) + as migrações que criaram tabelas novas depois (0023 = caixas). Cada uma precisa trazer a segurança completa.
+const EXTRAS = process.argv[2] ? [] : ['0023_caixa.sql'];
+const sqlBruto = [arqMig, ...EXTRAS.map((f) => join(aqui, 'migrations', f))].map((f) => readFileSync(f, 'utf8')).join('\n'); const teste = readFileSync(arqTeste, 'utf8');
 const sql = sqlBruto.split('\n').filter(l => !l.trim().startsWith('--')).join('\n');   // ignora comentários
 const erros = []; const falha = (m) => erros.push(m);
 const tabelas = ['perfis', 'configuracoes', ...mapa.entidades.map(e => e.tabela)];

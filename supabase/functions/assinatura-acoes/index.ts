@@ -3,7 +3,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { processarEvento } from './logica.mjs';
 import { criarRepo } from './repo.mjs';
-import { cancelarMinhaAssinatura, criarCaktoApi, reprocessarEvento } from './acoes.mjs';
+import { cancelarMinhaAssinatura, reprocessarEvento } from './acoes.mjs';
+import { criarApiAbacate } from './abacate.mjs';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -20,7 +21,7 @@ Deno.serve(async (req: Request) => {
   const repo = criarRepo(createClient(url, servico, { auth: { persistSession: false, autoRefreshToken: false } }));
   try {
     if (p.acao === 'cancelar') {
-      const api = criarCaktoApi({ clientId: Deno.env.get('CAKTO_CLIENT_ID') ?? '', clientSecret: Deno.env.get('CAKTO_CLIENT_SECRET') ?? '' });
+      const api = criarApiAbacate({ chaveApi: Deno.env.get('ABACATEPAY_API_KEY') ?? '' });
       return json(await cancelarMinhaAssinatura({ uid: user.id, repo, api }));
     }
     if (p.acao === 'vincular' || p.acao === 'reprocessar') {

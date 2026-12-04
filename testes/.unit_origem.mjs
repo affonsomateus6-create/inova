@@ -57,11 +57,8 @@ function origemAtual(st, daUrl) {
 var ORDEM_PLANOS = ["inicial", "medio", "avancado"];
 var PRECO_PADRAO_CENTAVOS = { inicial: 4700, medio: 8900, avancado: 13700 };
 var BASE = ["dashboard", "clientes", "cobranca", "produtos"];
-var RECURSOS_POR_PLANO = { inicial: BASE, medio: [...BASE, "scanner", "financeiro", "investimentos", "cartao_tap"] };
-var LIMITES_POR_PLANO = {
-  inicial: { clientes: 30, produtos: 20, vendasMes: 50 },
-  medio: { clientes: 70, produtos: 35, vendasMes: 100 }
-};
+var RECURSOS_POR_PLANO = { inicial: BASE, medio: [...BASE, "scanner", "financeiro", "investimentos", "cartao_tap", "caixa"] };
+var LIMITES_POR_PLANO = { inicial: {}, medio: {} };
 var RECURSOS_INICIAL = RECURSOS_POR_PLANO.inicial;
 var LIMITES_INICIAL = LIMITES_POR_PLANO.inicial;
 var atual = { estado: null, plano: null, limitar: true };
@@ -73,7 +70,7 @@ function recursoLiberado(id, a = atual) {
 var proximoPlano = (p) => ORDEM_PLANOS[ORDEM_PLANOS.indexOf(p) + 1] || null;
 var planoMinimoDoRecurso = (id) => ORDEM_PLANOS.find((p) => p === "avancado" || RECURSOS_POR_PLANO[p].includes(id));
 function conferirLimite(tipo, quantidade, a = atual) {
-  if (!planoLimitado(a) || !(tipo in LIMITES_POR_PLANO[a.plano])) return { bloqueado: false, limite: null, plano: a ? a.plano || null : null, proximo: null };
+  if (!planoLimitado(a) || !LIMITES_POR_PLANO[a.plano] || !(tipo in LIMITES_POR_PLANO[a.plano])) return { bloqueado: false, limite: null, plano: a ? a.plano || null : null, proximo: null };
   const limite = LIMITES_POR_PLANO[a.plano][tipo];
   return { bloqueado: (Number(quantidade) || 0) >= limite, limite, plano: a.plano, proximo: proximoPlano(a.plano) };
 }
@@ -272,19 +269,10 @@ var supabaseConfigurado = configValida(URL_SB, CHAVE_SB);
 var supabase = supabaseConfigurado ? createClient(URL_SB.trim(), CHAVE_SB.trim(), { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "inova-sb-auth" } }) : null;
 
 // src/assinaturaService.js
-function montarUrlCheckout(info2, origem) {
-  const u2 = new URL(String(info2.url));
-  if (u2.protocol !== "https:" || !/(^|\.)cakto\.com\.br$/i.test(u2.hostname)) throw new Error("checkout_invalido");
-  const set = (k, v) => {
-    if (v) u2.searchParams.set(k, String(v));
-  };
-  set("sck", info2.token);
-  set("callback", info2.token);
-  set("utm_source", origem || info2.origem || "site");
-  set("email", info2.email);
-  set("name", info2.nome);
-  set("phone", info2.telefone);
-  return u2.toString();
+function validarUrlCheckout(url) {
+  const u = new URL(String(url));
+  if (u.protocol !== "https:" || !/(^|\.)abacatepay\.com$/i.test(u.hostname)) throw new Error("checkout_invalido");
+  return u.toString();
 }
 
 // testes/unit_origem_plano.mjs
@@ -320,35 +308,31 @@ var ass = { estado: "assinante", plano: "inicial", limitarInicial: true };
 var med = { ...ass, plano: "medio" };
 var av = { ...ass, plano: "avancado" };
 var livres = ["dashboard", "clientes", "cobranca", "produtos"];
-var trancadosInicial = ["financeiro", "scanner", "equipe", "cofre", "orcamentos", "contas", "fornecedores", "investimentos", "simulador", "cartao_tap", "robo_mensagens"];
+var trancadosInicial = ["financeiro", "scanner", "equipe", "cofre", "orcamentos", "contas", "fornecedores", "investimentos", "caixa", "cartao_tap", "robo_mensagens"];
 check(ORDEM_PLANOS.join() === "inicial,medio,avancado" && PRECO_PADRAO_CENTAVOS.inicial === 4700 && PRECO_PADRAO_CENTAVOS.medio === 8900 && PRECO_PADRAO_CENTAVOS.avancado === 13700, "tr\xEAs planos: Inicial R$ 47, M\xE9dio R$ 89, Avan\xE7ado R$ 137");
 check(RECURSOS_INICIAL.every((r) => recursoLiberado(r, ass)) && livres.every((r) => recursoLiberado(r, ass)) && trancadosInicial.every((r) => !recursoLiberado(r, ass)), "Inicial abre In\xEDcio, Clientes, Cobran\xE7as e Produtos; o resto fica restrito");
-check(["financeiro", "scanner", "investimentos", "cartao_tap"].every((r) => recursoLiberado(r, med)) && livres.every((r) => recursoLiberado(r, med)) && ["equipe", "cofre", "orcamentos", "contas", "fornecedores", "simulador", "protecao_senha", "acesso_funcionarios"].every((r) => !recursoLiberado(r, med)), "M\xE9dio abre o Inicial + Financeiro, Scanner, Investimentos e InfinitePay (cart\xE3o); o resto fica restrito");
+check(["financeiro", "scanner", "investimentos", "cartao_tap", "caixa"].every((r) => recursoLiberado(r, med)) && livres.every((r) => recursoLiberado(r, med)) && ["equipe", "cofre", "orcamentos", "contas", "fornecedores", "protecao_senha", "acesso_funcionarios"].every((r) => !recursoLiberado(r, med)), "M\xE9dio abre o Inicial + Financeiro, Scanner, Investimentos, Caixa e InfinitePay (cart\xE3o); o resto fica restrito");
 check(trancadosInicial.every((r) => recursoLiberado(r, av)) && recursoLiberado("orcamentos", { estado: "teste" }) && recursoLiberado("orcamentos", { ...ass, limitarInicial: false }) && recursoLiberado("orcamentos", null), "Avan\xE7ado, teste, limita\xE7\xE3o desligada e aus\xEAncia de dados: tudo liberado");
 check(planoLimitado(ass) && planoLimitado(med) && !planoLimitado(av), "planoLimitado vale para assinante do Inicial e do M\xE9dio, n\xE3o do Avan\xE7ado");
-check(planoMinimoDoRecurso("financeiro") === "medio" && planoMinimoDoRecurso("clientes") === "inicial" && planoMinimoDoRecurso("orcamentos") === "avancado" && proximoPlano("inicial") === "medio" && proximoPlano("medio") === "avancado", "plano m\xEDnimo de cada tela e pr\xF3ximo plano para o upgrade");
-check(LIMITES_POR_PLANO.inicial.clientes === 30 && LIMITES_POR_PLANO.inicial.produtos === 20 && LIMITES_POR_PLANO.inicial.vendasMes === 50 && LIMITES_POR_PLANO.medio.clientes === 70 && LIMITES_POR_PLANO.medio.produtos === 35 && LIMITES_POR_PLANO.medio.vendasMes === 100 && LIMITES_INICIAL.clientes === 30, "limites: Inicial 30/20/50 e M\xE9dio 70/35/100 (clientes/produtos/vendas por m\xEAs)");
-check(!conferirLimite("clientes", 29, ass).bloqueado && conferirLimite("clientes", 30, ass).bloqueado && conferirLimite("clientes", 30, ass).limite === 30 && conferirLimite("clientes", 30, ass).proximo === "medio" && conferirLimite("clientes", 500, ass).bloqueado, "Inicial: libera at\xE9 29 clientes, trava no 30\xBA j\xE1 cadastrado e aponta o M\xE9dio");
-check(!conferirLimite("clientes", 69, med).bloqueado && conferirLimite("clientes", 70, med).bloqueado && conferirLimite("clientes", 70, med).proximo === "avancado" && !conferirLimite("clientes", 30, med).bloqueado, "M\xE9dio: libera at\xE9 69 clientes, trava no 70\xBA e aponta o Avan\xE7ado");
-check(!conferirLimite("produtos", 19, ass).bloqueado && conferirLimite("produtos", 20, ass).bloqueado && !conferirLimite("produtos", 34, med).bloqueado && conferirLimite("produtos", 35, med).bloqueado && !conferirLimite("vendasMes", 49, ass).bloqueado && conferirLimite("vendasMes", 50, ass).bloqueado && !conferirLimite("vendasMes", 99, med).bloqueado && conferirLimite("vendasMes", 100, med).bloqueado, "produtos (20/35) e vendas do m\xEAs (50/100)");
+check(planoMinimoDoRecurso("financeiro") === "medio" && planoMinimoDoRecurso("caixa") === "medio" && planoMinimoDoRecurso("clientes") === "inicial" && planoMinimoDoRecurso("orcamentos") === "avancado" && proximoPlano("inicial") === "medio" && proximoPlano("medio") === "avancado", "plano m\xEDnimo de cada tela e pr\xF3ximo plano para o upgrade");
+check(Object.keys(LIMITES_POR_PLANO.inicial).length === 0 && Object.keys(LIMITES_POR_PLANO.medio).length === 0 && Object.keys(LIMITES_INICIAL).length === 0, "TODOS os planos s\xE3o SEM limite de clientes, produtos e vendas por m\xEAs");
+check(["clientes", "produtos", "vendasMes"].every((tp) => !conferirLimite(tp, 999999, ass).bloqueado && !conferirLimite(tp, 999999, med).bloqueado && conferirLimite(tp, 999999, ass).limite === null), "Inicial e M\xE9dio nunca travam por quantidade (nem com 999.999 registros)");
 check(!conferirLimite("clientes", 9999, av).bloqueado && !conferirLimite("produtos", 9999, { estado: "teste" }).bloqueado && !conferirLimite("clientes", 9999, { ...ass, limitarInicial: false }).bloqueado && !conferirLimite("clientes", 9999, null).bloqueado && !conferirLimite("inventado", 9999, ass).bloqueado, "sem limite: Avan\xE7ado, teste, limita\xE7\xE3o desligada, sem dados e tipo desconhecido");
 check(contarVendasDoMes([{ id: "a", data: "2026-11-02" }, { id: "b", data: "2026-11-03", operacaoId: "x" }, { id: "c", data: "2026-11-03", operacaoId: "x" }, { id: "d", data: "2026-10-30" }, null, { id: "e" }], "2026-11") === 2, "vendas do m\xEAs: carrinho com v\xE1rios itens conta UMA vez e outro m\xEAs n\xE3o entra");
-var info = { url: "https://pay.cakto.com.br/39gcapd", token: "abc123abc123abc123abc123", origem: "whatsapp", email: "a@b.com", nome: "Ana", telefone: "11988887766" };
-var u = new URL(montarUrlCheckout(info, "whatsapp"));
-check(u.searchParams.get("sck") === info.token && u.searchParams.get("callback") === info.token && u.searchParams.get("utm_source") === "whatsapp" && u.searchParams.get("email") === "a@b.com", "checkout: sck/callback/origem/e-mail na URL");
+check(validarUrlCheckout("https://app.abacatepay.com/pay/bill_abc123") === "https://app.abacatepay.com/pay/bill_abc123", "checkout: aceita o link https do AbacatePay");
 var barrou = 0;
-for (const bad of ["http://pay.cakto.com.br/x", "https://evil.com/x", "https://pay.cakto.com.br.evil.com/x", "javascript:alert(1)"]) {
+for (const bad of ["http://app.abacatepay.com/x", "https://evil.com/x", "https://app.abacatepay.com.evil.com/x", "https://pay.cakto.com.br/x", "javascript:alert(1)"]) {
   try {
-    montarUrlCheckout({ ...info, url: bad });
+    validarUrlCheckout(bad);
   } catch (e) {
     barrou++;
   }
 }
-check(barrou === 4, "checkout s\xF3 aceita https da Cakto (recusa http, outro dom\xEDnio, dom\xEDnio disfar\xE7ado e javascript:)");
+check(barrou === 5, "checkout s\xF3 aceita https do AbacatePay (recusa http, outro dom\xEDnio, dom\xEDnio disfar\xE7ado, Cakto e javascript:)");
 var raiz = process.cwd();
 var arqs = fs.readdirSync(path.join(raiz, "src")).filter((f) => /\.(jsx?|mjs)$/.test(f));
-var proibido = arqs.filter((f) => /service_role|SERVICE_ROLE|CAKTO_WEBHOOK_SECRET|CAKTO_CLIENT_SECRET|sb_secret_[A-Za-z0-9]/.test(fs.readFileSync(path.join(raiz, "src", f), "utf8")) && f !== "supabase.js");
-check(proibido.length === 0, "nenhum arquivo do app cita chave de servi\xE7o/secret da Cakto" + (proibido.length ? " \u2192 " + proibido : ""));
+var proibido = arqs.filter((f) => /service_role|SERVICE_ROLE|sb_secret_[A-Za-z0-9]|abc_(prod|dev)_[A-Za-z0-9]{6,}|ABACATEPAY_[A-Z_]+\s*[:=]\s*['"`][^'"`\s]{8,}/.test(fs.readFileSync(path.join(raiz, "src", f), "utf8")) && f !== "supabase.js");
+check(proibido.length === 0, "nenhum arquivo do app cita chave de servi\xE7o/secret do AbacatePay" + (proibido.length ? " \u2192 " + proibido : ""));
 var escrevePlano = arqs.filter((f) => /from\(["'](assinaturas|assinatura_pagamentos|cakto_eventos|checkouts|assinatura_planos)["']\)\.(insert|update|upsert|delete)/.test(fs.readFileSync(path.join(raiz, "src", f), "utf8")));
 check(escrevePlano.length === 0, "o app nunca grava direto nas tabelas de assinatura/pagamento/eventos");
 var sql = fs.readFileSync(path.join(raiz, "supabase/migrations/0011_assinaturas_cakto.sql"), "utf8");

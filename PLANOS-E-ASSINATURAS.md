@@ -1,13 +1,13 @@
 # Planos e assinaturas — INOVA
 
 > **Este arquivo foi reescrito.** A versão antiga descrevia uma integração com Firebase que não é mais usada.
-> O sistema atual (Supabase + Cakto, com liberação automática) está em **ASSINATURAS-CAKTO.md** — leia esse.
+> O sistema atual (Supabase + AbacatePay, com liberação automática) está em **ASSINATURAS-ABACATEPAY.md** — leia esse.
 
 ## Os planos
 | | **Inicial** | **Médio** | **Avançado** |
 |---|---|---|---|
 | Preço | **R$ 47,00 / mês** | **R$ 89,00 / mês** | **R$ 137,00 / mês** |
-| Cobrança | Assinatura mensal recorrente na Cakto | idem | idem |
+| Cobrança | Assinatura recorrente no AbacatePay | idem | idem |
 | Abre | Início (painel de faturamento), Clientes, Cobranças (controle de fiado), Produtos | Tudo do Inicial + Financeiro (relatório financeiro), leitor de código de barras, **Investimentos** e **cartão na maquininha (InfinitePay)** | Tudo do INOVA |
 | Limites | **Sem limite** de clientes, produtos e vendas | **Sem limite** | **Sem limite** |
 | Trancado | Financeiro, scanner, Orçamentos, Contas a pagar, Fornecedores, Equipe, Cofre e Boletos, Simulador, Investimentos, cartão na maquininha (InfinitePay), robô de cobrança | Orçamentos e pedidos, Contas a pagar, Fornecedores, Equipe, Cofre e Boletos, Simulador, robô de cobrança | — |
@@ -35,16 +35,16 @@ Cada cartão de plano mostra: **descrição do plano** (logo abaixo do preço), 
 * Cobrança **Mensal, Semestral ou Anual**. O **Mensal não tem desconto**; o **Semestral tem 9%** e o **Anual tem 16%** de desconto sobre o mensal: total = mensal × meses × (100 − desconto) ÷ 100, em centavos (Inicial: R$ 256,62 em 6 meses ou **R$ 473,76 em 12**; Médio: R$ 485,94 ou **R$ 897,12**; Avançado: R$ 748,02 ou **R$ 1.380,96**). A tela mostra o equivalente por mês no anual (R$ 39,48 / R$ 74,76 / R$ 115,08), o total da cobrança e **quanto o cliente economiza** (Inicial R$ 90,24, Médio R$ 170,88, Avançado R$ 263,04 por ano). Os valores mudam na hora ao trocar de plano ou de ciclo. O cálculo está em `totalCiclo`, `descontoCiclo`, `economiaCiclo` e `porMesCiclo` (`src/planoRecursos.js`) e no banco (`assinatura_ciclos`, migrations `0015` e `0017`).
 * **Toda entrada de "escolher plano"** (Meu Plano, "Conheça nossos planos", upgrade, tela trancada, limite atingido) abre a **mesma tela cheia de planos da abertura do app**, com a opção de Mensal/Semestral/Anual e a confirmação antes de ir para o pagamento. Código: `TelaAcesso.jsx` (modo `planos`) usado por `TelaPlanosSb` em `AssinaturaUI.jsx`.
 * Quem tem um plano mais baixo vigente pode contratar um mais alto: entre assinaturas ainda válidas, **vale o plano mais alto** (migration `0016`).
-* Preços e links da Cakto ficam na tabela `assinatura_planos` (editável no admin).
+* Preços e IDs dos produtos do AbacatePay ficam nas tabelas `assinatura_planos` / `assinatura_ciclos` (editável no admin).
 
 ## Liberação automática depois do pagamento
-Pagou na Cakto → a Cakto avisa o webhook `cakto-webhook` → o banco grava a assinatura e libera o plano → a tela "Aguardando pagamento" abre o app sozinha (confere a cada 5 s). Passo a passo para ligar o webhook: **ASSINATURAS-CAKTO.md**, seções 3 e 6.
+Pagou no AbacatePay → o AbacatePay avisa o webhook `abacatepay-webhook` → o banco grava a assinatura e libera o plano → a tela "Aguardando pagamento" abre o app sozinha (confere a cada 5 s). Passo a passo para ligar o webhook: **ASSINATURAS-CAKTO.md**, seções 3 e 6.
 
 ## Onde está cada coisa
 | Parte | Arquivo |
 |---|---|
 | Banco, RLS, funções | `supabase/migrations/0011_assinaturas_cakto.sql`, `0012_acesso_limitar_inicial.sql` |
-| Webhook da Cakto | `supabase/functions/cakto-webhook/` |
+| Webhook do AbacatePay | `supabase/functions/abacatepay-webhook/` (checkout em `abacatepay-checkout/`) |
 | Cancelamento / vincular / reprocessar | `supabase/functions/assinatura-acoes/` |
 | Tela de planos e pagamento | `src/TelaAcesso.jsx`, `src/assinaturaService.js` |
 | Meu Plano e Clientes e Assinaturas | `src/AssinaturaUI.jsx` |
@@ -56,7 +56,7 @@ O código antigo em Firebase (`planosBridge`) continua no projeto apenas como le
 
 ## Fluxo de assinar e a área "Meu plano" (Configurações)
 
-* **Assinar:** na tela de planos a pessoa escolhe **Mensal, Semestral ou Anual** (no topo; os preços dos cartões mudam junto) e toca em **ASSINAR** no plano. O app abre **direto o checkout da Cakto** daquele plano/ciclo, sem tela de confirmação no meio. O acesso só é liberado quando a Cakto confirma o pagamento (webhook).
+* **Assinar:** na tela de planos a pessoa escolhe **Mensal, Semestral ou Anual** (no topo; os preços dos cartões mudam junto) e toca em **ASSINAR** no plano. O app abre **direto o checkout do AbacatePay** daquele plano/ciclo, sem tela de confirmação no meio. O acesso só é liberado quando a Cakto confirma o pagamento (webhook).
 * **Configurações › Meu plano:** mostra plano, valor, próxima cobrança e histórico de pagamentos, e tem sempre as opções:
   * **Ver planos** (quem ainda não assina) / **Ver planos e trocar de plano** (quem já assina, para subir, descer ou mudar o ciclo);
   * **Cancelar assinatura** (para quem tem assinatura vigente): continua usando até o fim do período já pago, sem nova cobrança, e os dados ficam guardados.

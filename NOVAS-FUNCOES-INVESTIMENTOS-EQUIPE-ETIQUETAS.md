@@ -2,7 +2,7 @@
 
 ## 1. Plano anual com 16% de desconto
 * Mensal sem desconto; Semestral 9%; **Anual 16%**, para os 3 planos. Na tela de planos aparecem: preço por mês equivalente, total da cobrança e "Você economiza R$ X". Tudo recalcula ao trocar de plano ou de ciclo.
-* Banco: migração `0017_anual_16_por_cento.sql` (já aplicada). **Configuração extra:** crie na Cakto as ofertas anuais com os valores novos (Inicial R$ 473,76, Médio R$ 897,12, Avançado R$ 1.380,96) e cole link e código em *Clientes e Assinaturas › Configurações* (ver ASSINATURAS-CAKTO.md).
+* Banco: migração `0017_anual_16_por_cento.sql` (já aplicada). **Configuração extra:** crie no AbacatePay os produtos anuais (botão "Criar produtos") com os valores novos (Inicial R$ 473,76, Médio R$ 897,12, Avançado R$ 1.380,96) e cole link e código em *Clientes e Assinaturas › Configurações* (ver ASSINATURAS-CAKTO.md).
 
 ## 2. Configurações
 * O botão de configurações (barra lateral e barra de baixo) agora usa o **ícone de menu com três linhas**; a tela já organizada em seções (hub de configurações) foi mantida.

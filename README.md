@@ -148,7 +148,7 @@ Clientes, produtos, vendas etc. continuam **no aparelho**, separados por conta (
 ---
 
 ## Planos, assinaturas e controle de acesso
-Veja **ASSINATURAS-CAKTO.md** (tutorial: o que configurar na Cakto e no Supabase, regras de cada evento, como testar, o que foi e o que NÃO foi testado) e **PLANOS-E-ASSINATURAS.md** (resumo dos planos e dos arquivos).
+Veja **ASSINATURAS-ABACATEPAY.md** (tutorial: o que configurar no AbacatePay e no Supabase, regras de cada evento, como testar, o que foi e o que NÃO foi testado) e **PLANOS-E-ASSINATURAS.md** (resumo dos planos e dos arquivos).
 Testes: `npm run test:planos` (servidor, 65 testes) e `npm run test:auth` (login com Firebase simulado).
 
 ## Cofre de documentos e Simulador
@@ -163,7 +163,7 @@ O Supabase é o banco principal e o login do app. Veja **SUPABASE.md** (passo a 
 ## Conta e segurança
 Cadastro completo, trocar senha de login, trocar e-mail, editar dados e sair de todos os aparelhos: veja `CONTA-E-SEGURANCA.md`.
 
-**Para lançar o app passo a passo (GitHub → Vercel → Supabase → Cakto): `LANCAR-MANUALMENTE.md`.**
+**Para lançar o app passo a passo (GitHub → Vercel → Supabase → AbacatePay): `LANCAR-MANUALMENTE.md`.**
 
 Auditoria completa de segurança (vulnerabilidades, correções, testes, limites e o que você precisa configurar no painel): `SEGURANCA.md`.
 

@@ -1,7 +1,7 @@
-// APP REAL + SUPABASE SIMULADO + WEBHOOK REAL DA CAKTO (código de supabase/functions/cakto-webhook rodando sobre um banco em memória):
+// APP REAL + SUPABASE SIMULADO + WEBHOOK REAL DO ABACATEPAY (código de supabase/functions/abacatepay-webhook rodando sobre um banco em memória):
 // cadastro com telefone e origem, escolha dos planos de R$ 47, R$ 89 e R$ 137, checkout com a referência da conta, liberação AUTOMÁTICA
 // só depois do webhook assinado, renovação, recusa, cancelamento, reembolso, MEU PLANO, painel CLIENTES E ASSINATURAS e regras do plano Inicial.
-// A Cakto e o banco de verdade NÃO participam: provam o fluxo do app e a lógica; o SQL real foi testado à parte.
+// O AbacatePay e o banco de verdade NÃO participam: provam o fluxo do app e a lógica; o SQL real foi testado à parte.
 const { chromium } = require('playwright'); const fs = require('fs');
 const { criarServidor } = require('./fake-supabase/servidor.cjs');
 const BUNDLE = process.env.BUNDLE || '/tmp/sb/bundle.js'; const HTML = '/tmp/sb/idx_as.html';
@@ -15,7 +15,7 @@ const FOTOS = process.env.FOTOS_ASSINATURAS || ''; const foto = async (p, nome) 
 async function aparelho(browser, { query = '', jaEntrou = false } = {}) {
   const ctx = await browser.newContext({ locale: 'pt-BR', viewport: { width: 420, height: 950 } }); const page = await ctx.newPage(); page.setDefaultTimeout(9000); page.__erros = []; page.__popups = [];
   if (jaEntrou) await ctx.addInitScript(() => { try { localStorage.setItem('inova-ja-entrou', '1'); } catch (e) { /* nada */ } });
-  await ctx.route('https://pay.cakto.com.br/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>checkout simulado</body></html>' }));
+  await ctx.route('https://app.abacatepay.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>checkout simulado</body></html>' }));
   ctx.on('page', (pg) => page.__popups.push(pg));
   page.on('pageerror', (e) => { page.__erros.push(e.message); if (process.env.DEBUG_E2E) console.log('PAGEERROR', e.message); });
   await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); await page.goto('file://' + HTML + query); return { ctx, page };
@@ -25,12 +25,14 @@ async function cadastrar(p, { nome, tel, email, senha = 'senha123' }) {
   await p.getByTestId('cad-nome').waitFor(); await p.getByTestId('cad-nome').fill(nome); 
   await p.getByTestId('auth-email').fill(email); await p.getByTestId('cad-senha').fill(senha); await p.getByTestId('cad-confirmar').fill(senha); await btn(p, 'Criar conta').click();
 }
-// payload no formato do webhook da Cakto (V2: data é objeto/lista)
-let seq = 0;
-const pedido = (o) => { seq++; return { id: o.id || 'ord-' + seq, status: 'paid', amount: o.valor, paymentMethod: o.metodo || 'pix', customer: { email: o.email, name: o.nome || 'Cliente', phone: '11988887766' }, offer: { id: o.oferta }, product: { id: 'prod-inova', short_id: 'p1', type: 'subscription' },
-  subscription: { id: o.sub, status: 'active' }, ...(o.periodo ? { subscription_period: o.periodo } : {}), ...(o.token ? { sck: o.token } : {}), paidAt: new Date().toISOString(), createdAt: new Date().toISOString() }; };
+// payloads no formato real do AbacatePay (eventos subscription.*): o servidor simulado traduz o cenário e assina com secret + HMAC
+const PRODUTO = { wizg3pv_1323520: 'prod_inicial_m', '39gcapd': 'prod_avancado_m', anumedio: 'prod_medio_anu', semavancado: 'prod_avancado_sem' };
 const OFERTA = { inicial: ['wizg3pv_1323520', 47], avancado: ['39gcapd', 137] };
-async function whk(event, o, opc) { const r = await servidor.cakto.webhook({ event, data: pedido(o) }, opc); return r; }
+async function whk(event, o, opc) {
+  const { id, oferta, periodo, ...r } = o; const produto = PRODUTO[oferta] || oferta; const ciclo = /_anu$/.test(produto || '') ? 'anual' : /_sem$/.test(produto || '') ? 'semestral' : 'mensal';
+  return servidor.abacate.webhook(servidor.abacate.corpo(event, { ...r, pedido: id, produto, ciclo }), opc);
+}
+const tokDe = (popup) => new URL(popup.url()).pathname.replace('/pay/bill_', '');
 const perfil = (email) => servidor.linhas('perfis').find((x) => x.email === email);
 const fimDe = (email) => Date.parse(perfil(email).assinante_ate);
 const verificarJa = (p) => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
@@ -49,38 +51,34 @@ const abrirMeuPlano = async (p) => { await abrirConfig(p); await tid(p, 'config-
   check((await tid(p1, 'acesso-titulo').innerText()) === 'Como você quer começar?' && (await tid(p1, 'acesso-iniciar').count()) === 1, 'depois do cadastro aparecem os dois planos e o teste grátis como opção (não obrigatório)');
   check((await corpo(p1)).includes('R$ 47,00') && (await corpo(p1)).includes('R$ 89,00') && (await corpo(p1)).includes('R$ 137,00') && (await tid(p1, 'acesso-plano-medio').getAttribute('data-destaque')) === '1', 'os três planos aparecem com R$ 47,00, R$ 89,00 e R$ 137,00 (o Médio em destaque)');
   await foto(p1, '01-planos');
-  // ---- escolhe o Avançado: abre o checkout da Cakto com a referência da conta
+  // ---- escolhe o Avançado: abre o checkout do AbacatePay (criado pelo servidor) ligado à conta
   check((await tid(p1, 'acesso-ciclo-mensal').getAttribute('data-selecionado')) === '1' && (await tid(p1, 'acesso-permes-avancado').innerText()).includes('R$ 137,00'), 'a tela de planos já vem em MENSAL (Avançado R$ 137,00/mês)');
   await tid(p1, 'acesso-assinar-avancado').click(); check((await tid(p1, 'acesso-confirmar-avancado').count()) === 0, 'ASSINAR vai DIRETO ao pagamento (não existe mais tela intermediária de confirmação)'); await tid(p1, 'acesso-aguardando').waitFor().catch(async () => { console.log('DEBUG aviso:', await tid(p1, 'acesso-aviso').innerText().catch(() => 'sem aviso'), p1.__erros); throw new Error('sem aguardando'); }); await foto(p1, '02-aguardando-pagamento');
-  const popup = p1.__popups.at(-1); await popup.waitForURL(/pay\.cakto\.com\.br/); const u = new URL(popup.url());
-  check(u.pathname === '/39gcapd', 'plano de R$ 137 abre o checkout correto da Cakto (39gcapd)');
-  const tok = u.searchParams.get('sck'); check(!!tok && tok === u.searchParams.get('callback') && /^[A-Za-z0-9]{16,64}$/.test(tok), 'o link leva a referência da conta (sck/callback) gerada pelo banco');
-  check(u.searchParams.get('utm_source') === 'whatsapp' && u.searchParams.get('email') === ANA, 'o link preserva a origem (whatsapp) e já vem com o e-mail da pessoa');
-  const chk = servidor.cakto.w.checkouts[tok]; check(!!chk && chk.user_id === uidAna && chk.plano === 'avancado' && chk.origem === 'whatsapp', 'o banco guardou o checkout ligado ao usuário, ao plano e à origem');
+  const popup = p1.__popups.at(-1); await popup.waitForURL(/app\.abacatepay\.com/); const u = new URL(popup.url());
+  const tok = tokDe(popup); check(/^[A-Za-z0-9]{16,64}$/.test(tok) && u.hostname === 'app.abacatepay.com', 'o servidor devolveu o link de pagamento do AbacatePay e o app o abriu');
+  const chk = servidor.abacate.w.checkouts[tok]; check(!!chk && chk.user_id === uidAna && chk.plano === 'avancado' && chk.origem === 'whatsapp' && chk.produto === 'prod_avancado_m' && chk.gateway_checkout_id === 'bill_' + tok, 'plano de R$ 137: o banco guardou o checkout (usuário, plano, origem) e o produto Avançado mensal foi o cobrado');
   // ---- voltar da página de pagamento NÃO libera nada
   await verificarJa(p1); await p1.waitForTimeout(700);
   await tid(p1, 'acesso-verificar').click().catch(() => {}); await p1.waitForTimeout(700);
   check((await p1.locator('.nav-scroll').count()) === 0 && !perfil(ANA).assinante_ate, 'sem webhook confirmado o acesso NÃO abre (voltar/verificar não libera)');
-  // ---- webhook com assinatura inválida / fora da janela / secret errado: recusados
+  // ---- webhook com secret errado / sem secret: recusados
   let r = await whk('purchase_approved', { email: ANA, valor: OFERTA.avancado[1], oferta: OFERTA.avancado[0], sub: 'sub-ana', token: tok }, { assinar: true, segredo: 'segredo-errado' });
-  check(r.status === 401 && !perfil(ANA).assinante_ate, 'webhook com assinatura inválida: 401 e nada é liberado');
+  check(r.status === 401 && !perfil(ANA).assinante_ate, 'webhook com secret errado: 401 e nada é liberado');
   r = await whk('purchase_approved', { email: ANA, valor: 137, oferta: '39gcapd', sub: 'sub-ana', token: tok }, { assinar: false });
-  check(r.status === 401 && !perfil(ANA).assinante_ate, 'webhook sem assinatura nem secret: 401 e nada é liberado');
-  r = await whk('purchase_approved', { email: ANA, valor: 137, oferta: '39gcapd', sub: 'sub-ana', token: tok }, { ts: Math.floor(Date.now() / 1000) - 3 * DIA / 1000 });
-  check(r.status === 401 && !perfil(ANA).assinante_ate, 'webhook antigo (replay fora da janela): 401');
+  check(r.status === 401 && !perfil(ANA).assinante_ate, 'webhook sem secret nem assinatura: 401 e nada é liberado');
   // ---- pagamento aprovado de verdade: libera SOZINHO (a tela consulta a cada 5 s)
   const pedidoAna = 'ord-ana-1';
   r = await whk('purchase_approved', { id: pedidoAna, email: ANA, valor: 137, oferta: '39gcapd', sub: 'sub-ana', token: tok });
   check(r.status === 200 && r.corpo.resultado === 'aplicado', 'webhook assinado de pagamento aprovado é aplicado');
   await esperarApp(p1); check(true, 'a tela de espera detectou o pagamento e abriu o INOVA SOZINHA (sem ninguém liberar no Supabase)');
   check(perfil(ANA).plano === 'avancado' && fimDe(ANA) > Date.now() + 25 * DIA, 'plano Avançado liberado por ~1 mês');
-  const sub = servidor.cakto.w.assinaturas.find((s) => s.user_id === uidAna);
-  check(sub.status === 'ativa' && sub.valor_centavos === 13700 && sub.origem === 'whatsapp' && sub.cakto_assinatura_id === 'sub-ana' && sub.plano === 'avancado', 'assinatura gravada: ativa, R$ 137, origem whatsapp, id da Cakto');
-  check(servidor.cakto.w.checkouts[tok].status === 'usado', 'o checkout foi marcado como usado');
+  const sub = servidor.abacate.w.assinaturas.find((s) => s.user_id === uidAna);
+  check(sub.status === 'ativa' && sub.valor_centavos === 13700 && sub.origem === 'whatsapp' && sub.cakto_assinatura_id === 'sub-ana' && sub.plano === 'avancado', 'assinatura gravada: ativa, R$ 137, origem whatsapp, id do AbacatePay');
+  check(servidor.abacate.w.checkouts[tok].status === 'usado', 'o checkout foi marcado como usado');
   check((await p1.getByTestId('faixa-teste').count()) === 0, 'sem faixa de teste: o cliente entrou direto como assinante');
   // ---- webhook duplicado
   const fim1 = fimDe(ANA); r = await whk('purchase_approved', { id: pedidoAna, email: ANA, valor: 137, oferta: '39gcapd', sub: 'sub-ana', token: tok });
-  check(r.status === 200 && r.corpo.resultado === 'duplicado' && fimDe(ANA) === fim1 && servidor.cakto.w.pagamentos.filter((g) => g.user_id === uidAna).length === 1, 'o MESMO evento reenviado não duplica pagamento nem estende o prazo');
+  check(r.status === 200 && r.corpo.resultado === 'duplicado' && fimDe(ANA) === fim1 && servidor.abacate.w.pagamentos.filter((g) => g.user_id === uidAna).length === 1, 'o MESMO evento reenviado não duplica pagamento nem estende o prazo');
   // ---- MEU PLANO
   await abrirMeuPlano(p1);
   check((await tid(p1, 'meu-plano-nome').innerText()) === 'Avançado' && (await tid(p1, 'meu-plano-valor').innerText()).includes('137,00') && (await tid(p1, 'meu-plano-situacao').innerText()) === 'Ativa', 'MEU PLANO: plano Avançado, R$ 137,00, situação Ativa');
@@ -89,25 +87,25 @@ const abrirMeuPlano = async (p) => { await abrirConfig(p); await tid(p, 'config-
   check((await tid(p1, 'meu-plano-proxima').innerText()) !== '—', 'MEU PLANO: mostra a próxima cobrança');
   // ---- renovação mensal
   r = await whk('subscription_renewed', { id: 'ord-ana-2', email: ANA, valor: 137, oferta: '39gcapd', sub: 'sub-ana', periodo: 2 });
-  check(r.corpo.resultado === 'aplicado' && fimDe(ANA) > fim1 + 20 * DIA && servidor.cakto.w.pagamentos.filter((g) => g.user_id === uidAna && g.status === 'pago').length === 2, 'RENOVAÇÃO mensal: prazo estendido e 2º pagamento no histórico');
+  check(r.corpo.resultado === 'aplicado' && fimDe(ANA) > fim1 + 20 * DIA && servidor.abacate.w.pagamentos.filter((g) => g.user_id === uidAna && g.status === 'pago').length === 2, 'RENOVAÇÃO mensal: prazo estendido e 2º pagamento no histórico');
   await tid(p1, 'meu-plano-atualizar').click(); await p1.waitForTimeout(500);
   check((await tid(p1, 'meu-plano-pagamentos').locator('div').filter({ hasText: 'Pago' }).count()) >= 2, 'MEU PLANO atualiza e mostra a renovação');
   // ---- cobrança recusada: marca atraso, NÃO bloqueia na hora
   const fim2 = fimDe(ANA);
   r = await whk('subscription_renewal_refused', { id: 'ord-ana-3', email: ANA, valor: 137, oferta: '39gcapd', sub: 'sub-ana', periodo: 3 });
-  check(r.corpo.resultado === 'aplicado' && servidor.cakto.w.assinaturas.find((s) => s.user_id === uidAna).status === 'em_atraso', 'cobrança RECUSADA: assinatura marcada em atraso');
+  check(r.corpo.resultado === 'aplicado' && servidor.abacate.w.assinaturas.find((s) => s.user_id === uidAna).status === 'em_atraso', 'cobrança RECUSADA: assinatura marcada em atraso');
   check(fimDe(ANA) >= fim2 && fimDe(ANA) > Date.now(), 'cobrança recusada NÃO bloqueia: o acesso continua dentro da tolerância');
   await tid(p1, 'meu-plano-atualizar').click(); await p1.waitForTimeout(500);
   check((await tid(p1, 'meu-plano-situacao').innerText()) === 'Pagamento em atraso' && (await tid(p1, 'meu-plano-renovacao').innerText()).includes('recusada'), 'MEU PLANO avisa o atraso e como resolver');
   r = await whk('subscription_late_recovered', { id: 'ord-ana-4', email: ANA, valor: 137, oferta: '39gcapd', sub: 'sub-ana', periodo: 3 });
-  check(servidor.cakto.w.assinaturas.find((s) => s.user_id === uidAna).status === 'ativa', 'pagamento RECUPERADO: assinatura volta a ativa');
+  check(servidor.abacate.w.assinaturas.find((s) => s.user_id === uidAna).status === 'ativa', 'pagamento RECUPERADO: assinatura volta a ativa');
   // ---- cancelamento: cliente pede; a assinatura só muda quando o webhook chegar
   await tid(p1, 'meu-plano-atualizar').click(); await tid(p1, 'meu-plano-cancelar').waitFor(); await tid(p1, 'meu-plano-cancelar').click(); await btn(p1, 'Sim, cancelar').click(); await tid(p1, 'meu-plano-msg').waitFor();
-  check((await tid(p1, 'meu-plano-msg').innerText()).includes('Pedido de cancelamento registrado') && servidor.cakto.w.assinaturas.find((s) => s.user_id === uidAna).status === 'ativa', 'cliente pede cancelamento (API da Cakto não configurada): vira pedido manual e a assinatura NÃO muda sozinha');
+  check((await tid(p1, 'meu-plano-msg').innerText()).includes('Pedido de cancelamento registrado') && servidor.abacate.w.assinaturas.find((s) => s.user_id === uidAna).status === 'ativa', 'cliente pede cancelamento (API do AbacatePay não configurada): vira pedido manual e a assinatura NÃO muda sozinha');
   check((servidor.S.cancelamentos || []).length === 1 && (await tid(p1, 'meu-plano-cancelar').count()) === 0, 'o pedido ficou registrado e o botão some (sem pedidos repetidos)');
   const fim3 = fimDe(ANA);
   r = await whk('subscription_canceled', { id: 'ord-ana-5', email: ANA, valor: 137, oferta: '39gcapd', sub: 'sub-ana', periodo: 3 });
-  check(servidor.cakto.w.assinaturas.find((s) => s.user_id === uidAna).status === 'cancelada' && fimDe(ANA) <= fim3 && fimDe(ANA) >= fim3 - 25 * 3600e3 && fimDe(ANA) > Date.now() + 60 * DIA, 'CANCELAMENTO confirmado pela Cakto: status cancelada e acesso mantido até o fim do período pago');
+  check(servidor.abacate.w.assinaturas.find((s) => s.user_id === uidAna).status === 'cancelada' && fimDe(ANA) <= fim3 && fimDe(ANA) >= fim3 - 25 * 3600e3 && fimDe(ANA) > Date.now() + 60 * DIA, 'CANCELAMENTO confirmado pelo AbacatePay: status cancelada e acesso mantido até o fim do período pago');
   await tid(p1, 'meu-plano-atualizar').click(); await p1.waitForTimeout(500);
   check((await tid(p1, 'meu-plano-situacao').innerText()) === 'Cancelada' && (await tid(p1, 'meu-plano-renovacao').innerText()).includes('sem nova cobrança'), 'MEU PLANO mostra Cancelada, sem nova cobrança');
   // ---- passou o fim do período pago: bloqueia (dados ficam guardados)
@@ -120,14 +118,14 @@ const abrirMeuPlano = async (p) => { await abrirConfig(p); await tid(p, 'config-
   await cadastrar(p2, { nome: 'Beto Lima', email: BETO }); await tid(p2, 'tela-acesso').waitFor(); const uidBeto = servidor.uidPorEmail(BETO);
   check(perfil(BETO).origem === 'site', 'sem parâmetro na URL a origem registrada é "site" (página de vendas)');
   { const ini = (await tid(p2, 'acesso-inclui-inicial').innerText()).replace(/\s+/g, ' '); check(['Controle de vendas', 'Cadastro de produtos', 'Cadastro de clientes', 'Controle de estoque', 'Relatórios', 'Meios de pagamento', 'Histórico de vendas', 'Registro de vendas'].every((x) => ini.includes(x)) && !/Limites|até \d+ clientes/.test(ini) && !ini.includes('InfinitePay'), 'tela de planos: o Inicial lista as 8 funções e NÃO mostra limites'); const med = (await tid(p2, 'acesso-inclui-medio').innerText()).replace(/\s+/g, ' '); check(med.includes('Tudo do Inicial') && med.includes('Controle de vendas') && ['Integração do INOVA com o computador', 'Integração com a InfinitePay', 'Leitor de código de barras', 'Investimentos'].every((x) => med.includes(x)) && !/Limites|até \d+ clientes/.test(med) && !med.includes('Orçamentos'), 'tela de planos: o Médio mostra "Tudo do Inicial" e as 4 novidades dele'); const av = (await tid(p2, 'acesso-inclui-avancado').innerText()).replace(/\s+/g, ' '); check(av.includes('Tudo do Médio') && ['Cadastro de funcionários', 'Senha para pessoa com acesso restrito', 'Fornecedores', 'Orçamentos', 'Caixa', 'Investimentos'].every((x) => av.includes(x)) && !/Limites|até \d+ clientes|Sem limite/.test(av), 'tela de planos: o Avançado mostra tudo do Médio e as 4 novidades dele, sem texto de limites'); }
-  await tid(p2, 'acesso-assinar-inicial').click(); await tid(p2, 'acesso-aguardando').waitFor(); const pop2 = p2.__popups.at(-1); await pop2.waitForURL(/pay\.cakto\.com\.br/); const u2 = new URL(pop2.url());
-  check(u2.pathname === '/wizg3pv_1323520' && u2.searchParams.get('utm_source') === 'site', 'plano de R$ 47 abre o checkout correto (wizg3pv_1323520) com origem site');
-  // oferta que NÃO é nossa: não libera
-  r = await whk('purchase_approved', { email: BETO, valor: 10, oferta: 'oferta-estranha', sub: 'sub-x', token: u2.searchParams.get('sck') });
-  check(r.corpo.resultado === 'oferta_desconhecida' && !perfil(BETO).assinante_ate, 'oferta desconhecida NUNCA libera acesso (vira alerta para o administrador)');
-  r = await whk('purchase_approved', { id: 'ord-beto-1', email: BETO, valor: 47, oferta: 'wizg3pv_1323520', sub: 'sub-beto', token: u2.searchParams.get('sck') });
+  await tid(p2, 'acesso-assinar-inicial').click(); await tid(p2, 'acesso-aguardando').waitFor(); const pop2 = p2.__popups.at(-1); await pop2.waitForURL(/app\.abacatepay\.com/); const tok2 = tokDe(pop2);
+  check(servidor.abacate.w.checkouts[tok2].produto === 'prod_inicial_m' && servidor.abacate.w.checkouts[tok2].origem === 'site', 'plano de R$ 47 abre o checkout do produto Inicial mensal com origem site');
+  // produto que NÃO é nosso: não libera
+  r = await whk('purchase_approved', { email: BETO, valor: 10, oferta: 'oferta-estranha', sub: 'sub-x', token: tok2 });
+  check(r.corpo.resultado === 'oferta_desconhecida' && !perfil(BETO).assinante_ate, 'produto desconhecido NUNCA libera acesso (vira alerta para o administrador)');
+  r = await whk('purchase_approved', { id: 'ord-beto-1', email: BETO, valor: 47, oferta: 'wizg3pv_1323520', sub: 'sub-beto', token: tok2 });
   await verificarJa(p2); await esperarApp(p2); check(perfil(BETO).plano === 'inicial', 'pagamento do plano de R$ 47 libera o plano Inicial automaticamente');
-  check(servidor.cakto.w.assinaturas.find((s) => s.user_id === uidBeto).origem === 'site', 'a venda ficou com a origem "site"');
+  check(servidor.abacate.w.assinaturas.find((s) => s.user_id === uidBeto).origem === 'site', 'a venda ficou com a origem "site"');
   // limites do Inicial: Início, Clientes, Cobranças e Produtos abertos; o resto trancado
   for (const [rotulo, recurso] of [['Financeiro', 'financeiro'], ['Caixa', 'caixa'], ['Investimentos', 'investimentos'], ['Equipe', 'equipe'], ['Fornecedores', 'fornecedores'], ['Orçamentos', 'orcamentos'], ['Cofre', 'cofre']]) {
     await p2.locator('.nav-scroll').getByText(rotulo, { exact: true }).first().click(); await tid(p2, 'tela-recurso-exclusivo').waitFor(); check((await tid(p2, 'tela-recurso-exclusivo').getAttribute('data-recurso')) === recurso, 'plano Inicial: ' + rotulo + ' fica TRANCADO ("faz parte do plano Avançado")');
@@ -164,13 +162,13 @@ const abrirMeuPlano = async (p) => { await abrirConfig(p); await tid(p, 'config-
   await abrirMeuPlano(p2); check((await tid(p2, 'meu-plano-nome').innerText()) === 'Inicial' && (await tid(p2, 'meu-plano-valor').innerText()).includes('47,00') && (await tid(p2, 'meu-plano-upgrade').count()) === 1, 'MEU PLANO do Inicial: R$ 47,00 e botão de upgrade');
   check((await tid(p2, 'meu-plano-upgrade').innerText()).includes('Ver planos e trocar de plano') && (await tid(p2, 'meu-plano-cancelar').count()) === 1, 'CONFIGURAÇÕES › Meu plano (assinatura ativa): tem VER PLANOS / TROCAR DE PLANO e CANCELAR');
   await tid(p2, 'meu-plano-upgrade').click(); await tid(p2, 'tela-planos').waitFor(); check((await tid(p2, 'acesso-assinar-medio').count()) === 1, 'o botão de upgrade do Meu Plano abre a tela cheia de planos'); await tid(p2, 'acesso-fechar').click(); await abrirMeuPlano(p2);
-  await tid(p2, 'meu-plano-cancelar').click(); servidor.configurar({ caktoApi: true }); await btn(p2, 'Sim, cancelar').click(); await tid(p2, 'meu-plano-msg').waitFor();
-  check((await tid(p2, 'meu-plano-msg').innerText()).includes('Cancelamento pedido') && (servidor.S.cancelamentosApi || []).includes('sub-beto'), 'com a API da Cakto configurada o cancelamento é pedido à Cakto automaticamente');
-  servidor.configurar({ caktoApi: false });
+  await tid(p2, 'meu-plano-cancelar').click(); servidor.configurar({ abacateApi: true }); await btn(p2, 'Sim, cancelar').click(); await tid(p2, 'meu-plano-msg').waitFor();
+  check((await tid(p2, 'meu-plano-msg').innerText()).includes('Cancelamento pedido') && (servidor.S.cancelamentosApi || []).includes('sub-beto'), 'com a API do AbacatePay configurada o cancelamento é pedido ao AbacatePay automaticamente');
+  servidor.configurar({ abacateApi: false });
   // ---- reembolso: corta o acesso na hora
   r = await whk('refund', { id: 'ord-beto-1', email: BETO, valor: 47, oferta: 'wizg3pv_1323520', sub: 'sub-beto' });
-  check(r.corpo.resultado === 'aplicado' && servidor.cakto.w.assinaturas.find((s) => s.user_id === uidBeto).status === 'reembolsada' && fimDe(BETO) <= Date.now() + 1000, 'REEMBOLSO: assinatura reembolsada e acesso cortado');
-  check(servidor.cakto.w.pagamentos.some((g) => g.user_id === uidBeto && g.status === 'reembolsado'), 'o pagamento fica registrado como reembolsado');
+  check(r.corpo.resultado === 'aplicado' && servidor.abacate.w.assinaturas.find((s) => s.user_id === uidBeto).status === 'reembolsada' && fimDe(BETO) <= Date.now() + 1000, 'REEMBOLSO: assinatura reembolsada e acesso cortado');
+  check(servidor.abacate.w.pagamentos.some((g) => g.user_id === uidBeto && g.status === 'reembolsado'), 'o pagamento fica registrado como reembolsado');
   await p2.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await tid(p2, 'tela-acesso').waitFor({ timeout: 10000 });
   check((await corpo(p2)).includes('reembolsada'), 'com o app aberto o reembolso bloqueia e avisa "assinatura reembolsada"');
 
@@ -213,7 +211,7 @@ const abrirMeuPlano = async (p) => { await abrirConfig(p); await tid(p, 'config-
   check(linha.includes('Cadastro (WhatsApp)') && linha.includes('Assinatura Avançado contratada') && linha.includes('Pagamento Pago') && linha.includes('purchase_approved') && linha.includes('subscription_canceled') && linha.includes('Pediu cancelamento'), 'HISTÓRICO do cliente: cadastro, contratação, pagamentos, eventos e cancelamento');
   await foto(p4, '06-admin-historico-cliente');
   await tid(p4, 'adm-voltar').click();
-  await tid(p4, 'admin-aba-alertas').click(); await tid(p4, 'adm-alerta').first().waitFor(); check((await tid(p4, 'adm-alerta').count()) >= 2, 'ALERTAS: oferta desconhecida e pagamento sem cliente aparecem para o administrador'); await foto(p4, '07-admin-alertas');
+  await tid(p4, 'admin-aba-alertas').click(); await tid(p4, 'adm-alerta').first().waitFor(); check((await tid(p4, 'adm-alerta').count()) >= 2, 'ALERTAS: produto desconhecido e pagamento sem cliente aparecem para o administrador'); await foto(p4, '07-admin-alertas');
   await tid(p4, 'admin-aba-seguranca').click(); await tid(p4, 'admin-seguranca').waitFor();
   check((await tid(p4, 'seg-evento').count()) === 2, 'SEGURANCA: o administrador vê os eventos registrados pelo banco');
   check(/Plano ou acesso alterado/.test(await tid(p4, 'admin-seguranca').innerText()), 'SEGURANCA: o tipo do evento aparece em português legível');
@@ -222,14 +220,18 @@ const abrirMeuPlano = async (p) => { await abrirConfig(p); await tid(p, 'config-
   await tid(p4, 'admin-aba-alertas').click(); await tid(p4, 'adm-alerta').first().waitFor();
   const alvo = tid(p4, 'adm-alerta').filter({ hasText: 'Pagamento sem cliente identificado' }); await alvo.getByTestId('adm-vinc-id').fill(servidor.uidPorEmail(DIEGO)); await alvo.getByTestId('adm-vincular').click();
   await p4.waitForTimeout(900); check(!!perfil(DIEGO).assinante_ate && perfil(DIEGO).plano === 'inicial', 'administrador VINCULA o pagamento ao cliente e o acesso é liberado pelo backend');
-  await tid(p4, 'admin-aba-config').click(); await tid(p4, 'adm-link-inicial').waitFor(); await foto(p4, '08-admin-configuracoes');
-  await tid(p4, 'adm-link-inicial').fill('http://malicioso.com/x'); await tid(p4, 'adm-salvar-plano-inicial').click(); await tid(p4, 'adm-config-msg').waitFor(); check((await tid(p4, 'adm-config-msg').innerText()).includes('pay.cakto.com.br'), 'CONFIG: link de checkout que não é da Cakto é recusado');
-  await tid(p4, 'adm-link-inicial').fill('https://pay.cakto.com.br/wizg3pv_1323520'); await tid(p4, 'adm-ofertas-inicial').fill('wizg3pv_1323520, nova-oferta'); await tid(p4, 'adm-salvar-plano-inicial').click(); await p4.waitForTimeout(500);
-  check(servidor.cakto.w.planos.find((x) => x.plano === 'inicial').ofertas.includes('nova-oferta'), 'CONFIG: administrador cadastra outra oferta do plano');
+  await tid(p4, 'admin-aba-config').click(); await tid(p4, 'adm-produtos-inicial').waitFor(); await foto(p4, '08-admin-configuracoes');
+  check((await tid(p4, 'adm-link-inicial').count()) === 0 && (await tid(p4, 'adm-ofertas-inicial').count()) === 0, 'CONFIG: não existe mais campo de link nem de oferta da Cakto');
+  await tid(p4, 'adm-produtos-inicial').fill("prod_x'; drop"); await tid(p4, 'adm-salvar-plano-inicial').click(); await tid(p4, 'adm-config-msg').waitFor(); check((await tid(p4, 'adm-config-msg').innerText()).includes('inválido'), 'CONFIG: ID de produto com formato estranho é recusado');
+  await tid(p4, 'adm-produtos-inicial').fill('prod_inicial_m, prod_nova_oferta'); await tid(p4, 'adm-salvar-plano-inicial').click(); await p4.waitForTimeout(500);
+  check(servidor.abacate.w.planos.find((x) => x.plano === 'inicial' && !x.ciclo).produtos.includes('prod_nova_oferta'), 'CONFIG: administrador cadastra outro produto do plano');
   check((await tid(p4, 'adm-ciclo-medio-anual').innerText()).includes('897,12') && (await tid(p4, 'adm-ciclo-avancado-semestral').innerText()).includes('748,02') && (await tid(p4, 'adm-ciclo-inicial-semestral').innerText()).includes('256,62'), 'CONFIG: o administrador vê os 6 ciclos (Semestral e Anual de cada plano) com os valores (Semestral 9%, Anual 16%)');
-  await tid(p4, 'adm-link-medio-anual').fill('http://malicioso.com/x'); await tid(p4, 'adm-salvar-ciclo-medio-anual').click(); await p4.waitForTimeout(400); check((await tid(p4, 'adm-config-msg').innerText()).includes('pay.cakto.com.br'), 'CONFIG: link de ciclo que não é da Cakto é recusado');
-  await tid(p4, 'adm-link-medio-anual').fill('https://pay.cakto.com.br/anumedio'); await tid(p4, 'adm-ofertas-medio-anual').fill('anumedio'); await tid(p4, 'adm-salvar-ciclo-medio-anual').click(); await p4.waitForTimeout(500);
-  check(servidor.cakto.w.planos.find((x) => x.plano === 'medio' && x.ciclo === 'anual').checkout_url === 'https://pay.cakto.com.br/anumedio', 'CONFIG: administrador salva o link e a oferta do Médio Anual');
+  await tid(p4, 'adm-produtos-medio-anual').fill('prod_medio_anu_novo'); await tid(p4, 'adm-salvar-ciclo-medio-anual').click(); await p4.waitForTimeout(500);
+  check(servidor.abacate.w.planos.find((x) => x.plano === 'medio' && x.ciclo === 'anual').produtos[0] === 'prod_medio_anu_novo', 'CONFIG: administrador salva o produto do Médio Anual');
+  servidor.configurar({ abacateApi: false }); await tid(p4, 'adm-criar-produtos').click(); await p4.waitForTimeout(500); check((await tid(p4, 'adm-config-msg').innerText()).includes('ABACATEPAY_API_KEY'), 'CONFIG: "Criar produtos" sem a chave nos Secrets avisa o que falta');
+  servidor.configurar({ abacateApi: true }); await tid(p4, 'adm-criar-produtos').click(); await p4.waitForTimeout(700);
+  check(servidor.abacate.w.planos.every((x) => /_ok$/.test(x.produtos[0])) && (await tid(p4, 'adm-produtos-medio-anual').inputValue()) === 'prod_medio_anual_ok', 'CONFIG: "Criar produtos no AbacatePay" preenche os 9 IDs e a tela já mostra');
+  servidor.configurar({ abacateApi: false });
 
   // ============ 6) SEGURANÇA: cliente comum não consegue chamar funções de admin nem ler dados de outro ============
   const sb = await p3b.evaluate(async () => { const t = JSON.parse(localStorage.getItem('inova-sb-auth')).access_token; const r = await window.__sb('rpc', { token: t, nome: 'admin_clientes_lista', args: {} }); const r2 = await window.__sb('functions', { token: t, nome: 'assinatura-acoes', body: { acao: 'reprocessar', chave: 'x' } }); return { a: r.error && r.error.message, b: r2.data }; });

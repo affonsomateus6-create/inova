@@ -27,7 +27,7 @@ const T = {
     jaPaguei: "Já paguei: verificar meu acesso", verificando: "Verificando...", aindaNao: "Seu pagamento ainda não foi confirmado. O acesso é liberado automaticamente depois da confirmação.",
     email: "Conta: {0}", sair: "Sair da conta", tentar: "Tentar de novo", falhou: "Não foi possível começar o teste agora. Tente de novo.", testeIndisp: "O teste grátis não está disponível para esta conta. Escolha um plano para continuar.",
     aguardando: "Aguardando a confirmação do pagamento...", aguardandoSub: "Pague na janela que abriu. Esta tela confere sozinha e abre o INOVA assim que o pagamento for confirmado.", abrirLink: "Abrir pagamento de novo", parou: "Ainda não recebemos a confirmação. Se você já pagou, toque em \"Já paguei\" em alguns minutos.",
-    nota: "O pagamento é feito na página oficial da Cakto. Seu acesso é liberado automaticamente depois que o pagamento é confirmado (voltar da página de pagamento não libera nada por si só).",
+    nota: "O pagamento é feito na página oficial da AbacatePay. Seu acesso é liberado automaticamente depois que o pagamento é confirmado (voltar da página de pagamento não libera nada por si só).",
     eAtraso: "Sua última cobrança foi recusada e o prazo de tolerância acabou. Atualize o pagamento para voltar a usar.", eContestada: "Sua assinatura foi contestada no cartão. Fale com o suporte para regularizar.", eReembolsada: "Sua assinatura foi reembolsada. Assine de novo para voltar a usar.",
     checkout_nao_configurado: "O pagamento deste plano ainda não foi configurado. Fale com o suporte.", muitas_tentativas: "Muitas tentativas seguidas. Aguarde um pouco e tente de novo.", plano_invalido: "Este plano não está disponível.", login: "Entre na sua conta de novo.", rede: "Não foi possível abrir o pagamento agora. Verifique a internet e tente de novo.",
   },
@@ -47,7 +47,7 @@ const T = {
     jaPaguei: "I already paid: check my access", verificando: "Checking...", aindaNao: "Your payment hasn't been confirmed yet. Access is unlocked automatically after confirmation.",
     email: "Account: {0}", sair: "Sign out", tentar: "Try again", falhou: "We couldn't start the trial right now. Try again.", testeIndisp: "The free trial is not available for this account. Choose a plan to continue.",
     aguardando: "Waiting for the payment confirmation...", aguardandoSub: "Pay in the window that opened. This screen checks by itself and opens INOVA as soon as the payment is confirmed.", abrirLink: "Open payment again", parou: "We haven't received the confirmation yet. If you already paid, tap \"I already paid\" in a few minutes.",
-    nota: "Payment is made on Cakto's official page. Access is unlocked automatically after the payment is confirmed (coming back from the payment page does not unlock anything by itself).",
+    nota: "Payment is made on AbacatePay's official page. Access is unlocked automatically after the payment is confirmed (coming back from the payment page does not unlock anything by itself).",
     eAtraso: "Your last charge was declined and the grace period is over. Update the payment to keep using it.", eContestada: "Your subscription was disputed on the card. Contact support to sort it out.", eReembolsada: "Your subscription was refunded. Subscribe again to keep using it.",
     checkout_nao_configurado: "Payment for this plan has not been set up yet. Contact support.", muitas_tentativas: "Too many attempts in a row. Wait a bit and try again.", plano_invalido: "This plan is not available.", login: "Sign in again.", rede: "We couldn't open the payment now. Check your internet and try again.",
   },
@@ -67,7 +67,7 @@ const T = {
     jaPaguei: "Ya pagué: verificar mi acceso", verificando: "Verificando...", aindaNao: "Tu pago aún no fue confirmado. El acceso se habilita automáticamente después de la confirmación.",
     email: "Cuenta: {0}", sair: "Cerrar sesión", tentar: "Intentar de nuevo", falhou: "No pudimos empezar la prueba ahora. Inténtalo de nuevo.", testeIndisp: "La prueba gratis no está disponible para esta cuenta. Elige un plan para continuar.",
     aguardando: "Esperando la confirmación del pago...", aguardandoSub: "Paga en la ventana que se abrió. Esta pantalla revisa sola y abre INOVA en cuanto se confirme el pago.", abrirLink: "Abrir el pago de nuevo", parou: "Aún no recibimos la confirmación. Si ya pagaste, toca \"Ya pagué\" en unos minutos.",
-    nota: "El pago se hace en la página oficial de Cakto. El acceso se habilita automáticamente después de que se confirme el pago (volver de la página de pago no habilita nada por sí solo).",
+    nota: "El pago se hace en la página oficial de AbacatePay. El acceso se habilita automáticamente después de que se confirme el pago (volver de la página de pago no habilita nada por sí solo).",
     eAtraso: "Tu último cobro fue rechazado y terminó el plazo de tolerancia. Actualiza el pago para volver a usarlo.", eContestada: "Tu suscripción fue disputada en la tarjeta. Habla con soporte para regularizar.", eReembolsada: "Tu suscripción fue reembolsada. Suscríbete de nuevo para volver a usarla.",
     checkout_nao_configurado: "El pago de este plan aún no fue configurado. Habla con soporte.", muitas_tentativas: "Demasiados intentos seguidos. Espera un poco e inténtalo de nuevo.", plano_invalido: "Este plan no está disponible.", login: "Inicia sesión de nuevo.", rede: "No pudimos abrir el pago ahora. Revisa tu internet e inténtalo de nuevo.",
   },
@@ -99,7 +99,7 @@ const PRIM = { width: "100%", border: "none", borderRadius: 12, padding: "13px 2
 const GHOST = { width: "100%", border: "1.5px solid #E4E1F0", borderRadius: 12, padding: "11px 20px", fontWeight: 600, fontSize: 13.5, color: "#1F1B33", background: "white", cursor: "pointer", fontFamily: "inherit" };
 
 // Tela de entrada/bloqueio: aparece ANTES do app quando a conta ainda não tem teste nem plano, quando o teste ou a assinatura acabou, ou quando não deu para verificar.
-// O pagamento abre na Cakto com a referência desta conta; o acesso só abre quando o BANCO diz que o pagamento foi confirmado (webhook), nunca pela volta do checkout.
+// O pagamento abre na AbacatePay com a referência desta conta; o acesso só abre quando o BANCO diz que o pagamento foi confirmado (webhook), nunca pela volta do checkout.
 export default function TelaAcesso({ estado, email, acesso, onIniciar, onVerificar, onSair, onVoltar, modo = "inicio", planoAtual = null, subtitulo = "", onFechar }) {
   const overlay = modo === "planos";
   const [lang, setLang] = useState("pt"); const [trab, setTrab] = useState(""); const [aviso, setAviso] = useState(""); const [planos, setPlanos] = useState(PLANOS_PAGAMENTO);

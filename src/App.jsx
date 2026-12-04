@@ -5442,7 +5442,7 @@ const I18N_TXT = {
     "Contestado (chargeback)": "Disputed (chargeback)",
     "Seu pagamento está em atraso. Regularize para não perder o acesso.": "Your payment is overdue. Settle it to keep your access.",
     "Assinatura cancelada. Você tem acesso até {0}.": "Subscription canceled. You have access until {0}.",
-    "Aguardando a confirmação do seu pagamento. Seu plano será atualizado assim que a Cakto confirmar.": "Waiting for your payment to be confirmed. Your plan updates as soon as Cakto confirms it.",
+    "Aguardando a confirmação do seu pagamento. Seu plano será atualizado assim que a AbacatePay confirmar.": "Waiting for your payment to be confirmed. Your plan updates as soon as AbacatePay confirms it.",
     "Sem conexão: mostrando seu último plano confirmado. Conecte-se à internet para atualizar.": "Offline: showing your last confirmed plan. Connect to the internet to refresh.",
     "Meu Plano": "My Plan",
     "Verificando seu plano...": "Checking your plan...",
@@ -5481,21 +5481,21 @@ const I18N_TXT = {
     "Período de lançamento: todos os recursos estão liberados.": "Launch period: all features are unlocked.",
     "O último pagamento foi recusado. Tente novamente com outro meio de pagamento.": "The last payment was declined. Try again with another payment method.",
     "Seu upgrade foi confirmado, mas não conseguimos cancelar a assinatura anterior automaticamente. Fale com o suporte para não ser cobrado duas vezes.": "Your upgrade was confirmed, but we could not cancel your previous subscription automatically. Contact support so you are not charged twice.",
-    "Cancelamento solicitado. O status será atualizado quando a Cakto confirmar.": "Cancellation requested. The status will update when Cakto confirms.",
+    "Cancelamento solicitado. O status será atualizado quando a AbacatePay confirmar.": "Cancellation requested. The status will update when AbacatePay confirms.",
     "Gerenciar assinatura": "Manage subscription",
-    "Para trocar a forma de pagamento ou ver recibos, use o e-mail de confirmação da Cakto ou fale com o suporte.": "To change the payment method or see receipts, use the Cakto confirmation email or contact support.",
+    "Para trocar a forma de pagamento ou ver recibos, use o e-mail de confirmação da AbacatePay ou fale com o suporte.": "To change the payment method or see receipts, use the AbacatePay confirmation email or contact support.",
     "Cancelar assinatura": "Cancel subscription",
     "Módulos": "Modules",
     "Funções": "Features",
-    "Os pagamentos são processados pela Cakto. O seu plano só muda depois que o pagamento é confirmado por ela.": "Payments are processed by Cakto. Your plan only changes after Cakto confirms the payment.",
+    "Os pagamentos são processados pela AbacatePay. O seu plano só muda depois que o pagamento é confirmado por ela.": "Payments are processed by AbacatePay. Your plan only changes after AbacatePay confirms the payment.",
     "Pagamento": "Payment",
     "Abrimos o pagamento oficial em outra aba. Seu plano só muda depois que o pagamento for confirmado, e isso aparece aqui automaticamente. Pix e boleto podem levar mais tempo.": "We opened the official payment in another tab. Your plan only changes after the payment is confirmed, and that shows up here automatically. Pix and boleto may take longer.",
     "Abrir o pagamento de novo": "Open the payment again",
-    "Você será levado ao pagamento oficial da Cakto.": "You will be taken to Cakto's official payment page.",
+    "Você será levado ao pagamento oficial da AbacatePay.": "You will be taken to AbacatePay's official payment page.",
     "Valor cobrado agora: {0}. A cobrança seguinte acontece a cada {1}, a partir da data do pagamento.": "Amount charged now: {0}. The following charges happen every {1}, starting from the payment date.",
     "Não há cálculo proporcional: o novo plano começa a contar na data do pagamento, e o tempo que sobrou do plano atual não é abatido nem reembolsado.": "There is no proration: the new plan starts counting on the payment date, and the time left on your current plan is neither credited nor refunded.",
     "Depois que o pagamento for confirmado, sua assinatura atual ({0}) é cancelada automaticamente, para você não pagar dois planos.": "Once the payment is confirmed, your current subscription ({0}) is canceled automatically so you do not pay for two plans.",
-    "Seu plano só muda depois que a Cakto confirmar o pagamento. Até lá você continua no plano atual.": "Your plan only changes after Cakto confirms the payment. Until then you stay on your current plan.",
+    "Seu plano só muda depois que a AbacatePay confirmar o pagamento. Até lá você continua no plano atual.": "Your plan only changes after AbacatePay confirms the payment. Until then you stay on your current plan.",
     "A assinatura renova automaticamente a cada {0} por {1}, até você cancelar.": "The subscription renews automatically every {0} for {1}, until you cancel.",
     "Seu acesso é liberado só depois que o pagamento for confirmado. Pix e boleto podem levar mais tempo.": "Your access is unlocked only after the payment is confirmed. Pix and boleto may take longer.",
     "Confirmar upgrade": "Confirm upgrade",
@@ -5509,7 +5509,7 @@ const I18N_TXT = {
     "Não há planos disponíveis para contratar agora.": "There are no plans available to subscribe to right now.",
     "Escolher {0}": "Choose {0}",
     "Cancelamento solicitado": "Cancellation requested",
-    "Pedimos o cancelamento à Cakto. O status será atualizado quando ela confirmar. Você continua com acesso até {0}.": "We asked Cakto to cancel. The status will update when it confirms. You keep your access until {0}.",
+    "Pedimos o cancelamento à AbacatePay. O status será atualizado quando ela confirmar. Você continua com acesso até {0}.": "We asked AbacatePay to cancel. The status will update when it confirms. You keep your access until {0}.",
     "Você continua usando o plano até {0}, o fim do período já pago. Depois disso a conta perde os recursos do plano. O cancelamento não gera reembolso automático.": "You keep using the plan until {0}, the end of the period already paid. After that the account loses the plan's features. Canceling does not trigger an automatic refund.",
     "Manter plano": "Keep plan",
     "Cofre": "Vault",
@@ -5744,11 +5744,11 @@ const I18N_TXT = {
     "O que está incluído": "What is included",
     "Não inclui": "Not included",
     "A assinatura é mensal e renova sozinha até você cancelar.": "The subscription is monthly and renews automatically until you cancel.",
-    "O pagamento é feito na página oficial da Cakto, onde você escolhe a forma de pagamento.": "Payment is made on Cakto's official page, where you choose the payment method.",
-    "Seu plano só é liberado depois que a Cakto confirmar o pagamento.": "Your plan is only unlocked after Cakto confirms the payment.",
+    "O pagamento é feito na página oficial da AbacatePay, onde você escolhe a forma de pagamento.": "Payment is made on AbacatePay's official page, where you choose the payment method.",
+    "Seu plano só é liberado depois que a AbacatePay confirmar o pagamento.": "Your plan is only unlocked after AbacatePay confirms the payment.",
     "Ao trocar para um plano maior, o novo plano começa a contar na data do pagamento e o anterior é cancelado, sem cálculo proporcional.": "When you switch to a bigger plan, the new plan starts on the payment date and the previous one is cancelled, with no proration.",
     "Como funciona o pagamento": "How payment works",
-    "O pagamento ainda não está habilitado neste aplicativo. Os valores acima já são os oficiais; o botão de assinar será liberado assim que a integração com a Cakto for ativada.": "Payment is not enabled in this app yet. The prices above are already the official ones; the subscribe button will be enabled as soon as the Cakto integration is activated.",
+    "O pagamento ainda não está habilitado neste aplicativo. Os valores acima já são os oficiais; o botão de assinar será liberado assim que a integração com a AbacatePay for ativada.": "Payment is not enabled in this app yet. The prices above are already the official ones; the subscribe button will be enabled as soon as the AbacatePay integration is activated.",
     "Planos e valores": "Plans and prices",
     "Pagamento em breve": "Payment coming soon",
     "O robô preparou {0} mensagem(ns) para enviar.": "The robot prepared {0} message(s) to send.",
@@ -7338,7 +7338,7 @@ const I18N_TXT = {
     "Contestado (chargeback)": "Disputado (contracargo)",
     "Seu pagamento está em atraso. Regularize para não perder o acesso.": "Tu pago está atrasado. Regularízalo para no perder el acceso.",
     "Assinatura cancelada. Você tem acesso até {0}.": "Suscripción cancelada. Tienes acceso hasta el {0}.",
-    "Aguardando a confirmação do seu pagamento. Seu plano será atualizado assim que a Cakto confirmar.": "Esperando la confirmación de tu pago. Tu plan se actualizará en cuanto Cakto lo confirme.",
+    "Aguardando a confirmação do seu pagamento. Seu plano será atualizado assim que a AbacatePay confirmar.": "Esperando la confirmación de tu pago. Tu plan se actualizará en cuanto AbacatePay lo confirme.",
     "Sem conexão: mostrando seu último plano confirmado. Conecte-se à internet para atualizar.": "Sin conexión: mostrando tu último plan confirmado. Conéctate a internet para actualizar.",
     "Meu Plano": "Mi Plan",
     "Verificando seu plano...": "Verificando tu plan...",
@@ -7377,21 +7377,21 @@ const I18N_TXT = {
     "Período de lançamento: todos os recursos estão liberados.": "Período de lanzamiento: todas las funciones están habilitadas.",
     "O último pagamento foi recusado. Tente novamente com outro meio de pagamento.": "El último pago fue rechazado. Inténtalo de nuevo con otro medio de pago.",
     "Seu upgrade foi confirmado, mas não conseguimos cancelar a assinatura anterior automaticamente. Fale com o suporte para não ser cobrado duas vezes.": "Tu upgrade fue confirmado, pero no pudimos cancelar la suscripción anterior automáticamente. Habla con soporte para que no te cobren dos veces.",
-    "Cancelamento solicitado. O status será atualizado quando a Cakto confirmar.": "Cancelación solicitada. El estado se actualizará cuando Cakto la confirme.",
+    "Cancelamento solicitado. O status será atualizado quando a AbacatePay confirmar.": "Cancelación solicitada. El estado se actualizará cuando AbacatePay la confirme.",
     "Gerenciar assinatura": "Gestionar suscripción",
-    "Para trocar a forma de pagamento ou ver recibos, use o e-mail de confirmação da Cakto ou fale com o suporte.": "Para cambiar el medio de pago o ver recibos, usa el correo de confirmación de Cakto o habla con soporte.",
+    "Para trocar a forma de pagamento ou ver recibos, use o e-mail de confirmação da AbacatePay ou fale com o suporte.": "Para cambiar el medio de pago o ver recibos, usa el correo de confirmación de AbacatePay o habla con soporte.",
     "Cancelar assinatura": "Cancelar suscripción",
     "Módulos": "Módulos",
     "Funções": "Funciones",
-    "Os pagamentos são processados pela Cakto. O seu plano só muda depois que o pagamento é confirmado por ela.": "Los pagos los procesa Cakto. Tu plan solo cambia después de que Cakto confirme el pago.",
+    "Os pagamentos são processados pela AbacatePay. O seu plano só muda depois que o pagamento é confirmado por ela.": "Los pagos los procesa AbacatePay. Tu plan solo cambia después de que AbacatePay confirme el pago.",
     "Pagamento": "Pago",
     "Abrimos o pagamento oficial em outra aba. Seu plano só muda depois que o pagamento for confirmado, e isso aparece aqui automaticamente. Pix e boleto podem levar mais tempo.": "Abrimos el pago oficial en otra pestaña. Tu plan solo cambia después de que se confirme el pago, y eso aparece aquí automáticamente. Pix y boleto pueden tardar más.",
     "Abrir o pagamento de novo": "Abrir el pago de nuevo",
-    "Você será levado ao pagamento oficial da Cakto.": "Serás llevado al pago oficial de Cakto.",
+    "Você será levado ao pagamento oficial da AbacatePay.": "Serás llevado al pago oficial de AbacatePay.",
     "Valor cobrado agora: {0}. A cobrança seguinte acontece a cada {1}, a partir da data do pagamento.": "Valor cobrado ahora: {0}. Los cobros siguientes ocurren cada {1}, a partir de la fecha del pago.",
     "Não há cálculo proporcional: o novo plano começa a contar na data do pagamento, e o tempo que sobrou do plano atual não é abatido nem reembolsado.": "No hay cálculo proporcional: el nuevo plan empieza a contar en la fecha del pago, y el tiempo que sobró del plan actual no se descuenta ni se reembolsa.",
     "Depois que o pagamento for confirmado, sua assinatura atual ({0}) é cancelada automaticamente, para você não pagar dois planos.": "Cuando se confirme el pago, tu suscripción actual ({0}) se cancela automáticamente para que no pagues dos planes.",
-    "Seu plano só muda depois que a Cakto confirmar o pagamento. Até lá você continua no plano atual.": "Tu plan solo cambia después de que Cakto confirme el pago. Hasta entonces sigues en tu plan actual.",
+    "Seu plano só muda depois que a AbacatePay confirmar o pagamento. Até lá você continua no plano atual.": "Tu plan solo cambia después de que AbacatePay confirme el pago. Hasta entonces sigues en tu plan actual.",
     "A assinatura renova automaticamente a cada {0} por {1}, até você cancelar.": "La suscripción se renueva automáticamente cada {0} por {1}, hasta que canceles.",
     "Seu acesso é liberado só depois que o pagamento for confirmado. Pix e boleto podem levar mais tempo.": "Tu acceso se habilita solo después de que se confirme el pago. Pix y boleto pueden tardar más.",
     "Confirmar upgrade": "Confirmar upgrade",
@@ -7405,7 +7405,7 @@ const I18N_TXT = {
     "Não há planos disponíveis para contratar agora.": "No hay planes disponibles para contratar ahora.",
     "Escolher {0}": "Elegir {0}",
     "Cancelamento solicitado": "Cancelación solicitada",
-    "Pedimos o cancelamento à Cakto. O status será atualizado quando ela confirmar. Você continua com acesso até {0}.": "Pedimos la cancelación a Cakto. El estado se actualizará cuando la confirme. Sigues con acceso hasta el {0}.",
+    "Pedimos o cancelamento à AbacatePay. O status será atualizado quando ela confirmar. Você continua com acesso até {0}.": "Pedimos la cancelación a AbacatePay. El estado se actualizará cuando la confirme. Sigues con acceso hasta el {0}.",
     "Você continua usando o plano até {0}, o fim do período já pago. Depois disso a conta perde os recursos do plano. O cancelamento não gera reembolso automático.": "Sigues usando el plan hasta el {0}, el fin del período ya pagado. Después la cuenta pierde las funciones del plan. La cancelación no genera un reembolso automático.",
     "Manter plano": "Mantener plan",
     "Cofre": "Caja fuerte",
@@ -7640,11 +7640,11 @@ const I18N_TXT = {
     "O que está incluído": "Qué está incluido",
     "Não inclui": "No incluye",
     "A assinatura é mensal e renova sozinha até você cancelar.": "La suscripción es mensual y se renueva sola hasta que canceles.",
-    "O pagamento é feito na página oficial da Cakto, onde você escolhe a forma de pagamento.": "El pago se hace en la página oficial de Cakto, donde eliges la forma de pago.",
-    "Seu plano só é liberado depois que a Cakto confirmar o pagamento.": "Tu plan solo se habilita después de que Cakto confirme el pago.",
+    "O pagamento é feito na página oficial da AbacatePay, onde você escolhe a forma de pagamento.": "El pago se hace en la página oficial de AbacatePay, donde eliges la forma de pago.",
+    "Seu plano só é liberado depois que a AbacatePay confirmar o pagamento.": "Tu plan solo se habilita después de que AbacatePay confirme el pago.",
     "Ao trocar para um plano maior, o novo plano começa a contar na data do pagamento e o anterior é cancelado, sem cálculo proporcional.": "Al cambiar a un plan mayor, el nuevo plan empieza a contar en la fecha del pago y el anterior se cancela, sin cálculo proporcional.",
     "Como funciona o pagamento": "Cómo funciona el pago",
-    "O pagamento ainda não está habilitado neste aplicativo. Os valores acima já são os oficiais; o botão de assinar será liberado assim que a integração com a Cakto for ativada.": "El pago aún no está habilitado en esta aplicación. Los valores de arriba ya son los oficiales; el botón de suscribirse se habilitará cuando se active la integración con Cakto.",
+    "O pagamento ainda não está habilitado neste aplicativo. Os valores acima já são os oficiais; o botão de assinar será liberado assim que a integração com a AbacatePay for ativada.": "El pago aún no está habilitado en esta aplicación. Los valores de arriba ya son los oficiales; el botón de suscribirse se habilitará cuando se active la integración con AbacatePay.",
     "Planos e valores": "Planes y valores",
     "Pagamento em breve": "Pago próximamente",
     "O robô preparou {0} mensagem(ns) para enviar.": "El robot preparó {0} mensaje(s) para enviar.",
@@ -10062,7 +10062,7 @@ function BannerPlano({ acesso, assinatura, offline, onMeuPlano }) {
   if (acesso.avisos.includes('pagamento_em_atraso')) linhas.push({ k: 'atraso', tom: 'aviso', t: T('Seu pagamento está em atraso. Regularize para não perder o acesso.') });
   if (acesso.avisos.includes('cancelamento_agendado')) linhas.push({ k: 'cancel', tom: 'aviso', t: T('Assinatura cancelada. Você tem acesso até {0}.', [dataLonga(acesso.acessoAte)]) });
   const cp = assinatura && assinatura.checkoutPendente;
-  if (cp && cp.status === 'aguardando_pagamento') linhas.push({ k: 'pend', tom: 'aviso', t: T('Aguardando a confirmação do seu pagamento. Seu plano será atualizado assim que a Cakto confirmar.') });
+  if (cp && cp.status === 'aguardando_pagamento') linhas.push({ k: 'pend', tom: 'aviso', t: T('Aguardando a confirmação do seu pagamento. Seu plano será atualizado assim que a AbacatePay confirmar.') });
   if (offline) linhas.push({ k: 'off', tom: 'neutro', t: T('Sem conexão: mostrando seu último plano confirmado. Conecte-se à internet para atualizar.') });
   if (!linhas.length) return null;
   return (
@@ -10097,7 +10097,7 @@ function TelaSemPlano({ estado, acesso, assinatura, onVerPlanos, onMeuPlano, onT
       config_indisponivel: [T('Não foi possível verificar seu plano'), T('Confira sua conexão com a internet e tente de novo.')],
     };
     [titulo, texto] = mapa[m] || mapa.sem_assinatura;
-    if (pend) texto = T('Aguardando a confirmação do seu pagamento. Seu plano será atualizado assim que a Cakto confirmar.');
+    if (pend) texto = T('Aguardando a confirmação do seu pagamento. Seu plano será atualizado assim que a AbacatePay confirmar.');
     acao = (
       <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
         <button type="button" data-testid="plano-ver-planos" style={btnPrimary} onClick={onVerPlanos}>{m === 'sem_assinatura' ? T('Ver planos') : T('Escolher plano')}</button>
@@ -10160,12 +10160,12 @@ function CartaoPlano({ plano, preco, periodo, marcado, testid, children }) {
   );
 }
 function PagamentoInfo({ habilitado }) {
-  const linhas = [T('A assinatura é mensal e renova sozinha até você cancelar.'), T('O pagamento é feito na página oficial da Cakto, onde você escolhe a forma de pagamento.'), T('Seu plano só é liberado depois que a Cakto confirmar o pagamento.'), T('Ao trocar para um plano maior, o novo plano começa a contar na data do pagamento e o anterior é cancelado, sem cálculo proporcional.')];
+  const linhas = [T('A assinatura é mensal e renova sozinha até você cancelar.'), T('O pagamento é feito na página oficial da AbacatePay, onde você escolhe a forma de pagamento.'), T('Seu plano só é liberado depois que a AbacatePay confirmar o pagamento.'), T('Ao trocar para um plano maior, o novo plano começa a contar na data do pagamento e o anterior é cancelado, sem cálculo proporcional.')];
   return (
     <div data-testid="info-pagamento" style={{ background: PC.fundo, borderRadius: 14, padding: '12px 14px', marginTop: 4 }}>
       <div style={{ fontSize: 13.5, fontWeight: 800, color: PC.txt, marginBottom: 6 }}>{T('Como funciona o pagamento')}</div>
       <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: PC.mut2, lineHeight: 1.55 }}>{linhas.map((l, i) => <li key={i} style={{ marginBottom: 3 }}>{l}</li>)}</ul>
-      {!habilitado && <div data-testid="pagamento-em-breve" style={{ background: PC.avisoBg, color: PC.avisoTxt, borderRadius: 10, padding: '9px 12px', fontSize: 12.5, marginTop: 10, lineHeight: 1.5 }}>{T('O pagamento ainda não está habilitado neste aplicativo. Os valores acima já são os oficiais; o botão de assinar será liberado assim que a integração com a Cakto for ativada.')}</div>}
+      {!habilitado && <div data-testid="pagamento-em-breve" style={{ background: PC.avisoBg, color: PC.avisoTxt, borderRadius: 10, padding: '9px 12px', fontSize: 12.5, marginTop: 10, lineHeight: 1.5 }}>{T('O pagamento ainda não está habilitado neste aplicativo. Os valores acima já são os oficiais; o botão de assinar será liberado assim que a integração com a AbacatePay for ativada.')}</div>}
     </div>
   );
 }
@@ -10225,19 +10225,19 @@ function MeuPlanoModal({ ctx, onClose, onEscolher, onCancelar }) {
         {assinatura && statusA === 'cancelada' && assinatura.acessoAte && <div data-testid="acesso-ate" style={{ fontSize: 13, color: PC.mut2, marginTop: 10 }}>{T('Acesso até: {0}', [dataLonga(assinatura.acessoAte)])}</div>}
         {acesso && acesso.avisos.includes('controle_desligado') && <div style={{ fontSize: 12.5, color: PC.mut, marginTop: 10 }}>{T('Período de lançamento: todos os recursos estão liberados.')}</div>}
       </div>
-      {cp && cp.status === 'aguardando_pagamento' && <div data-testid="aviso-pagamento-pendente" style={{ background: PC.avisoBg, color: PC.avisoTxt, borderRadius: 10, padding: '10px 12px', fontSize: 12.5, marginBottom: 10 }}>{T('Aguardando a confirmação do seu pagamento. Seu plano será atualizado assim que a Cakto confirmar.')}</div>}
+      {cp && cp.status === 'aguardando_pagamento' && <div data-testid="aviso-pagamento-pendente" style={{ background: PC.avisoBg, color: PC.avisoTxt, borderRadius: 10, padding: '10px 12px', fontSize: 12.5, marginBottom: 10 }}>{T('Aguardando a confirmação do seu pagamento. Seu plano será atualizado assim que a AbacatePay confirmar.')}</div>}
       {cp && cp.status === 'recusado' && <div data-testid="aviso-pagamento-recusado" style={{ background: PC.erroBg, color: PC.erro, borderRadius: 10, padding: '10px 12px', fontSize: 12.5, marginBottom: 10 }}>{T('O último pagamento foi recusado. Tente novamente com outro meio de pagamento.')}</div>}
       {assinatura && assinatura.upgradeDe && assinatura.upgradeDe.cancelamento === 'falhou' && <div data-testid="aviso-cancelar-anterior" style={{ background: PC.avisoBg, color: PC.avisoTxt, borderRadius: 10, padding: '10px 12px', fontSize: 12.5, marginBottom: 10 }}>{T('Seu upgrade foi confirmado, mas não conseguimos cancelar a assinatura anterior automaticamente. Fale com o suporte para não ser cobrado duas vezes.')}</div>}
-      {assinatura && assinatura.cancelamentoSolicitadoEm && statusA !== 'cancelada' && <div data-testid="aviso-cancelamento-solicitado" style={{ background: PC.fundo, color: PC.mut2, borderRadius: 10, padding: '10px 12px', fontSize: 12.5, marginBottom: 10 }}>{T('Cancelamento solicitado. O status será atualizado quando a Cakto confirmar.')}</div>}
+      {assinatura && assinatura.cancelamentoSolicitadoEm && statusA !== 'cancelada' && <div data-testid="aviso-cancelamento-solicitado" style={{ background: PC.fundo, color: PC.mut2, borderRadius: 10, padding: '10px 12px', fontSize: 12.5, marginBottom: 10 }}>{T('Cancelamento solicitado. O status será atualizado quando a AbacatePay confirmar.')}</div>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {(acima.length > 0 || !plano) && <button type="button" data-testid="botao-upgrade" style={{ ...btnPrimary, flex: '1 1 150px' }} onClick={() => onEscolher(null)}>{plano ? T('Fazer upgrade') : T('Escolher plano')}</button>}
         {config && config.urlGerenciarAssinatura && <button type="button" data-testid="botao-gerenciar" style={{ ...btnGhost, flex: '1 1 150px' }} onClick={() => abrirHttps(config.urlGerenciarAssinatura)}>{T('Gerenciar assinatura')}</button>}
       </div>
-      {!(config && config.urlGerenciarAssinatura) && plano && <div data-testid="gerenciar-instrucoes" style={{ fontSize: 12, color: PC.mut, marginTop: 8, lineHeight: 1.5 }}>{T('Para trocar a forma de pagamento ou ver recibos, use o e-mail de confirmação da Cakto ou fale com o suporte.')}</div>}
+      {!(config && config.urlGerenciarAssinatura) && plano && <div data-testid="gerenciar-instrucoes" style={{ fontSize: 12, color: PC.mut, marginTop: 8, lineHeight: 1.5 }}>{T('Para trocar a forma de pagamento ou ver recibos, use o e-mail de confirmação da AbacatePay ou fale com o suporte.')}</div>}
       {ativaPraCancelar && <button type="button" data-testid="botao-cancelar-assinatura" style={{ ...btnGhost, width: '100%', marginTop: 10, color: PC.erro }} onClick={onCancelar}>{T('Cancelar assinatura')}</button>}
       {grupo('modulo', T('Módulos'))}
       {grupo('funcao', T('Funções'))}
-      <div style={{ fontSize: 11.5, color: PC.suave, marginTop: 14, lineHeight: 1.5 }}>{T('Os pagamentos são processados pela Cakto. O seu plano só muda depois que o pagamento é confirmado por ela.')}</div>
+      <div style={{ fontSize: 11.5, color: PC.suave, marginTop: 14, lineHeight: 1.5 }}>{T('Os pagamentos são processados pela AbacatePay. O seu plano só muda depois que o pagamento é confirmado por ela.')}</div>
     </Modal>
   );
 }
@@ -10280,13 +10280,13 @@ function EscolherPlanoModal({ ctx, foco, onClose }) {
   if (plano) {
     const d = plano.periodos[escolha.periodo]; const preco = precoDe(plano, escolha.periodo);
     const linhas = tipo === 'upgrade' ? [
-      T('Você será levado ao pagamento oficial da Cakto.'),
+      T('Você será levado ao pagamento oficial da AbacatePay.'),
       T('Valor cobrado agora: {0}. A cobrança seguinte acontece a cada {1}, a partir da data do pagamento.', [brlCent(preco), rotuloPeriodo(escolha.periodo)]),
       T('Não há cálculo proporcional: o novo plano começa a contar na data do pagamento, e o tempo que sobrou do plano atual não é abatido nem reembolsado.'),
       T('Depois que o pagamento for confirmado, sua assinatura atual ({0}) é cancelada automaticamente, para você não pagar dois planos.', [atual ? atual.nome : '']),
-      T('Seu plano só muda depois que a Cakto confirmar o pagamento. Até lá você continua no plano atual.'),
+      T('Seu plano só muda depois que a AbacatePay confirmar o pagamento. Até lá você continua no plano atual.'),
     ] : [
-      T('Você será levado ao pagamento oficial da Cakto.'),
+      T('Você será levado ao pagamento oficial da AbacatePay.'),
       T('A assinatura renova automaticamente a cada {0} por {1}, até você cancelar.', [rotuloPeriodo(escolha.periodo), brlCent(preco)]),
       T('Seu acesso é liberado só depois que o pagamento for confirmado. Pix e boleto podem levar mais tempo.'),
     ];
@@ -10339,7 +10339,7 @@ function CancelarAssinaturaModal({ ctx, onClose }) {
   }
   if (feito) return (
     <Modal title={T('Cancelamento solicitado')} onClose={onClose}>
-      <div data-testid="cancelamento-ok" style={{ fontSize: 13.5, color: PC.mut2, lineHeight: 1.55, marginBottom: 12 }}>{T('Pedimos o cancelamento à Cakto. O status será atualizado quando ela confirmar. Você continua com acesso até {0}.', [dataLonga(assinatura.acessoAte)])}</div>
+      <div data-testid="cancelamento-ok" style={{ fontSize: 13.5, color: PC.mut2, lineHeight: 1.55, marginBottom: 12 }}>{T('Pedimos o cancelamento à AbacatePay. O status será atualizado quando ela confirmar. Você continua com acesso até {0}.', [dataLonga(assinatura.acessoAte)])}</div>
       <button type="button" style={{ ...btnPrimary, width: '100%' }} onClick={onClose}>{T('Fechar')}</button>
     </Modal>
   );
@@ -10386,7 +10386,7 @@ function AdminClientes({ bridge }) {
       {hist && (<>
         <div style={{ fontWeight: 800, marginBottom: 6, color: PC.txt }}>{hist.assinatura ? hist.assinatura.emailCompra || sel : sel}</div>
         <div style={{ fontSize: 12.5, color: PC.mut2, lineHeight: 1.7, marginBottom: 10 }}>
-          {hist.assinatura ? <>Plano: <b>{hist.assinatura.planoId || '—'}</b> ({hist.assinatura.periodo || '—'}) • Status: <b>{hist.assinatura.status}</b> • Pagamento: <b>{hist.assinatura.statusPagamento || '—'}</b><br />Valor: {Number.isInteger(hist.assinatura.valorCentavos) ? brlCent(hist.assinatura.valorCentavos) : '—'} • Acesso até: {dtc(hist.assinatura.acessoAte)} • Próxima cobrança: {dtc(hist.assinatura.proximaCobranca)}<br />Assinatura na Cakto: {hist.assinatura.provedorAssinaturaId || '—'}{hist.assinatura.upgradeDe ? ` • Upgrade de ${hist.assinatura.upgradeDe.planoId} (cancelar anterior: ${hist.assinatura.upgradeDe.cancelamento})` : ''}</> : 'Sem assinatura.'}
+          {hist.assinatura ? <>Plano: <b>{hist.assinatura.planoId || '—'}</b> ({hist.assinatura.periodo || '—'}) • Status: <b>{hist.assinatura.status}</b> • Pagamento: <b>{hist.assinatura.statusPagamento || '—'}</b><br />Valor: {Number.isInteger(hist.assinatura.valorCentavos) ? brlCent(hist.assinatura.valorCentavos) : '—'} • Acesso até: {dtc(hist.assinatura.acessoAte)} • Próxima cobrança: {dtc(hist.assinatura.proximaCobranca)}<br />Assinatura na AbacatePay: {hist.assinatura.provedorAssinaturaId || '—'}{hist.assinatura.upgradeDe ? ` • Upgrade de ${hist.assinatura.upgradeDe.planoId} (cancelar anterior: ${hist.assinatura.upgradeDe.cancelamento})` : ''}</> : 'Sem assinatura.'}
         </div>
         <div style={{ fontWeight: 700, margin: '8px 0 4px' }}>Pagamentos</div>
         <div style={{ overflowX: 'auto' }}><table style={tabela}><tbody>{hist.pagamentos.length === 0 && <tr><td style={celula}>Nenhum pagamento registrado.</td></tr>}{hist.pagamentos.map(p => <tr key={p.id} data-testid="admin-pagamento"><td style={celula}>{dtc(p.em)}</td><td style={celula}>{p.tipoEvento}</td><td style={celula}>{p.status}</td><td style={celula}>{Number.isInteger(p.valorCentavos) ? brlCent(p.valorCentavos) : '—'}</td></tr>)}</tbody></table></div>
@@ -10456,7 +10456,7 @@ function PlanoEditor({ plano, outros, onSalvar }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}><b style={{ color: PC.txt }}>Período: {per}</b>{Object.keys(f.periodos).length > 1 && <button type="button" style={{ border: 'none', background: 'none', color: PC.erro, cursor: 'pointer', fontWeight: 700 }} onClick={() => { const { [per]: _, ...resto } = f.periodos; setF({ ...f, periodos: resto }); }}>remover</button>}</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 8 }}>
             <Field label="Preço (R$)"><input data-testid={`preco-${plano.id}-${per}`} style={inputStyle} value={d.preco} onChange={e => setP(per, 'preco', e.target.value)} /></Field>
-            <Field label="Código da oferta na Cakto"><input data-testid={`oferta-${plano.id}-${per}`} style={inputStyle} value={d.ofertaId} onChange={e => setP(per, 'ofertaId', e.target.value)} /></Field>
+            <Field label="Código da oferta na AbacatePay"><input data-testid={`oferta-${plano.id}-${per}`} style={inputStyle} value={d.ofertaId} onChange={e => setP(per, 'ofertaId', e.target.value)} /></Field>
             <Field label="Link do checkout (https)"><input data-testid={`url-${plano.id}-${per}`} style={inputStyle} value={d.checkoutUrl} onChange={e => setP(per, 'checkoutUrl', e.target.value)} /></Field>
           </div>
           {outros.filter(o => o.ordem < Number(f.ordem)).map(o => { const u = d.upgradeDe[o.id] || { preco: '', ofertaId: '', checkoutUrl: '' }; return (
@@ -10485,7 +10485,7 @@ function AdminPlanos({ bridge }) {
   const salvar = async (p) => { const r = await bridge.admin.salvarPlano({ plano: p }); if (r.ok) recarregar(); return r; };
   return (
     <div data-testid="admin-planos">
-      <div style={{ fontSize: 12.5, color: PC.mut2, lineHeight: 1.5, marginBottom: 12 }}>O preço cobrado de verdade é o da oferta na Cakto. Se você mudar o preço aqui, mude também a oferta lá: o sistema avisa (alerta "valor divergente") quando os dois não batem.</div>
+      <div style={{ fontSize: 12.5, color: PC.mut2, lineHeight: 1.5, marginBottom: 12 }}>O preço cobrado de verdade é o da oferta na AbacatePay. Se você mudar o preço aqui, mude também a oferta lá: o sistema avisa (alerta "valor divergente") quando os dois não batem.</div>
       {planos.map(p => <PlanoEditor key={p.id + (p.atualizadoEm || '')} plano={p} outros={planos} onSalvar={salvar} />)}
       {novo ? <PlanoEditor plano={novo} outros={planos} onSalvar={async (p) => { const r = await salvar(p); if (r.ok) setNovo(null); return r; }} /> : <button type="button" data-testid="admin-novo-plano" style={btnGhost} onClick={() => setNovo({ __novo: true, id: '', nome: '', ordem: planos.length + 1, ativo: true, destaque: false, descricao: '', periodos: { mensal: { precoCentavos: 0, ofertaId: '', checkoutUrl: '', upgradeDe: {} } }, recursos: {} })}>+ Novo plano</button>}
     </div>
@@ -10499,7 +10499,7 @@ function AdminConfig({ bridge }) {
   return (
     <div data-testid="admin-config">
       <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13.5, marginBottom: 4, color: PC.txt }}><input type="checkbox" data-testid="cfg-exigir" checked={f.exigirAssinatura} onChange={e => setF({ ...f, exigirAssinatura: e.target.checked })} style={{ marginTop: 3 }} /><span><b>Exigir assinatura para usar o sistema</b></span></label>
-      <div style={{ fontSize: 12, color: f.exigirAssinatura ? PC.mut : PC.avisoTxt, marginBottom: 12, lineHeight: 1.5 }}>{f.exigirAssinatura ? 'LIGADO: quem não tem assinatura válida fica bloqueado. Ligue só depois de configurar a Cakto e testar uma compra real.' : 'DESLIGADO (período de lançamento): ninguém é bloqueado e todos os recursos ficam liberados.'}</div>
+      <div style={{ fontSize: 12, color: f.exigirAssinatura ? PC.mut : PC.avisoTxt, marginBottom: 12, lineHeight: 1.5 }}>{f.exigirAssinatura ? 'LIGADO: quem não tem assinatura válida fica bloqueado. Ligue só depois de configurar a AbacatePay e testar uma compra real.' : 'DESLIGADO (período de lançamento): ninguém é bloqueado e todos os recursos ficam liberados.'}</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 8 }}>
         <Field label="Dias de acesso após cobrança falhar"><input style={inputStyle} value={f.diasCarencia} onChange={e => setF({ ...f, diasCarencia: e.target.value })} /></Field>
         <Field label="Folga para a renovação chegar (horas)"><input style={inputStyle} value={f.toleranciaRenovacaoHoras} onChange={e => setF({ ...f, toleranciaRenovacaoHoras: e.target.value })} /></Field>
@@ -10513,7 +10513,7 @@ function AdminConfig({ bridge }) {
 }
 function AdminAlertas({ bridge }) {
   const [est, recarregar] = useCarregar(() => bridge.admin.alertas(), []); const [uids, setUids] = useState({}); const [msg, setMsg] = useState('');
-  const textoAlerta = { oferta_desconhecida: 'Compra de uma oferta que não está cadastrada em nenhum plano (nada foi liberado).', valor_divergente: 'O valor cobrado é diferente do preço cadastrado.', compra_duplicada: 'Cliente comprou de novo com acesso vigente: reembolse/cancele a assinatura repetida na Cakto.', cancelamento_anterior_falhou: 'Upgrade confirmado, mas a assinatura antiga NÃO foi cancelada: cancele na Cakto para não cobrar em dobro.', vinculo_pendente: 'Compra sem cliente identificado.', assinatura_desconhecida: 'Evento de uma assinatura que não conhecemos.', produto_sem_recorrencia: 'Compra aprovada de um produto que não é assinatura.' };
+  const textoAlerta = { oferta_desconhecida: 'Compra de uma oferta que não está cadastrada em nenhum plano (nada foi liberado).', valor_divergente: 'O valor cobrado é diferente do preço cadastrado.', compra_duplicada: 'Cliente comprou de novo com acesso vigente: reembolse/cancele a assinatura repetida na AbacatePay.', cancelamento_anterior_falhou: 'Upgrade confirmado, mas a assinatura antiga NÃO foi cancelada: cancele na AbacatePay para não cobrar em dobro.', vinculo_pendente: 'Compra sem cliente identificado.', assinatura_desconhecida: 'Evento de uma assinatura que não conhecemos.', produto_sem_recorrencia: 'Compra aprovada de um produto que não é assinatura.' };
   if (est.carregando && !est.dados) return <div style={{ color: PC.mut }}>Carregando...</div>; if (est.erro) return <ErroBox texto={est.erro} />;
   const { alertas, pendentes } = est.dados;
   return (

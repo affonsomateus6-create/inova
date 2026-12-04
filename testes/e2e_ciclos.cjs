@@ -1,5 +1,5 @@
 // CICLOS DE COBRANÇA (Mensal / Semestral / Anual, Semestral 9% e Anual 16% de desconto): tela de planos, tela de confirmação com as 3 opções, checkout do ciclo escolhido,
-// liberação automática pelo webhook REAL, Meu Plano com o ciclo, upgrade pela mesma tela de planos e painel do administrador. Cakto e banco de verdade NÃO participam.
+// liberação automática pelo webhook REAL, Meu Plano com o ciclo, upgrade pela mesma tela de planos e painel do administrador. AbacatePay e banco de verdade NÃO participam.
 const { chromium } = require('playwright'); const fs = require('fs');
 const { criarServidor } = require('./fake-supabase/servidor.cjs');
 const BUNDLE = process.env.BUNDLE || '/tmp/sb/bundle.js'; const HTML = '/tmp/sb/idx_ciclos.html';
@@ -13,7 +13,7 @@ const FOTOS = process.env.FOTOS_ASSINATURAS || ''; const foto = async (p, nome) 
 async function aparelho(browser, { query = '', jaEntrou = false } = {}) {
   const ctx = await browser.newContext({ locale: 'pt-BR', viewport: { width: 420, height: 950 } }); const page = await ctx.newPage(); page.setDefaultTimeout(9000); page.__erros = []; page.__popups = [];
   if (jaEntrou) await ctx.addInitScript(() => { try { localStorage.setItem('inova-ja-entrou', '1'); } catch (e) { /* nada */ } });
-  await ctx.route('https://pay.cakto.com.br/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>checkout simulado</body></html>' }));
+  await ctx.route('https://app.abacatepay.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>checkout simulado</body></html>' }));
   ctx.on('page', (pg) => page.__popups.push(pg));
   page.on('pageerror', (e) => { page.__erros.push(e.message); if (process.env.DEBUG_E2E) console.log('PAGEERROR', e.message); });
   await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); await page.goto('file://' + HTML + query); return { ctx, page };
@@ -23,12 +23,14 @@ async function cadastrar(p, { nome, tel, email, senha = 'senha123' }) {
   await p.getByTestId('cad-nome').waitFor(); await p.getByTestId('cad-nome').fill(nome); 
   await p.getByTestId('auth-email').fill(email); await p.getByTestId('cad-senha').fill(senha); await p.getByTestId('cad-confirmar').fill(senha); await btn(p, 'Criar conta').click();
 }
-// payload no formato do webhook da Cakto (V2: data é objeto/lista)
-let seq = 0;
-const pedido = (o) => { seq++; return { id: o.id || 'ord-' + seq, status: 'paid', amount: o.valor, paymentMethod: o.metodo || 'pix', customer: { email: o.email, name: o.nome || 'Cliente', phone: '11988887766' }, offer: { id: o.oferta }, product: { id: 'prod-inova', short_id: 'p1', type: 'subscription' },
-  subscription: { id: o.sub, status: 'active' }, ...(o.periodo ? { subscription_period: o.periodo } : {}), ...(o.token ? { sck: o.token } : {}), paidAt: new Date().toISOString(), createdAt: new Date().toISOString() }; };
+// payloads no formato real do AbacatePay (eventos subscription.*): o servidor simulado traduz o cenário e assina com secret + HMAC
+const PRODUTO = { wizg3pv_1323520: 'prod_inicial_m', '39gcapd': 'prod_avancado_m', anumedio: 'prod_medio_anu', semavancado: 'prod_avancado_sem' };
 const OFERTA = { inicial: ['wizg3pv_1323520', 47], avancado: ['39gcapd', 137] };
-async function whk(event, o, opc) { const r = await servidor.cakto.webhook({ event, data: pedido(o) }, opc); return r; }
+async function whk(event, o, opc) {
+  const { id, oferta, periodo, ...r } = o; const produto = PRODUTO[oferta] || oferta; const ciclo = /_anu$/.test(produto || '') ? 'anual' : /_sem$/.test(produto || '') ? 'semestral' : 'mensal';
+  return servidor.abacate.webhook(servidor.abacate.corpo(event, { ...r, pedido: id, produto, ciclo }), opc);
+}
+const tokDe = (popup) => new URL(popup.url()).pathname.replace('/pay/bill_', '');
 const perfil = (email) => servidor.linhas('perfis').find((x) => x.email === email);
 const fimDe = (email) => Date.parse(perfil(email).assinante_ate);
 const verificarJa = (p) => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
@@ -54,14 +56,14 @@ const abrirMeuPlano = async (p) => { await abrirConfig(p); await tid(p, 'config-
   await foto(p1, 'ciclos-medio');
   await tid(p1, 'acesso-ciclo-anual').click(); check((await tid(p1, 'acesso-ciclo-anual').getAttribute('data-selecionado')) === '1' && (await tid(p1, 'acesso-ciclo-mensal').getAttribute('data-selecionado')) === '0', 'tocar em Anual marca só o Anual');
   await tid(p1, 'acesso-assinar-medio').click(); await tid(p1, 'acesso-aguardando').waitFor();
-  const popup = p1.__popups.at(-1); await popup.waitForURL(/pay\.cakto\.com\.br/); const u = new URL(popup.url()); const tok = u.searchParams.get('sck');
-  check(u.pathname === '/anumedio', 'o checkout aberto é o do plano Médio ANUAL');
-  const chk = servidor.cakto.w.checkouts[tok]; check(!!chk && chk.plano === 'medio' && chk.ciclo === 'anual' && chk.user_id === uidAna, 'o banco guardou o checkout com plano Médio e ciclo anual');
+  const popup = p1.__popups.at(-1); await popup.waitForURL(/app\.abacatepay\.com/); const tok = tokDe(popup);
+  check(servidor.abacate.w.checkouts[tok].produto === 'prod_medio_anu', 'o checkout aberto é o do produto Médio ANUAL');
+  const chk = servidor.abacate.w.checkouts[tok]; check(!!chk && chk.plano === 'medio' && chk.ciclo === 'anual' && chk.user_id === uidAna, 'o banco guardou o checkout com plano Médio e ciclo anual');
   check(perfil(ANA).assinante_ate == null && (await tid(p1, 'tela-acesso').count()) === 1, 'antes do pagamento confirmado nada é liberado');
   // ---- webhook real: pagamento anual aprovado
   let r = await whk('purchase_approved', { id: 'ord-ana-1', email: ANA, valor: 897.12, oferta: 'anumedio', sub: 'sub-ana', token: tok });
   check(r.status === 200 && r.corpo.resultado === 'aplicado', 'webhook: pagamento anual aprovado e aplicado');
-  const sa = servidor.cakto.w.assinaturas.find((x) => x.user_id === uidAna);
+  const sa = servidor.abacate.w.assinaturas.find((x) => x.user_id === uidAna);
   check(sa.plano === 'medio' && sa.ciclo === 'anual' && sa.valor_centavos === 89712, 'assinatura gravada: Médio, anual, R$ 897,12');
   const meses = (Date.parse(sa.acesso_ate) - Date.now()) / DIA; check(meses > 360 && meses < 370 && perfil(ANA).plano === 'medio', 'acesso liberado por 12 meses no plano Médio (' + Math.round(meses) + ' dias)');
   await verificarJa(p1); await esperarApp(p1); check(true, 'a tela de espera abre o app sozinha quando o pagamento é confirmado');
@@ -74,18 +76,18 @@ const abrirMeuPlano = async (p) => { await abrirConfig(p); await tid(p, 'config-
   await tid(p1, 'acesso-ciclo-anual').click(); const anAv = [await cic('avancado', 'total'), await cic('avancado', 'permes')]; await tid(p1, 'acesso-ciclo-semestral').click();
   check((await cic('avancado', 'total')).includes('R$ 748,02 no total') && anAv[0].includes('R$ 1.380,96 no total') && anAv[1].includes('R$ 115,08'), 'Avançado: semestral R$ 748,02 e anual R$ 1.380,96 (R$ 115,08/mês)');
   await tid(p1, 'acesso-assinar-avancado').click(); await tid(p1, 'acesso-aguardando').waitFor();
-  const popup2 = p1.__popups.at(-1); await popup2.waitForURL(/pay\.cakto\.com\.br/); const u2 = new URL(popup2.url()); const tok2 = u2.searchParams.get('sck');
-  check(u2.pathname === '/semavancado' && servidor.cakto.w.checkouts[tok2].ciclo === 'semestral' && servidor.cakto.w.checkouts[tok2].plano === 'avancado', 'o checkout é o do Avançado SEMESTRAL');
+  const popup2 = p1.__popups.at(-1); await popup2.waitForURL(/app\.abacatepay\.com/); const tok2 = tokDe(popup2);
+  check(servidor.abacate.w.checkouts[tok2].produto === 'prod_avancado_sem' && servidor.abacate.w.checkouts[tok2].ciclo === 'semestral' && servidor.abacate.w.checkouts[tok2].plano === 'avancado', 'o checkout é o do Avançado SEMESTRAL');
   r = await whk('purchase_approved', { id: 'ord-ana-2', email: ANA, valor: 748.02, oferta: 'semavancado', sub: 'sub-ana-2', token: tok2 });
-  check(r.corpo.resultado === 'aplicado' && servidor.cakto.w.assinaturas.find((x) => x.cakto_assinatura_id === 'sub-ana-2').ciclo === 'semestral', 'webhook: Avançado semestral aplicado');
+  check(r.corpo.resultado === 'aplicado' && servidor.abacate.w.assinaturas.find((x) => x.cakto_assinatura_id === 'sub-ana-2').ciclo === 'semestral', 'webhook: Avançado semestral aplicado');
   await verificarJa(p1); await tid(p1, 'tela-planos').waitFor({ state: 'detached' }); check(true, 'quando o pagamento do upgrade é confirmado a tela de planos fecha sozinha');
   check(perfil(ANA).plano === 'avancado', 'o plano da conta passou para Avançado');
-  // ---- ciclo sem link configurado na Cakto: mensagem clara, ninguém é cobrado
-  servidor.configurar({ ciclosSemLink: true }); const nChk = Object.keys(servidor.cakto.w.checkouts).length;
+  // ---- ciclo sem produto configurado no AbacatePay: mensagem clara, ninguém é cobrado
+  servidor.configurar({ ciclosSemLink: true }); const nChk = Object.keys(servidor.abacate.w.checkouts).length;
   await abrirMeuPlano(p1); await tid(p1, 'meu-plano-upgrade').click(); await tid(p1, 'tela-planos').waitFor();
   await tid(p1, 'acesso-ciclo-semestral').click(); await tid(p1, 'acesso-assinar-inicial').click(); await tid(p1, 'acesso-aviso').waitFor();
-  check((await tid(p1, 'acesso-aviso').innerText()).includes('ainda não foi configurado') && Object.keys(servidor.cakto.w.checkouts).length === nChk, 'ciclo sem link na Cakto: avisa que o pagamento não foi configurado e NÃO abre cobrança');
-  const sem = servidor.cakto.w.planos.find((x) => x.plano === 'inicial' && x.ciclo === 'semestral'); check(sem.valor_centavos === 25662, 'Inicial semestral custa R$ 256,62 no banco');
+  check((await tid(p1, 'acesso-aviso').innerText()).includes('ainda não foi configurado') && Object.keys(servidor.abacate.w.checkouts).length === nChk, 'ciclo sem produto no AbacatePay: avisa que o pagamento não foi configurado e NÃO abre cobrança');
+  const sem = servidor.abacate.w.planos.find((x) => x.plano === 'inicial' && x.ciclo === 'semestral'); check(sem.valor_centavos === 25662, 'Inicial semestral custa R$ 256,62 no banco');
   const erros = [...p1.__erros]; check(erros.length === 0, 'nenhum erro de JavaScript na página', erros.join(' | '));
   await browser.close(); console.log(`\n${ok} OK, ${falhas} falharam`); process.exit(falhas ? 1 : 0);
 })().catch((e) => { console.error('ERRO NO TESTE', e); process.exit(1); });

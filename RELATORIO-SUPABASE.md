@@ -38,4 +38,4 @@ Dados pessoais e do estabelecimento • clientes • produtos e estoque • vend
 5. **Celular real / Android instalado.**
 
 ## O que ainda precisa ser configurado
-Criar o projeto • rodar a migração e os testes • URLs de redirecionamento • SMTP e templates • `.env` • depois **migrar a cobrança (Cakto)** e, se quiser, **cofre e fotos para o Storage** (ver "O que ainda NÃO está feito" no `SUPABASE.md`).
+Criar o projeto • rodar a migração e os testes • URLs de redirecionamento • SMTP e templates • `.env` • depois **cobrança (AbacatePay)** e, se quiser, **cofre e fotos para o Storage** (ver "O que ainda NÃO está feito" no `SUPABASE.md`).

@@ -11,7 +11,8 @@ export function criarRepo(db) {
       const ciclos = (await ler(db.from('assinatura_ciclos').select('plano,ciclo,valor_centavos,ofertas,produtos,ativo'))) || [];
       return [...mensais.map((p) => ({ ...p, ciclo: 'mensal' })), ...ciclos.map((c) => ({ ...c, nome: (mensais.find((p) => p.plano === c.plano) || {}).nome || c.plano }))];
     },
-    checkoutPorToken: (t) => (seguro(t) ? ler(db.from('checkouts').select('user_id,plano,origem,status').eq('token', t).maybeSingle()) : null),
+    checkoutPorToken: (t) => (seguro(t) ? ler(db.from('checkouts').select('token,user_id,plano,origem,status').eq('token', t).maybeSingle()) : null),
+    checkoutPorGateway: (id) => (seguro(id) ? ler(db.from('checkouts').select('token,user_id,plano,origem,status').eq('gateway_checkout_id', id).maybeSingle()) : null),
     assinaturaPorCakto: (id) => (seguro(id) ? ler(db.from('assinaturas').select('*').eq('cakto_assinatura_id', id).maybeSingle()) : null),
     assinaturaPorPedido: (id) => (seguro(id) ? ler(db.from('assinaturas').select('*').or(`cakto_pedido_id.eq.${id},cakto_ultimo_pedido_id.eq.${id}`).limit(1).maybeSingle()) : null),
     assinaturaVigenteDoUsuario: (u) => ler(db.from('assinaturas').select('*').eq('user_id', u).in('status', VIVAS).order('atualizado_em', { ascending: false }).limit(1).maybeSingle()),

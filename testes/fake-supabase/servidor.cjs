@@ -14,7 +14,7 @@ const chaveBarcode = (c) => (/^[0-9]{12}$/.test(c) ? '0' + c : String(c).toUpper
 
 function criarServidor() {
   const S = { usuarios: new Map(), porEmail: new Map(), sessoes: new Map(), tabelas: Object.fromEntries(TABELAS.map(t => [t, []])), emails: [], chamadas: [], rec: new Map(), seq: 0,
-    config: { acessoFora: false, testeGratis: false, testeHabilitado: true, limitarInicial: true, caktoApi: false, admins: [], tolerancia: 3, deslocamentoMs: 0, confirmarEmail: false, offline: false, dbOffline: false, semRLS: false, limiteEmails: 0, furos: {} }, contagemEmails: 0 };
+    config: { acessoFora: false, testeGratis: false, testeHabilitado: true, limitarInicial: true, abacateApi: false, admins: [], tolerancia: 3, deslocamentoMs: 0, confirmarEmail: false, offline: false, dbOffline: false, semRLS: false, limiteEmails: 0, furos: {} }, contagemEmails: 0 };
   const rede = () => Object.assign(new Error('Failed to fetch'), { rede: true });
   const erroAuth = (status, code, message) => ({ error: { name: 'AuthApiError', status, code, message } });
   const novoId = () => { S.seq += 1; return `00000000-0000-4000-8000-${String(S.seq).padStart(12, '0')}`; };
@@ -196,6 +196,8 @@ function criarServidor() {
     if (S.config.offline) throw rede();
     const uid = uidDoToken(token); if (!uid) return { data: null, error: { message: 'Invalid JWT', status: 401 } };
     if (nome === 'assinatura-acoes' && S.mundo) { if (S.config.funcaoFora) return { data: null, error: { message: 'Function not found', status: 404 } }; return { data: await S.mundo.funcao(uid, body || {}), error: null }; }
+    if (nome === 'abacatepay-checkout' && S.mundo) { if (S.config.funcaoFora) return { data: null, error: { message: 'Function not found', status: 404 } }; return { data: await S.mundo.checkoutFuncao(uid, body || {}), error: null }; }
+    if (nome === 'abacatepay-setup' && S.mundo) return { data: await S.mundo.setupFuncao(uid), error: null };
     if (nome !== 'whatsapp-enviar' || WA.naoImplantada) return { data: null, error: { message: 'Function not found', status: 404 } };
     const L = await import(require('url').pathToFileURL(require('path').join(__dirname, '..', '..', 'supabase', 'functions', 'whatsapp-enviar', 'logica.mjs')).href);
     const db = {
@@ -205,7 +207,7 @@ function criarServidor() {
     return { data: await L.tratar(body, { usuarioId: uid, fetch: metaFalsa, db }), error: null };
   }
   return {
-    S, async iniciar() { S.mundo = await require('./assinaturas.cjs').criar(S, { perfilDe, agoraMs, uidDoToken }); return S.mundo; }, get cakto() { return S.mundo; },
+    S, async iniciar() { S.mundo = await require('./assinaturas.cjs').criar(S, { perfilDe, agoraMs, uidDoToken }); return S.mundo; }, get abacate() { return S.mundo; },
     // chamada vinda da página (page.exposeFunction)
     rpc(op, p) { S.chamadas.push({ op, token: p && p.token, dono: uidDoToken(p && p.token), req: p && p.req }); if (op.startsWith('auth.')) return auth(op.slice(5), p); if (op === 'db') return db(p.token, p.req); if (op === 'rpc') return rpc(p.token, p.nome, p.args); if (op === 'functions') return funcao(p.token, p.nome, p.body); throw new Error('op desconhecida ' + op); },
     whatsapp: WA, TOKEN_WA,

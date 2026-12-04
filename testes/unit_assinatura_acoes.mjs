@@ -1,44 +1,46 @@
-// Ações de assinatura (cancelar / vincular) e o acesso ao banco, com Cakto e Supabase SIMULADOS.
+// Ações de assinatura (cancelar / vincular), o cliente da API do AbacatePay e o acesso ao banco, com AbacatePay e Supabase SIMULADOS.
 import { readFileSync } from 'node:fs';
-import { cancelarMinhaAssinatura, reprocessarEvento, criarCaktoApi } from '../supabase/functions/assinatura-acoes/acoes.mjs';
-import { criarRepo } from '../supabase/functions/cakto-webhook/repo.mjs';
-import { processarEvento } from '../supabase/functions/cakto-webhook/logica.mjs';
+import { cancelarMinhaAssinatura, reprocessarEvento } from '../supabase/functions/assinatura-acoes/acoes.mjs';
+import { criarApiAbacate } from '../supabase/functions/assinatura-acoes/abacate.mjs';
+import { criarRepo } from '../supabase/functions/abacatepay-webhook/repo.mjs';
+import { processarEvento } from '../supabase/functions/abacatepay-webhook/logica.mjs';
 import { criarMundo } from './repo_memoria_assinaturas.mjs';
 let ok = 0, falhas = 0; const check = (c, n, extra = '') => { if (c) { ok++; console.log('OK    ' + n); } else { falhas++; console.log('FALHOU ' + n + ' ' + extra); } };
 
 // as cópias dos módulos compartilhados nas duas funções têm que ser idênticas (senão uma delas fica desatualizada)
-for (const f of ['logica.mjs', 'repo.mjs']) check(readFileSync(`supabase/functions/cakto-webhook/${f}`, 'utf8') === readFileSync(`supabase/functions/assinatura-acoes/${f}`, 'utf8'), `${f} idêntico nas duas Edge Functions`);
+for (const f of ['logica.mjs', 'repo.mjs']) check(readFileSync(`supabase/functions/abacatepay-webhook/${f}`, 'utf8') === readFileSync(`supabase/functions/assinatura-acoes/${f}`, 'utf8'), `${f} idêntico nas duas Edge Functions`);
+for (const d of ['assinatura-acoes', 'abacatepay-setup']) check(readFileSync('supabase/functions/abacatepay-checkout/abacate.mjs', 'utf8') === readFileSync(`supabase/functions/${d}/abacate.mjs`, 'utf8'), `abacate.mjs (cliente da API) idêntico em abacatepay-checkout e ${d}`);
 
 function repoFake(sub, { recente = false } = {}) {
   const log = []; return { log, assinaturaVigenteDoUsuario: async () => sub, cancelamentoRecente: async () => recente, registrarCancelamento: async (r) => { log.push(r); } };
 }
-const apiFake = (cfg = {}) => { const chamadas = []; return { chamadas, configurada: cfg.configurada !== false, cancelarAssinatura: async (id) => { chamadas.push(id); if (cfg.falha) throw new Error('cakto_cancelar_http_500'); return { ok: true }; } }; };
+const apiFake = (cfg = {}) => { const chamadas = []; return { chamadas, configurada: cfg.configurada !== false, cancelarAssinatura: async (id) => { chamadas.push(id); if (cfg.falha) return { ok: false, status: 500, erro: 'http_500' }; if (cfg.jaCancelada) return { ok: false, status: 400, erro: "Subscription doesn't exists or not active." }; return { ok: true }; } }; };
 
 {
   let r = repoFake(null); let x = await cancelarMinhaAssinatura({ uid: 'u', repo: r, api: apiFake() });
   check(!x.ok && x.erro === 'sem_assinatura_ativa' && !r.log.length, 'cancelar sem assinatura ativa: recusa');
-  r = repoFake({ id: 's1', cakto_assinatura_id: 'CAK-1', status: 'ativa' }); const a = apiFake();
+  r = repoFake({ id: 's1', cakto_assinatura_id: 'subs_1', status: 'ativa' }); const a = apiFake();
   x = await cancelarMinhaAssinatura({ uid: 'u', repo: r, api: a });
-  check(x.ok && x.modo === 'automatico' && a.chamadas[0] === 'CAK-1' && r.log[0].status === 'enviado', 'cancelar com API da Cakto configurada: pede o cancelamento à Cakto e registra');
+  check(x.ok && x.modo === 'automatico' && a.chamadas[0] === 'subs_1' && r.log[0].status === 'enviado', 'cancelar com API do AbacatePay configurada: pede o cancelamento ao AbacatePay e registra');
   check(!('status' in x) && !Object.keys(x).includes('acesso'), 'o cancelamento NÃO altera status nem acesso sozinho (quem altera é o webhook)');
-  r = repoFake({ id: 's1', cakto_assinatura_id: 'CAK-1' }); x = await cancelarMinhaAssinatura({ uid: 'u', repo: r, api: apiFake({ configurada: false }) });
+  r = repoFake({ id: 's1', cakto_assinatura_id: 'subs_1' }); x = await cancelarMinhaAssinatura({ uid: 'u', repo: r, api: apiFake({ configurada: false }) });
   check(x.ok && x.modo === 'manual' && r.log[0].status === 'pendente', 'sem credenciais da API: registra a solicitação para o administrador (sem fingir que cancelou)');
-  r = repoFake({ id: 's1', cakto_assinatura_id: 'CAK-1' }); x = await cancelarMinhaAssinatura({ uid: 'u', repo: r, api: apiFake({ falha: true }) });
-  check(x.ok && x.modo === 'manual' && r.log[0].status === 'erro', 'API da Cakto falhou: registra o erro e cai para atendimento manual');
-  r = repoFake({ id: 's1', cakto_assinatura_id: 'CAK-1' }, { recente: true }); const a2 = apiFake(); x = await cancelarMinhaAssinatura({ uid: 'u', repo: r, api: a2 });
+  r = repoFake({ id: 's1', cakto_assinatura_id: 'subs_1' }); x = await cancelarMinhaAssinatura({ uid: 'u', repo: r, api: apiFake({ falha: true }) });
+  check(x.ok && x.modo === 'manual' && r.log[0].status === 'erro', 'API do AbacatePay falhou: registra o erro e cai para atendimento manual');
+  r = repoFake({ id: 's1', cakto_assinatura_id: 'subs_1' }, { recente: true }); const a2 = apiFake(); x = await cancelarMinhaAssinatura({ uid: 'u', repo: r, api: a2 });
   check(x.modo === 'ja_solicitado' && !a2.chamadas.length && !r.log.length, 'cliques repetidos não repetem a solicitação');
 }
-{ // API real da Cakto (formato do token e do cancelamento) com fetch simulado
-  const chamadas = []; const fetchImpl = async (url, init) => { chamadas.push({ url, init });
-    if (url.endsWith('/token/')) return { ok: true, status: 200, json: async () => ({ access_token: 'T1', expires_in: 36000 }) };
-    return { ok: true, status: 200, json: async () => ({}) }; };
-  const api = criarCaktoApi({ clientId: 'id', clientSecret: 'seg', fetchImpl }); await api.cancelarAssinatura('S/1'); await api.cancelarAssinatura('S2');
-  check(chamadas.filter(c => c.url.endsWith('/token/')).length === 1 && chamadas[0].init.body === 'client_id=id&client_secret=seg' && chamadas[1].url.endsWith('/subscriptions/S%2F1/cancel/') && chamadas[1].init.headers.Authorization === 'Bearer T1', 'API Cakto: token por form, reaproveitado; id da assinatura vai codificado na URL');
-  const sem = criarCaktoApi({ clientId: '', clientSecret: '', fetchImpl }); check(sem.configurada === false, 'sem client_id/secret a API se declara não configurada');
+{ // API real do AbacatePay (cancelamento) com fetch simulado
+  const chamadas = []; const fetchImpl = async (url, init) => { chamadas.push({ url, init }); return { ok: true, status: 200, json: async () => ({ success: true, data: { id: 'subs_1', status: 'CANCELLED' }, error: null }) }; };
+  const api = criarApiAbacate({ chaveApi: 'abc_dev_chave', fetchImpl }); const r = await api.cancelarAssinatura('subs_1');
+  check(r.ok && chamadas[0].url === 'https://api.abacatepay.com/v2/subscriptions/cancel' && chamadas[0].init.method === 'POST' && chamadas[0].init.headers.Authorization === 'Bearer abc_dev_chave' && JSON.parse(chamadas[0].init.body).id === 'subs_1', 'API AbacatePay: POST /v2/subscriptions/cancel com Bearer e { id }');
+  check(criarApiAbacate({ chaveApi: '', fetchImpl }).configurada === false, 'sem chave a API se declara não configurada');
+  const a2 = apiFake({ jaCancelada: true }); const rr = repoFake({ id: 's1', cakto_assinatura_id: 'subs_1' }); const x2 = await cancelarMinhaAssinatura({ uid: 'u', repo: rr, api: a2 });
+  check(x2.ok && x2.modo === 'automatico' && rr.log[0].status === 'enviado', 'assinatura que já estava cancelada no AbacatePay: não é erro (o webhook atualiza o status)');
 }
 { // administrador vincula evento pendente
   const m = criarMundo({ usuarios: [{ id: 'uB', email: 'joao@exemplo.com' }] });
-  const ev = { ok: true, tipo: 'purchase_approved', conhecido: true, chave: 'cakto:purchase_approved:P1', pedidoId: 'P1', assinaturaId: 'S1', ofertaId: '39gcapd', valorCentavos: 17500, email: 'desconhecido@x.com', statusPedido: 'paid', produtoTipo: 'subscription' };
+  const ev = { ok: true, tipo: 'purchase_approved', conhecido: true, chave: 'abacatepay:subscription.completed:P1', pedidoId: 'P1', assinaturaId: 'S1', produtoId: 'prod_avancado_m', valorCentavos: 13700, email: 'desconhecido@x.com', statusPedido: 'paid', produtoTipo: 'subscription' };
   const r1 = await processarEvento({ ev, repo: m.repo, agora: m.w.agora });
   const repo = { ...m.repo, eventoPorChave: async (c) => m.w.eventos[c] || null, usuarioExiste: async (u) => !!m.w.perfis[u] };
   check(r1.resultado === 'vinculo_pendente' && m.w.assinaturas.length === 0, 'sem cliente identificado fica pendente');

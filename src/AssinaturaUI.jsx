@@ -1,7 +1,7 @@
 // =====================================================================================================================
 // "MEU PLANO" (cliente) e "CLIENTES E ASSINATURAS" (administrador). Só tela: os dados vêm do banco por funções que conferem o
-// usuário (assinaturaService.js). Nada aqui libera acesso: quem libera é a Edge Function do webhook da AbacatePay, depois que a
-// AbacatePay confirma o pagamento. Os componentes comuns do app chegam por usarKitAssinatura() (chamado em App.jsx).
+// usuário (assinaturaService.js). Nada aqui libera acesso: quem libera é a Edge Function do webhook da Cakto, depois que a
+// Cakto confirma o pagamento. Os componentes comuns do app chegam por usarKitAssinatura() (chamado em App.jsx).
 // =====================================================================================================================
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import TelaAcesso from './TelaAcesso.jsx';
@@ -47,7 +47,7 @@ export function MeuPlanoSb({ onClose, onAtualizado, onEscolherPlano }) {
   const a = d && d.ok ? d.assinatura : null; const ac = d && d.ok ? d.acesso : null;
   const situacao = !d || !d.ok ? null : a && ['ativa', 'em_atraso', 'pausada', 'cancelada'].includes(a.status) && ac && ac.liberado ? a.status : a && a.status ? a.status : ac && ac.estado === 'teste' ? 'em_teste' : ac && ac.estado === 'expirado' ? 'teste_expirado' : 'sem_plano';
   const vigente = !!a && ['ativa', 'em_atraso', 'pausada'].includes(a.status);
-  const renovacao = !a ? '—' : a.status === 'ativa' ? (a.ciclo === 'semestral' ? t('Automática a cada 6 meses') : a.ciclo === 'anual' ? t('Automática todo ano') : t('Automática todo mês')) : a.status === 'em_atraso' ? t('Cobrança recusada: atualize a forma de pagamento na AbacatePay') : a.status === 'cancelada' ? t('Cancelada: sem nova cobrança') : a.status === 'pausada' ? t('Pausada') : '—';
+  const renovacao = !a ? '—' : a.status === 'ativa' ? (a.ciclo === 'semestral' ? t('Automática a cada 6 meses') : a.ciclo === 'anual' ? t('Automática todo ano') : t('Automática todo mês')) : a.status === 'em_atraso' ? t('Cobrança recusada: atualize a forma de pagamento na Cakto') : a.status === 'cancelada' ? t('Cancelada: sem nova cobrança') : a.status === 'pausada' ? t('Pausada') : '—';
   async function cancelar() {
     setConfirma(false); setTrab('cancelar'); setMsg(null); const r = await S.pedirCancelamento(); setTrab('');
     if (!r.ok) return setMsg({ tipo: 'erro', txt: r.erro === 'sem_assinatura_ativa' ? t('Não há assinatura ativa para cancelar.') : t('Não foi possível pedir o cancelamento agora. Tente de novo.') });
@@ -78,7 +78,7 @@ export function MeuPlanoSb({ onClose, onAtualizado, onEscolherPlano }) {
             <Linha k={a.status === 'cancelada' ? t('Acesso até') : t('Acesso garantido até')} v={fd(a.acesso_ate)} />
             <Linha data-testid="meu-plano-renovacao" k={t('Renovação')} v={renovacao} />
           </>}
-          {a && a.status === 'em_atraso' && <Aviso tipo="aviso" style={{ marginTop: 10 }}>{t('Sua última cobrança foi recusada. Você ainda tem acesso por alguns dias. Atualize o pagamento na AbacatePay para não perder o acesso.')}</Aviso>}
+          {a && a.status === 'em_atraso' && <Aviso tipo="aviso" style={{ marginTop: 10 }}>{t('Sua última cobrança foi recusada. Você ainda tem acesso por alguns dias. Atualize o pagamento na Cakto para não perder o acesso.')}</Aviso>}
           {d.cancelamento_solicitado && vigente && <Aviso tipo="info" style={{ marginTop: 10 }}>{t('Você pediu o cancelamento. Estamos processando.')}</Aviso>}
           <div style={{ fontSize: 12, fontWeight: 700, color: MUDO, margin: '16px 0 8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{t('Histórico de pagamentos')}</div>
           {(d.pagamentos || []).length === 0 ? <div data-testid="meu-plano-sem-pag" style={{ fontSize: 13, color: MUDO }}>{t('Nenhum pagamento registrado ainda.')}</div> : (
@@ -105,7 +105,7 @@ export function MeuPlanoSb({ onClose, onAtualizado, onEscolherPlano }) {
 
 // ============================================ ESCOLHER PLANO (tela cheia, igual à de quando o app abre) ============================================
 // Usada em TODO lugar onde a pessoa vai escolher plano: Meu Plano, "Conheça nossos planos", upgrade, recurso trancado e limite atingido.
-// Nada aqui libera acesso: depois do pagamento só LÊ o banco (webhook da AbacatePay libera) e fecha quando a assinatura mudou.
+// Nada aqui libera acesso: depois do pagamento só LÊ o banco (webhook da Cakto libera) e fecha quando a assinatura mudou.
 export function TelaPlanosSb({ subtitulo = '', onClose }) {
   const base = useRef(null); const [atual, setAtual] = useState(null);
   useEffect(() => { let vivo = true; S.meuPlano().then((r) => { if (!vivo) return; base.current = r; const a = r && r.ok ? r.assinatura : null; setAtual(a && ['ativa', 'em_atraso', 'pausada'].includes(a.status) ? a.plano : null); }); return () => { vivo = false; }; }, []);
@@ -122,7 +122,7 @@ export function TelaPlanosSb({ subtitulo = '', onClose }) {
 
 // ============================================ ADMIN: CLIENTES E ASSINATURAS ============================================
 const Cartao = ({ titulo, valor, sub, destaque, ...r }) => <div {...r} style={caixa({ padding: 12, ...(destaque ? { background: K.PURPLE_SOFT, border: 'none' } : {}) })}><div style={{ fontSize: 11.5, fontWeight: 700, color: MUDO }}>{titulo}</div><div style={{ fontSize: 20, fontWeight: 800, color: destaque ? K.PURPLE_TEXT : TEXTO, marginTop: 2 }}>{valor}</div>{sub && <div style={{ fontSize: 11.5, color: MUDO }}>{sub}</div>}</div>;
-const ALERTA = { oferta_desconhecida: () => t('Produto do AbacatePay sem plano cadastrado'), ciclo_divergente: () => t('Ciclo diferente do plano'), evento_de_teste: () => t('Evento do modo teste'), assinatura_deduzida_pelo_cliente: () => t('Assinatura deduzida pelo cliente'), vinculo_pendente: () => t('Pagamento sem cliente identificado'), erro: () => t('Erro ao processar'), valor_divergente: () => t('Valor diferente do plano'), assinatura_duplicada: () => t('Cliente com duas assinaturas'), chargeback: () => t('Chargeback'), reembolso_solicitado: () => t('Reembolso solicitado'), disputa_em_defesa: () => t('Disputa em defesa'), renovacao_apos_cancelamento: () => t('Renovação depois do cancelamento'), vinculado_por_email: () => t('Vinculado pelo e-mail'), renovacao_sem_compra_previa: () => t('Renovação sem compra anterior'), produto_sem_recorrencia: () => t('Produto sem recorrência'), reembolso_de_cobranca_antiga: () => t('Reembolso de cobrança antiga'), assinatura_desconhecida: () => t('Assinatura desconhecida') };
+const ALERTA = { oferta_desconhecida: () => t('Oferta da Cakto sem plano cadastrado'), vinculo_pendente: () => t('Pagamento sem cliente identificado'), erro: () => t('Erro ao processar'), valor_divergente: () => t('Valor diferente do plano'), assinatura_duplicada: () => t('Cliente com duas assinaturas'), chargeback: () => t('Chargeback'), reembolso_solicitado: () => t('Reembolso solicitado'), disputa_em_defesa: () => t('Disputa em defesa'), renovacao_apos_cancelamento: () => t('Renovação depois do cancelamento'), vinculado_por_email: () => t('Vinculado pelo e-mail'), renovacao_sem_compra_previa: () => t('Renovação sem compra anterior'), produto_sem_recorrencia: () => t('Produto sem recorrência'), reembolso_de_cobranca_antiga: () => t('Reembolso de cobrança antiga'), assinatura_desconhecida: () => t('Assinatura desconhecida') };
 const rotAlerta = (k) => (ALERTA[k] ? ALERTA[k]() : k);
 
 export function AdminAssinaturas({ onClose }) {
@@ -331,19 +331,10 @@ function AbaConfig({ onErro }) {
   const setC = (k, v) => setD((x) => ({ ...x, config: { ...x.config, [k]: v } }));
   const setCi = (plano, ciclo, k, v) => setD((x) => ({ ...x, ciclos: (x.ciclos || []).map((p) => (p.plano === plano && p.ciclo === ciclo ? { ...p, [k]: v } : p)) }));
   async function salvarCiclo(p) {
-    try { await S.adminSalvarCiclo({ plano: p.plano, ciclo: p.ciclo, checkout_url: '', ofertas: [], produtos: lista(p.produtosTxt), ativo: p.ativo }); setMsg({ tipo: 'ok', txt: t('Plano {0} {1} salvo.', [nomePlano(p.plano), p.ciclo === 'anual' ? t('Anual') : t('Semestral')]) }); } catch (e) { setMsg({ tipo: 'erro', txt: /produto_invalido/.test(String(e && e.message)) ? t('O ID do produto do AbacatePay é inválido.') : falhou(e) }); }
+    try { await S.adminSalvarCiclo({ plano: p.plano, ciclo: p.ciclo, checkout_url: p.checkout_url, ofertas: lista(p.ofertasTxt), produtos: lista(p.produtosTxt), ativo: p.ativo }); setMsg({ tipo: 'ok', txt: t('Plano {0} {1} salvo.', [nomePlano(p.plano), p.ciclo === 'anual' ? t('Anual') : t('Semestral')]) }); } catch (e) { setMsg({ tipo: 'erro', txt: /link_invalido/.test(String(e && e.message)) ? t('O link do checkout precisa ser um endereço https://pay.cakto.com.br/...') : falhou(e) }); }
   }
   async function salvarPlano(p) {
-    try { await S.adminSalvarPlano({ plano: p.plano, checkout_url: '', ofertas: [], produtos: lista(p.produtosTxt), ativo: p.ativo }); setMsg({ tipo: 'ok', txt: t('Plano {0} salvo.', [p.nome]) }); } catch (e) { setMsg({ tipo: 'erro', txt: /produto_invalido/.test(String(e && e.message)) ? t('O ID do produto do AbacatePay é inválido.') : falhou(e) }); }
-  }
-  async function criarProdutos() {
-    setMsg({ tipo: 'ok', txt: t('Criando os produtos no AbacatePay...') });
-    const r = await S.adminCriarProdutos();
-    if (r.ok) {
-      try { const x = await S.adminConfig(); const fmt = (p) => ({ ...p, ofertasTxt: '', produtosTxt: (p.produtos || []).join(', ') }); setD((a) => ({ ...a, planos: (x.planos || []).map(fmt), ciclos: (x.ciclos || []).map(fmt) })); } catch (e) { /* a tela atualiza ao reabrir */ }
-      const avisos = (r.itens || []).filter((i) => i.aviso).length;
-      setMsg({ tipo: avisos ? 'aviso' : 'ok', txt: avisos ? t('Produtos prontos. Atenção: {0} já existia com preço diferente do cadastro; confira no AbacatePay.', [avisos]) : t('Produtos prontos no AbacatePay. Os IDs foram preenchidos.') });
-    } else setMsg({ tipo: 'erro', txt: r.erro === 'abacatepay_sem_chave' ? t('A chave do AbacatePay ainda não foi salva nos Secrets do Supabase (ABACATEPAY_API_KEY).') : r.erro === 'sem_permissao' ? t('Só o administrador pode fazer isso.') : t('Não foi possível criar todos os produtos. Veja os detalhes e tente de novo.') + ((r.itens || []).filter((i) => i.erro).map((i) => ' [' + i.plano + '/' + i.ciclo + ': ' + i.erro + ']').join('')) });
+    try { await S.adminSalvarPlano({ plano: p.plano, checkout_url: p.checkout_url, ofertas: lista(p.ofertasTxt), produtos: lista(p.produtosTxt), ativo: p.ativo }); setMsg({ tipo: 'ok', txt: t('Plano {0} salvo.', [p.nome]) }); } catch (e) { setMsg({ tipo: 'erro', txt: /link_invalido/.test(String(e && e.message)) ? t('O link do checkout precisa ser um endereço https://pay.cakto.com.br/...') : falhou(e) }); }
   }
   async function salvarConfig() {
     const c = d.config; const n = (v) => Math.round(Number(v));
@@ -353,27 +344,28 @@ function AbaConfig({ onErro }) {
   return (
     <div data-testid="admin-config">
       {msg && <Aviso tipo={msg.tipo} data-testid="adm-config-msg">{msg.txt}</Aviso>}
-      <div style={{ fontSize: 12, fontWeight: 700, color: MUDO, margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{t('Planos e produtos do AbacatePay')}</div>
-      <div style={caixa({ marginBottom: 10 })}>
-        <div style={{ fontSize: 12, color: MUDO, lineHeight: 1.5 }}>{t('Cada plano e ciclo precisa de um produto de assinatura no AbacatePay. Este botão cria os 9 produtos com os preços abaixo (ou reaproveita os que já existem) e já preenche os IDs.')}</div>
-        <button type="button" data-testid="adm-criar-produtos" style={{ ...mini(K.PURPLE_TEXT, K.PURPLE_SOFT), marginTop: 8 }} onClick={criarProdutos}>{t('Criar produtos no AbacatePay')}</button>
-      </div>
+      <div style={{ fontSize: 12, fontWeight: 700, color: MUDO, margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{t('Planos e ofertas da Cakto')}</div>
       {d.planos.map((p, i) => (
         <div key={p.plano} data-testid={'adm-plano-' + p.plano} style={caixa({ marginBottom: 10 })}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b style={{ color: TEXTO }}>{p.nome}</b><b style={{ color: K.PURPLE_TEXT }}>{brl(p.valor_centavos)}{t('/mês')}</b></div>
-          <label style={rot}>{t('ID do produto no AbacatePay')}<input data-testid={'adm-produtos-' + p.plano} style={inputStyle} value={p.produtosTxt} onChange={(e) => setP(i, 'produtosTxt', e.target.value)} /></label>
+          <label style={rot}>{t('Link do checkout')}<input data-testid={'adm-link-' + p.plano} style={inputStyle} value={p.checkout_url} onChange={(e) => setP(i, 'checkout_url', e.target.value)} /></label>
+          <label style={rot}>{t('IDs das ofertas (separe por vírgula)')}<input data-testid={'adm-ofertas-' + p.plano} style={inputStyle} value={p.ofertasTxt} onChange={(e) => setP(i, 'ofertasTxt', e.target.value)} /></label>
+          <label style={rot}>{t('IDs dos produtos (opcional)')}<input data-testid={'adm-produtos-' + p.plano} style={inputStyle} value={p.produtosTxt} onChange={(e) => setP(i, 'produtosTxt', e.target.value)} /></label>
           <label style={{ ...rot, display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={!!p.ativo} onChange={(e) => setP(i, 'ativo', e.target.checked)} />{t('Plano à venda')}</label>
           <button type="button" data-testid={'adm-salvar-plano-' + p.plano} style={{ ...mini(K.PURPLE_TEXT, K.PURPLE_SOFT), marginTop: 8 }} onClick={() => salvarPlano(p)}>{t('Salvar plano')}</button>
         </div>))}
       <div style={{ fontSize: 12, fontWeight: 700, color: MUDO, margin: '4px 0 6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{t('Semestral (9%) e Anual (16%)')}</div>
+      <div style={{ fontSize: 12, color: MUDO, margin: '0 0 8px', lineHeight: 1.5 }}>{t('Crie uma oferta na Cakto para cada ciclo (recorrência de 6 meses ou 12 meses, com o valor abaixo) e cole o link e o ID da oferta. Sem o link, o ciclo mostra "pagamento ainda não configurado".')}</div>
       {(d.ciclos || []).map((p) => (
         <div key={p.plano + p.ciclo} data-testid={'adm-ciclo-' + p.plano + '-' + p.ciclo} style={caixa({ marginBottom: 10 })}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b style={{ color: TEXTO }}>{nomePlano(p.plano)} · {p.ciclo === 'anual' ? t('Anual') : t('Semestral')}</b><b style={{ color: K.PURPLE_TEXT }}>{brl(p.valor_centavos)}{p.ciclo === 'anual' ? t('/ano') : t('/semestre')}</b></div>
-          <label style={rot}>{t('ID do produto no AbacatePay')}<input data-testid={'adm-produtos-' + p.plano + '-' + p.ciclo} style={inputStyle} value={p.produtosTxt} onChange={(e) => setCi(p.plano, p.ciclo, 'produtosTxt', e.target.value)} /></label>
+          <label style={rot}>{t('Link do checkout')}<input data-testid={'adm-link-' + p.plano + '-' + p.ciclo} style={inputStyle} value={p.checkout_url} onChange={(e) => setCi(p.plano, p.ciclo, 'checkout_url', e.target.value)} /></label>
+          <label style={rot}>{t('IDs das ofertas (separe por vírgula)')}<input data-testid={'adm-ofertas-' + p.plano + '-' + p.ciclo} style={inputStyle} value={p.ofertasTxt} onChange={(e) => setCi(p.plano, p.ciclo, 'ofertasTxt', e.target.value)} /></label>
+          <label style={rot}>{t('IDs dos produtos (opcional)')}<input data-testid={'adm-produtos-' + p.plano + '-' + p.ciclo} style={inputStyle} value={p.produtosTxt} onChange={(e) => setCi(p.plano, p.ciclo, 'produtosTxt', e.target.value)} /></label>
           <label style={{ ...rot, display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={!!p.ativo} onChange={(e) => setCi(p.plano, p.ciclo, 'ativo', e.target.checked)} />{t('À venda')}</label>
           <button type="button" data-testid={'adm-salvar-ciclo-' + p.plano + '-' + p.ciclo} style={{ ...mini(K.PURPLE_TEXT, K.PURPLE_SOFT), marginTop: 8 }} onClick={() => salvarCiclo(p)}>{t('Salvar')}</button>
         </div>))}
-      <div style={{ fontSize: 12, color: MUDO, margin: '-2px 0 14px', lineHeight: 1.5 }}>{t('O preço vem do cadastro do plano. Para mudar o valor, mude o preço aqui no banco e recrie o produto no AbacatePay: o preço de um produto já criado não muda sozinho.')}</div>
+      <div style={{ fontSize: 12, color: MUDO, margin: '-2px 0 14px', lineHeight: 1.5 }}>{t('O preço mostrado é o do cadastro do plano. Para mudar o valor, altere a oferta na Cakto e peça a atualização do valor no app.')}</div>
       <div style={{ fontSize: 12, fontWeight: 700, color: MUDO, margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{t('Regras')}</div>
       <div style={caixa()}>
         <label style={rot}>{t('Dias de tolerância depois de uma cobrança recusada')}<input data-testid="adm-tolerancia" type="number" min="0" max="60" style={inputStyle} value={d.config.dias_tolerancia} onChange={(e) => setC('dias_tolerancia', e.target.value)} /></label>

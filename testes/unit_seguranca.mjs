@@ -36,7 +36,7 @@ await t('Caixa: o banco trava no plano Médio (migração 0023) e o app trata ig
 });
 await t('nenhuma chave secreta (service_role / sb_secret_ / token de API) no código do navegador', () => {
   const alvos = [...arvore('src'), ...arvore('public'), 'index.html', 'vercel.json', 'capacitor.config.json'].filter((f) => /\.(jsx?|json|html|css|txt|webmanifest)$/.test(f));
-  for (const f of alvos) { const c = ler(f); assert.ok(!/service_role['"]?\s*[:=]\s*['"]eyJ|sb_secret_[A-Za-z0-9]{10,}|SUPABASE_SERVICE_ROLE_KEY\s*=|(CAKTO|ABACATEPAY)_[A-Z_]*(SECRET|KEY)\s*=\s*['"][^'"]{8,}/.test(c), 'possível segredo em ' + f); }
+  for (const f of alvos) { const c = ler(f); assert.ok(!/service_role['"]?\s*[:=]\s*['"]eyJ|sb_secret_[A-Za-z0-9]{10,}|SUPABASE_SERVICE_ROLE_KEY\s*=|CAKTO_[A-Z_]*SECRET\s*=\s*['"][^'"]{8,}/.test(c), 'possível segredo em ' + f); }
 });
 await t('toda abertura de janela externa usa "noopener" (link aberto não controla o app)', () => {
   for (const f of arvore('src').filter((x) => /\.jsx?$/.test(x))) for (const [i, l] of ler(f).split('\n').entries()) if (/window\.open\(/.test(l) && /_blank/.test(l)) assert.ok(/noopener|\.opener\s*=\s*null/.test(l), f + ':' + (i + 1) + ' abre _blank sem noopener');

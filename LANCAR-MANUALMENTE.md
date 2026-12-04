@@ -1,4 +1,4 @@
-# INOVA — guia para lançar manualmente (GitHub → Vercel → Supabase → AbacatePay)
+# INOVA — guia para lançar manualmente (GitHub → Vercel → Supabase → Cakto)
 
 Faça na ordem. Marque cada item. **Nunca cole senhas, secrets ou chaves em chat, e-mail, print ou GitHub** — só nos campos indicados dos painéis.
 
@@ -13,7 +13,7 @@ Faça na ordem. Marque cada item. **Nunca cole senhas, secrets ou chaves em chat
 | `public/` (6) e `assets/` (7) | Ícones, marca, manifesto do app instalável | **Sim (obrigatório)** |
 | `.gitignore`, `.env.example`, `capacitor.config.json` | Proteção contra enviar segredos, modelo de variáveis, APK | **Sim** |
 | `supabase/` (41) | Banco (migrações SQL), funções do servidor, testes de segurança | Sim (registro; o banco **já está atualizado**) |
-| `*.md` e `TUTORIAL-ASSINATURAS.html` | Guias (segurança, planos, AbacatePay…) | Sim (recomendado) |
+| `*.md` e `TUTORIAL-ASSINATURAS.html` | Guias (segurança, planos, Cakto…) | Sim (recomendado) |
 | `scripts/` (2) | Montar o APK Android | Opcional |
 | `testes/` (68) | Testes automáticos | Opcional |
 | `functions/`, `firebase.json`, `firestore.rules`, `storage.rules`, `.firebaserc`, `src/legado-firebase/` | **Legado do Firebase antigo, não usado** | Pode **não** enviar (veja SEGURANCA.md §7) |
@@ -57,7 +57,7 @@ O site do GitHub aceita **até 100 arquivos por envio**. Por isso, 3 lotes:
 
 ## 3. Supabase (projeto `meykcckydjhqsqupqdhy`)
 
-**Banco: já está atualizado** (todas as migrações até a `0024` foram aplicadas, inclusive segurança e a troca para o AbacatePay). Não precisa rodar SQL de novo.
+**Banco: já está atualizado** (todas as migrações até a `0021` foram aplicadas, inclusive segurança e links do Cakto). Não precisa rodar SQL de novo.
 
 Falta só configurar no painel (nada disso dá para fazer por fora):
 
@@ -65,40 +65,48 @@ Falta só configurar no painel (nada disso dá para fazer por fora):
 - [ ] **Authentication → Providers → Email:** *Confirm email* ligado e **Minimum password length = 8**.
 - [ ] **Authentication → Hooks → Password Verification:** apontar para `public.hook_verificar_senha` (trava por conta: 5 erros/15 min).
 - [ ] **Authentication → Password security → Leaked password protection:** ligar (exige plano Pro).
-- [ ] **Edge Functions → Secrets** (veja passo 4): `ABACATEPAY_API_KEY` e `ABACATEPAY_WEBHOOK_SECRET`.
+- [ ] **Edge Functions → Secrets** (veja passo 4): `CAKTO_WEBHOOK_SECRET`, e, opcionais, `CAKTO_CLIENT_ID` / `CAKTO_CLIENT_SECRET`.
 - [ ] **Redeploy da função do webhook** com a versão deste pacote (ela passou a registrar avisos recusados). Pelo computador:
   ```
-  supabase functions deploy abacatepay-webhook --no-verify-jwt --project-ref meykcckydjhqsqupqdhy
-  supabase functions deploy abacatepay-checkout --project-ref meykcckydjhqsqupqdhy
-  supabase functions deploy abacatepay-setup --project-ref meykcckydjhqsqupqdhy
+  supabase functions deploy cakto-webhook --no-verify-jwt --project-ref meykcckydjhqsqupqdhy
   supabase functions deploy assinatura-acoes --project-ref meykcckydjhqsqupqdhy
   ```
-  (Hoje no ar: `abacatepay-webhook`, `abacatepay-checkout`, `abacatepay-setup`, `assinatura-acoes`, `whatsapp-enviar`.)
+  (Hoje no ar: `cakto-webhook` v2, `assinatura-acoes` v2, `whatsapp-enviar` v1.)
 
 ---
 
-## 4. AbacatePay (pagamentos)
+## 4. Cakto (pagamentos)
 
-Guia completo: **ASSINATURAS-ABACATEPAY.md**. Resumo:
+**Links de checkout dos 3 planos × 3 ciclos já estão gravados no banco** (migração 0021). Falta conectar o aviso de pagamento:
 
-1. Supabase → **Edge Functions → Secrets**: `ABACATEPAY_API_KEY` (chave **secreta** da API) e `ABACATEPAY_WEBHOOK_SECRET` (texto longo que você inventa, 32+ caracteres). Não cole nenhum dos dois no chat.
-2. AbacatePay → **Webhooks → Novo**: URL `https://meykcckydjhqsqupqdhy.supabase.co/functions/v1/abacatepay-webhook`, o **mesmo** segredo do passo 1 e os eventos `subscription.completed`, `subscription.renewed`, `subscription.payment_failed`, `subscription.cancelled`, `subscription.trial_started`, `checkout.refunded`, `checkout.disputed`.
-3. No app, como administrador: **Configurações → Criar produtos no AbacatePay** (cria os 9 produtos com os preços do banco).
-   Preços: Inicial R$ 47 / R$ 256,62 / R$ 473,76 · Médio R$ 89 / R$ 485,94 / R$ 897,12 · Avançado R$ 137 / R$ 748,02 / R$ 1.380,96 (mensal / semestral / anual).
-   (Se o plano Avançado deve custar R$ 135 em vez de R$ 137, é preciso mudar o preço no banco **antes** de criar os produtos — me avise.)
-4. Sem o segredo do webhook, o pagamento NÃO libera o acesso (todo aviso é recusado de propósito).
+1. Cakto → **Integrações → Webhooks → Novo webhook**.
+2. **URL:** `https://meykcckydjhqsqupqdhy.supabase.co/functions/v1/cakto-webhook`
+3. **Produtos:** os planos Inicial, Médio e Avançado (todas as ofertas, inclusive semestral e anual).
+4. **Eventos:** marque todos os de compra, assinatura (criada, renovada, atrasada, cancelada, pausada, retomada), reembolso e chargeback.
+5. Salve e **copie o "secret" do webhook** → Supabase → **Edge Functions → Secrets** → nome `CAKTO_WEBHOOK_SECRET`. Espere 1 minuto.
+   **Sem esse secret, o pagamento NÃO libera o acesso** (todo aviso é recusado de propósito).
+6. (Opcional – cancelar na Cakto direto pelo app) Cakto → Integrações → API → criar credencial (assinaturas: ler e cancelar) → Secrets `CAKTO_CLIENT_ID` e `CAKTO_CLIENT_SECRET`. Sem isso, o pedido de cancelamento fica na fila para você cancelar na Cakto.
+7. **Conferir as ofertas:** cada oferta na Cakto precisa cobrar o valor do plano/ciclo:
+
+| Plano | Mensal | Semestral | Anual | Códigos (final do link) |
+|---|---|---|---|---|
+| Inicial | R$ 47,00 | R$ 256,62 | R$ 473,76 | `32itjqz_1414110` / `4gnsi69` / `3e9iu56` |
+| Médio | R$ 89,00 | R$ 485,94 | R$ 897,12 | `breujqj` / `39gcapd` / `wizg3pv_1323520` |
+| Avançado | R$ 137,00 | R$ 748,02 | R$ 1.380,96 | `kfhb39v` / `9xdoypj` / `4ty7vfu` |
+
+   (Se o plano Avançado deve custar R$ 135 em vez de R$ 137, é preciso mudar o preço no app/banco — me avise.)
 
 ---
 
 ## 5. Primeiro teste de ponta a ponta (faça antes de divulgar)
 
 1. Abra o site → **Crie sua conta** → confirme o e-mail → faça login.
-2. Na tela de planos escolha **Mensal** e toque em **ASSINAR** num plano → deve abrir o checkout do AbacatePay.
+2. Na tela de planos escolha **Mensal** e toque em **ASSINAR** num plano → deve abrir o checkout da Cakto.
 3. Faça uma **compra de teste** (ou o menor valor possível e depois reembolse).
 4. Em até alguns segundos o app deve liberar o plano sozinho (ou ao tocar "Já paguei").
-5. Painel administrador (conta que está na tabela `admins`) → **Clientes e Assinaturas → Alertas**: se aparecer "produto do AbacatePay sem plano cadastrado", o ID do produto no aviso é diferente do cadastrado → corrija em *Configurações* e use **Reprocessar**. Aba **Segurança**: deve mostrar o aviso de hook até você ligá-lo (passo 3).
+5. Painel administrador (conta que está na tabela `admins`) → **Clientes e Assinaturas → Alertas**: se aparecer "oferta desconhecida", o código da oferta no aviso é diferente do final do link → corrija em *Configurações* e use **Reprocessar**. Aba **Segurança**: deve mostrar o aviso de hook até você ligá-lo (passo 3).
 6. Em **Configurações → Meu plano** confira: ver planos, trocar de plano e cancelar.
-7. Teste o cancelamento de uma conta de teste; **trocar de plano** exige que alguém cancele o plano antigo no AbacatePay (não é automático).
+7. Teste o cancelamento de uma conta de teste; **trocar de plano** exige que alguém cancele o plano antigo na Cakto (não é automático).
 
 ---
 
@@ -114,11 +122,11 @@ Supabase → **SQL Editor** → cole `supabase/tests/seguranca_real.sql` → Run
 |---|---|
 | Site abre em branco | Variáveis `VITE_*` não cadastradas / Redeploy esquecido |
 | "Chave service_role recusada" | Você colocou a chave secreta; use a `sb_publishable_…` |
-| Pagamento feito e plano não libera | `ABACATEPAY_WEBHOOK_SECRET` ausente/errado (o AbacatePay mostra 401 no histórico do webhook) ou produto desconhecido (aba Alertas) |
+| Pagamento feito e plano não libera | `CAKTO_WEBHOOK_SECRET` ausente/errado (a Cakto mostra 401 no histórico do webhook) ou oferta desconhecida (aba Alertas) |
 | "O pagamento deste plano ainda não foi configurado" | Link do plano/ciclo vazio no banco (Clientes e Assinaturas → Configurações) |
 | Link do e-mail (confirmar/esqueci a senha) abre erro | *Site URL* / *Redirect URLs* do Supabase sem o endereço do app |
 | Conta bloqueada por senhas erradas | Normal: espere 15 minutos |
 
-Documentos detalhados: `SEGURANCA.md`, `ASSINATURAS-ABACATEPAY.md`, `PLANOS-E-ASSINATURAS.md`, `DEPLOY-VERCEL.md`, `SUPABASE.md`.
+Documentos detalhados: `SEGURANCA.md`, `ASSINATURAS-CAKTO.md`, `PLANOS-E-ASSINATURAS.md`, `DEPLOY-VERCEL.md`, `SUPABASE.md`.
 
 > **Aviso:** o login com **Google/Facebook** (que estava na ideia original do app) **ainda não está implementado**: hoje a entrada é por e-mail e senha. Se quiser, é um próximo passo (exige criar o app no Google Cloud/Meta e ativar o provedor no Supabase).

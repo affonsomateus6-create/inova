@@ -65,7 +65,7 @@ Os **relatórios** são calculados pelo app a partir dessas tabelas. Cada tabela
 * **Conflitos:** dois aparelhos mexendo no **mesmo item** ao mesmo tempo: vale a última gravação (por item). Itens diferentes não se atrapalham.
 
 ## 5) O que ainda NÃO está feito (e o que precisa de você)
-* **Cobrança / planos (histórico: Cakto, substituída pelo AbacatePay na migração 0024):** o código de planos e assinaturas (Cloud Functions + Firestore) depende do login do **Firebase** e **não está mais ligado** ao app. Com o login no Supabase, o app mostra a vitrine de planos em modo local ("Pagamento em breve"). Para cobrar de verdade é preciso migrar o webhook da Cakto e a tabela de assinaturas para o Supabase (Edge Function + tabelas `planos`/`assinaturas` só de escrita do servidor). O código antigo está em `src/legado-firebase/` e em `functions/`.
+* **Cobrança / planos (Cakto):** o código de planos e assinaturas (Cloud Functions + Firestore) depende do login do **Firebase** e **não está mais ligado** ao app. Com o login no Supabase, o app mostra a vitrine de planos em modo local ("Pagamento em breve"). Para cobrar de verdade é preciso migrar o webhook da Cakto e a tabela de assinaturas para o Supabase (Edge Function + tabelas `planos`/`assinaturas` só de escrita do servidor). O código antigo está em `src/legado-firebase/` e em `functions/`.
 * **Contas antigas do Firebase** não foram migradas: quem já tinha conta precisa se cadastrar de novo no Supabase.
 * **Cofre de documentos** (arquivos grandes) continua só no aparelho (IndexedDB). Para nuvem: Supabase Storage com políticas por pasta `user_id` (próximo passo).
 * **Fotos** ficam dentro do registro (reduzidas a ~480 px). O ideal a longo prazo é o Supabase Storage.
@@ -90,7 +90,7 @@ Os **relatórios** são calculados pelo app a partir dessas tabelas. Cada tabela
 select public.inova_liberar_assinante('email-da-conta@exemplo.com', 31, 'avancado');  -- ou 'inicial'
 ```
 Soma 31 dias a partir de hoje (ou do fim do período atual, se ainda vigente). Para ver quem está em teste/assinante: `select email, teste_ate, assinante_ate, plano from public.perfis order by criado_em desc;`
-**Atualização (migrações 0011/0012):** a liberação automática pelo pagamento já existe (webhook do AbacatePay → Edge Function `abacatepay-webhook` → banco). Veja **ASSINATURAS-ABACATEPAY.md**. (Texto antigo, ignore: quem paga ficava na tela de bloqueio até você rodar o comando acima.
+**Atualização (migrações 0011/0012):** a liberação automática pelo pagamento já existe (webhook da Cakto → Edge Function `cakto-webhook` → banco). Veja **ASSINATURAS-CAKTO.md**. (Texto antigo, ignore: quem paga ficava na tela de bloqueio até você rodar o comando acima.
 **Limite conhecido:** quem cria outra conta com outro e-mail ganha outro teste (para reduzir, ligue a confirmação de e-mail no Supabase → Authentication).
 **Testes:** `supabase/testes/teste_gratis.sql` (19 verificações no banco real, desfeitas no fim) e `testes/e2e_teste_gratis.cjs` (24 verificações do app com o Supabase simulado).
 
@@ -133,6 +133,6 @@ Era fixo em `http://localhost:3001`. Agora só existe se você definir `VITE_API
 
 **Migrações 0017 e 0018:** 0017 muda o preço do ciclo **anual** para 16% de desconto (`assinatura_ciclos`: mensal × 12 × 0,84 → Inicial 47376, Médio 89712, Avançado 138096 centavos). 0018 cria as tabelas **`custos_producao`** (Investimentos › Custos de produção) e **`despesas_equipe`** (despesas por funcionário), no mesmo molde das outras (RLS ligado, cada conta só vê as próprias linhas, `anon` sem acesso, gatilho `inova_tocar`) e atualiza `inova_versao()` para contar as duas. As duas já foram aplicadas no projeto inova01; a personalização de etiquetas não criou tabela (fica em `configuracoes`, chave `novix-settings`, campo `etiquetaModelo`). Veja **NOVAS-FUNCOES-INVESTIMENTOS-EQUIPE-ETIQUETAS.md**.
 
-**Migrações 0015 e 0016 (Semestral/Anual):** 0015 cria `assinatura_ciclos` (preço, link e ofertas por plano e ciclo), as colunas `ciclo` em `assinaturas` e `checkouts` e atualiza `inova_iniciar_checkout`, `inova_meu_plano`, `cakto_aplicar`, o resumo do admin (MRR normalizado por mês) e `admin_salvar_ciclo`; 0016 faz o plano mais alto valer entre assinaturas ainda válidas. Já aplicadas no projeto inova01 e as Edge Functions `cakto-webhook` e `assinatura-acoes` foram republicadas. Veja **ASSINATURAS-ABACATEPAY.md**.
+**Migrações 0015 e 0016 (Semestral/Anual):** 0015 cria `assinatura_ciclos` (preço, link e ofertas por plano e ciclo), as colunas `ciclo` em `assinaturas` e `checkouts` e atualiza `inova_iniciar_checkout`, `inova_meu_plano`, `cakto_aplicar`, o resumo do admin (MRR normalizado por mês) e `admin_salvar_ciclo`; 0016 faz o plano mais alto valer entre assinaturas ainda válidas. Já aplicadas no projeto inova01 e as Edge Functions `cakto-webhook` e `assinatura-acoes` foram republicadas. Veja **ASSINATURAS-CAKTO.md**.
 
-**Migração 0014 (três planos):** aceita o plano `medio`, cadastra Inicial R$ 47 / Médio R$ 89 / Avançado R$ 137 e apaga os links antigos da Cakto (eram de R$ 89,90 e R$ 175). Veja **ASSINATURAS-ABACATEPAY.md**.
+**Migração 0014 (três planos):** aceita o plano `medio`, cadastra Inicial R$ 47 / Médio R$ 89 / Avançado R$ 137 e apaga os links antigos da Cakto (eram de R$ 89,90 e R$ 175). Veja **ASSINATURAS-CAKTO.md**.

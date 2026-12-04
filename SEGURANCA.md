@@ -15,7 +15,7 @@ Data da auditoria: 26/11/2026 · Projeto Supabase: `meykcckydjhqsqupqdhy` · App
 | Login | Supabase Auth (e-mail+senha, Google/Facebook) | Servidor do Supabase (hash de senha, JWT, confirmação de e-mail) + *hook* de senha (travamento) |
 | Dados do comerciante | Postgres, 27 tabelas, RLS em todas | Políticas RLS comparando `user_id = auth.uid()` |
 | Plano / acesso / limites | Triggers + RPCs `security definer` | Banco. Só a função `cakto_recalcular_acesso` (chamada pelo webhook) grava plano |
-| Pagamentos | AbacatePay → Edge Function `abacatepay-webhook` | Secret + assinatura HMAC + idempotência, no servidor |
+| Pagamentos | Cakto → Edge Function `cakto-webhook` | Assinatura HMAC + idempotência, no servidor |
 | Hospedagem | Vercel (`vercel.json` com cabeçalhos de segurança) | CSP, HSTS, X-Frame-Options etc. |
 | Legado | Arquivos do antigo Firebase ainda no projeto | Não usados (ver §7) |
 
@@ -60,7 +60,7 @@ Gravidade: **Crítica** = dinheiro/dados de todos; **Alta** = dado de um usuári
 8. **Registros excluídos / LGPD** — exclusão de conta apaga dados do usuário; guarda só o hash da chave de teste grátis (impede reabuso sem manter e-mail/telefone). Recusa excluir contas de administrador e com assinatura ativa/em atraso/pausada.
 9. **APK** — nenhuma chave privada no app (só a chave *publicável* do Supabase, feita para ser pública); o plano é imposto pelo banco, então APK modificado não libera nada.
 10. **E-mail** — confirmação de e-mail obrigatória para teste; e-mail do perfil travado ao do login; admin só pela tabela `admins` (sem escrita pelo usuário).
-11. **Código-fonte** — varredura de segredos no projeto: nenhuma chave `service_role`, segredo do AbacatePay ou chave privada no código do app (as ocorrências de "service_role" são só comentários e testes que *recusam* essa chave se alguém a colocar no app). `.env` real não está no projeto nem entra no zip. **Achado:** a chave web do Firebase antigo (`AIza…`) está em `src/legado-firebase/firebase.js` — chave web não é segredo, mas o arquivo é legado e deve ser apagado e a chave restrita/apagada no Google Cloud (§7).
+11. **Código-fonte** — varredura de segredos no projeto: nenhuma chave `service_role`, segredo do Cakto ou chave privada no código do app (as ocorrências de "service_role" são só comentários e testes que *recusam* essa chave se alguém a colocar no app). `.env` real não está no projeto nem entra no zip. **Achado:** a chave web do Firebase antigo (`AIza…`) está em `src/legado-firebase/firebase.js` — chave web não é segredo, mas o arquivo é legado e deve ser apagado e a chave restrita/apagada no Google Cloud (§7).
 12. **Banco** — 27 tabelas, 107 políticas, RLS em todas; `anon` sem acesso exceto as 2 políticas do formulário público; `verificar-sql.mjs` valida isso de forma estática.
 13. **Fotos/arquivos** — não há bucket; imagens ficam dentro do registro do dono (protegidas pela mesma RLS), são recodificadas em JPEG, comprovantes ≤ 400 KB, cofre validado.
 14. **Administração** — administrador geral = tabela `admins` (só servidor grava). Dono = dados da própria conta. **Funcionário/gerente não têm login próprio hoje**; são cadastros do dono, então não há degrau de privilégio a escalar. Se um dia houver login de funcionário, é preciso desenhar papéis no banco antes.
@@ -132,8 +132,8 @@ entradas, aviso se a trava de senha por conta ainda não foi ligada e a lista do
 3. **Tamanho mínimo da senha = 8** — Authentication → Sign In / Providers → Email → *Minimum password length*.
 4. **Confirmação de e-mail ligada** — Authentication → Providers → Email → *Confirm email*.
 5. **Redeploy da função do webhook** (para registrar webhooks recusados):
-   `supabase functions deploy abacatepay-webhook --no-verify-jwt`
-6. **Segredo do webhook do AbacatePay (`ABACATEPAY_WEBHOOK_SECRET`)** — conferir que está cadastrado em Supabase → Edge Functions → Secrets (você mesmo; não cole no chat).
+   `supabase functions deploy cakto-webhook --no-verify-jwt`
+6. **Segredo do webhook do Cakto** — conferir que está cadastrado em Supabase → Edge Functions → Secrets (você mesmo; não cole no chat).
 7. **Firebase legado** — apagar `firebase.json`, `.firebaserc`, `firestore.rules`, `storage.rules`, `functions/`, `src/legado-firebase/` do repositório e, no Google Cloud, **restringir ou apagar** a chave de API antiga.
 8. **Google/Facebook** — no console de cada um, deixe somente a URL de retorno do Supabase como autorizada.
 9. **Se usar servidor de Pix próprio** — acrescentar o host do `VITE_API_URL` ao `connect-src` do CSP em `vercel.json`.
@@ -143,5 +143,5 @@ entradas, aviso se a trava de senha por conta ainda não foi ligada e a lista do
 
 `supabase/migrations/0019_seguranca_servidor.sql`, `0019_desfazer.sql` (como desfazer), `0020_seguranca_complemento.sql`,
 `supabase/backups/antes-da-0019.json` (cópia da configuração anterior), `supabase/tests/seguranca_real.sql`,
-`src/authService.js`, `src/AssinaturaUI.jsx` (aba Segurança), `vercel.json`, `supabase/functions/abacatepay-webhook/index.ts`,
+`src/authService.js`, `src/AssinaturaUI.jsx` (aba Segurança), `vercel.json`, `supabase/functions/cakto-webhook/index.ts`,
 testes em `testes/` (`unit_seguranca.mjs`, `e2e_conta.cjs`, `e2e_csp.cjs`, `unit_edge_webhook_wrapper.mjs`).

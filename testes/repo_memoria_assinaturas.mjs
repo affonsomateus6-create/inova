@@ -1,14 +1,14 @@
-// Banco "de mentira" em memória que se comporta como as funções SQL da migration 0011 (cakto_aplicar / cakto_recalcular_acesso, hoje usadas pelo AbacatePay):
+// Banco "de mentira" em memória que se comporta como as funções SQL da migration 0011 (cakto_aplicar / cakto_recalcular_acesso):
 // idempotência por chave, índices únicos, controle de versão, atomicidade e recálculo do acesso. Só para testar a lógica.
-import { calcularAcesso } from '../supabase/functions/abacatepay-webhook/logica.mjs';
+import { calcularAcesso } from '../supabase/functions/cakto-webhook/logica.mjs';
 const REPROCESSAVEIS = ['erro', 'vinculo_pendente', 'oferta_desconhecida'];
 export const PLANOS = [
-  { plano: 'inicial', nome: 'Inicial', valor_centavos: 4700, ordem: 1, ativo: true, ofertas: [], produtos: ['prod_inicial_m'] },
-  { plano: 'medio', nome: 'Médio', valor_centavos: 8900, ordem: 2, ativo: true, ofertas: [], produtos: ['prod_medio_m'] },
-  { plano: 'avancado', nome: 'Avançado', valor_centavos: 13700, ordem: 3, ativo: true, ofertas: [], produtos: ['prod_avancado_m'] },
+  { plano: 'inicial', nome: 'Inicial', valor_centavos: 4700, ordem: 1, ativo: true, ofertas: ['wizg3pv_1323520'], produtos: [] },
+  { plano: 'medio', nome: 'Médio', valor_centavos: 8900, ordem: 2, ativo: true, ofertas: ['medio89'], produtos: [] },
+  { plano: 'avancado', nome: 'Avançado', valor_centavos: 13700, ordem: 3, ativo: true, ofertas: ['39gcapd'], produtos: [] },
   // semestral (9%) e anual (16%) de desconto sobre mensal x meses (mesmas contas das migrations 0015 e 0017)
   ...[['inicial', 'Inicial', 4700, 1], ['medio', 'Médio', 8900, 2], ['avancado', 'Avançado', 13700, 3]].flatMap(([plano, nome, v, ordem]) => [['semestral', 6, 'sem'], ['anual', 12, 'anu']].map(([ciclo, m, k]) => (
-    { plano, ciclo, nome, valor_centavos: Math.round(v * m * (ciclo === 'anual' ? 0.84 : 0.91)), ordem, ativo: true, ofertas: [], produtos: ['prod_' + plano + '_' + k] }))),
+    { plano, ciclo, nome, valor_centavos: Math.round(v * m * (ciclo === 'anual' ? 0.84 : 0.91)), ordem, ativo: true, ofertas: [k + plano], produtos: [] }))),
 ];
 export function criarMundo({ agora = '2026-11-22T12:00:00.000Z', usuarios = [], planos = PLANOS, cfg = {} } = {}) {
   const w = {
@@ -20,7 +20,6 @@ export function criarMundo({ agora = '2026-11-22T12:00:00.000Z', usuarios = [], 
   const repo = {
     planos: async () => w.planos,
     config: async () => w.cfg,
-    checkoutPorGateway: async (id) => { const e = Object.entries(w.checkouts).find(([, c]) => c.gateway_checkout_id === id); return e ? { token: e[0], ...e[1] } : null; },
     checkoutPorToken: async (t) => (w.checkouts[t] ? { token: t, ...w.checkouts[t] } : null),
     assinaturaPorCakto: async (id) => structuredClone(w.assinaturas.find(s => s.cakto_assinatura_id === id) || null),
     assinaturaPorPedido: async (id) => structuredClone(w.assinaturas.find(s => s.cakto_pedido_id === id || s.cakto_ultimo_pedido_id === id) || null),

@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import path from 'node:path';
 import { normalizarOrigem, origemDaUrl, querCadastro, registrarOrigem, origemAtual } from '../src/origem.js';
 import { recursoLiberado, planoLimitado, RECURSOS_INICIAL, LIMITES_INICIAL, LIMITES_POR_PLANO, ORDEM_PLANOS, PRECO_PADRAO_CENTAVOS, planoMinimoDoRecurso, proximoPlano, conferirLimite, contarVendasDoMes } from '../src/planoRecursos.js';
-import { validarUrlCheckout } from '../src/assinaturaService.js';
+import { montarUrlCheckout } from '../src/assinaturaService.js';
 let ok = 0, falhas = 0; const check = (c, n) => { if (c) { ok++; console.log('OK    ' + n); } else { falhas++; console.log('FALHOU ' + n); } };
 const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
 check(normalizarOrigem('WhatsApp') === 'whatsapp' && normalizarOrigem('wpp') === 'whatsapp' && normalizarOrigem('x1') === 'whatsapp', 'origem: variações de WhatsApp viram "whatsapp"');
@@ -26,14 +26,15 @@ check(Object.keys(LIMITES_POR_PLANO.inicial).length === 0 && Object.keys(LIMITES
 check(['clientes', 'produtos', 'vendasMes'].every((tp) => !conferirLimite(tp, 999999, ass).bloqueado && !conferirLimite(tp, 999999, med).bloqueado && conferirLimite(tp, 999999, ass).limite === null), 'Inicial e Médio nunca travam por quantidade (nem com 999.999 registros)');
 check(!conferirLimite('clientes', 9999, av).bloqueado && !conferirLimite('produtos', 9999, { estado: 'teste' }).bloqueado && !conferirLimite('clientes', 9999, { ...ass, limitarInicial: false }).bloqueado && !conferirLimite('clientes', 9999, null).bloqueado && !conferirLimite('inventado', 9999, ass).bloqueado, 'sem limite: Avançado, teste, limitação desligada, sem dados e tipo desconhecido');
 check(contarVendasDoMes([{ id: 'a', data: '2026-11-02' }, { id: 'b', data: '2026-11-03', operacaoId: 'x' }, { id: 'c', data: '2026-11-03', operacaoId: 'x' }, { id: 'd', data: '2026-10-30' }, null, { id: 'e' }], '2026-11') === 2, 'vendas do mês: carrinho com vários itens conta UMA vez e outro mês não entra');
-check(validarUrlCheckout('https://app.abacatepay.com/pay/bill_abc123') === 'https://app.abacatepay.com/pay/bill_abc123', 'checkout: aceita o link https do AbacatePay');
-let barrou = 0; for (const bad of ['http://app.abacatepay.com/x', 'https://evil.com/x', 'https://app.abacatepay.com.evil.com/x', 'https://pay.cakto.com.br/x', 'javascript:alert(1)']) { try { validarUrlCheckout(bad); } catch (e) { barrou++; } }
-check(barrou === 5, 'checkout só aceita https do AbacatePay (recusa http, outro domínio, domínio disfarçado, Cakto e javascript:)');
+const info = { url: 'https://pay.cakto.com.br/39gcapd', token: 'abc123abc123abc123abc123', origem: 'whatsapp', email: 'a@b.com', nome: 'Ana', telefone: '11988887766' };
+const u = new URL(montarUrlCheckout(info, 'whatsapp')); check(u.searchParams.get('sck') === info.token && u.searchParams.get('callback') === info.token && u.searchParams.get('utm_source') === 'whatsapp' && u.searchParams.get('email') === 'a@b.com', 'checkout: sck/callback/origem/e-mail na URL');
+let barrou = 0; for (const bad of ['http://pay.cakto.com.br/x', 'https://evil.com/x', 'https://pay.cakto.com.br.evil.com/x', 'javascript:alert(1)']) { try { montarUrlCheckout({ ...info, url: bad }); } catch (e) { barrou++; } }
+check(barrou === 4, 'checkout só aceita https da Cakto (recusa http, outro domínio, domínio disfarçado e javascript:)');
 // SEGURANÇA ESTÁTICA: nada de chave administrativa no código do app e nenhuma gravação de plano/assinatura direto pelo app
 const raiz = process.cwd();   // a suíte roda a partir da raiz do projeto
 const arqs = fs.readdirSync(path.join(raiz, 'src')).filter((f) => /\.(jsx?|mjs)$/.test(f));
-const proibido = arqs.filter((f) => /service_role|SERVICE_ROLE|sb_secret_[A-Za-z0-9]|abc_(prod|dev)_[A-Za-z0-9]{6,}|ABACATEPAY_[A-Z_]+\s*[:=]\s*['"`][^'"`\s]{8,}/.test(fs.readFileSync(path.join(raiz, 'src', f), 'utf8')) && f !== 'supabase.js');
-check(proibido.length === 0, 'nenhum arquivo do app cita chave de serviço/secret do AbacatePay' + (proibido.length ? ' → ' + proibido : ''));
+const proibido = arqs.filter((f) => /service_role|SERVICE_ROLE|CAKTO_WEBHOOK_SECRET|CAKTO_CLIENT_SECRET|sb_secret_[A-Za-z0-9]/.test(fs.readFileSync(path.join(raiz, 'src', f), 'utf8')) && f !== 'supabase.js');
+check(proibido.length === 0, 'nenhum arquivo do app cita chave de serviço/secret da Cakto' + (proibido.length ? ' → ' + proibido : ''));
 const escrevePlano = arqs.filter((f) => /from\(["'](assinaturas|assinatura_pagamentos|cakto_eventos|checkouts|assinatura_planos)["']\)\.(insert|update|upsert|delete)/.test(fs.readFileSync(path.join(raiz, 'src', f), 'utf8')));
 check(escrevePlano.length === 0, 'o app nunca grava direto nas tabelas de assinatura/pagamento/eventos');
 const sql = fs.readFileSync(path.join(raiz, 'supabase/migrations/0011_assinaturas_cakto.sql'), 'utf8');

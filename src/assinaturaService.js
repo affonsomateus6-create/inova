@@ -1,7 +1,8 @@
 import { supabase } from "./supabase";
+import { origemAtual } from "./origem";
 
 // Tudo aqui conversa com o BANCO por funções (RPC) que conferem o usuário logado. Nenhuma chave administrativa existe no app,
-// e NADA aqui libera acesso: quem libera é a Edge Function "abacatepay-webhook" quando o AbacatePay confirma o pagamento.
+// e NADA aqui libera acesso: quem libera é a Edge Function "cakto-webhook" quando a Cakto confirma o pagamento.
 const msg = (e) => String((e && (e.message || e.error_description)) || e || "");
 export function erroDeCheckout(e) {
   const m = msg(e);
@@ -12,23 +13,25 @@ export function erroDeCheckout(e) {
   return "rede";
 }
 
-// O checkout é criado PELO SERVIDOR (Edge Function "abacatepay-checkout", que usa a chave secreta do AbacatePay). O app só recebe o link
-// de pagamento e confere que é https e do AbacatePay antes de abrir. NADA aqui libera acesso.
-export function validarUrlCheckout(url) {
-  const u = new URL(String(url));
-  if (u.protocol !== "https:" || !/(^|\.)abacatepay\.com$/i.test(u.hostname)) throw new Error("checkout_invalido");
+// Monta o link final do checkout: referência "sck" + "callback" (nosso token, que o webhook devolve para identificar quem pagou),
+// origem (utm_source) e os dados da pessoa para a Cakto já vir preenchida. Aceita só links https da Cakto.
+export function montarUrlCheckout(info, origem) {
+  const u = new URL(String(info.url));
+  if (u.protocol !== "https:" || !/(^|\.)cakto\.com\.br$/i.test(u.hostname)) throw new Error("checkout_invalido");
+  const set = (k, v) => { if (v) u.searchParams.set(k, String(v)); };
+  set("sck", info.token); set("callback", info.token); set("utm_source", origem || info.origem || "site");
+  set("email", info.email); set("name", info.nome); set("phone", info.telefone);
   return u.toString();
 }
-// Pede ao servidor um checkout (o banco gera o token ligado ao usuário e ao plano). Devolve {ok, url, plano} ou {ok:false, erro}.
+// Pede ao banco um checkout (gera o token ligado ao usuário e ao plano). Devolve {ok, url, plano} ou {ok:false, erro}.
 export async function iniciarCheckout(plano, ciclo = "mensal") {
   try {
-    const { data, error } = await supabase.functions.invoke("abacatepay-checkout", { body: { plano, ciclo: ciclo || "mensal" } });
+    const { data, error } = await supabase.rpc("inova_iniciar_checkout", { p_plano: plano, p_ciclo: ciclo || "mensal" });
     if (error) throw error;
-    if (!data || data.ok !== true) return { ok: false, erro: ["checkout_nao_configurado", "muitas_tentativas", "plano_invalido", "login"].includes(data && data.erro) ? data.erro : "rede" };
-    return { ok: true, url: validarUrlCheckout(data.url), plano: data.plano, ciclo: data.ciclo || "mensal", nome: data.nome_plano, valorCentavos: data.valor_centavos };
+    return { ok: true, url: montarUrlCheckout(data, data.origem || origemAtual()), plano: data.plano, ciclo: data.ciclo || "mensal", nome: data.nome_plano, valorCentavos: data.valor_centavos };
   } catch (e) { return { ok: false, erro: erroDeCheckout(e) }; }
 }
-// Abre o checkout do AbacatePay. A janela é aberta ANTES de chamar o servidor (senão o navegador bloqueia o pop-up); se não der, devolve o link.
+// Abre o checkout da Cakto. A janela é aberta ANTES de chamar o banco (senão o navegador bloqueia o pop-up); se não der, devolve o link.
 export async function abrirCheckout(plano, ciclo = "mensal") {
   let w = null; try { w = window.open('', '_blank'); if (w) w.opener = null; } catch (e) { w = null; }   // 'noopener' faria o window.open devolver null (e a janela não poderia ser redirecionada); zerar o opener dá o mesmo isolamento
   const r = await iniciarCheckout(plano, ciclo);
@@ -47,7 +50,7 @@ export async function listarCiclos() {
 export async function meuPlano() {
   try { const { data, error } = await supabase.rpc("inova_meu_plano"); if (error) throw error; return { ok: true, ...data }; } catch (e) { return { ok: false }; }
 }
-// Pedido de cancelamento: a função só PEDE ao AbacatePay; o status só muda quando o webhook "subscription.cancelled" chegar.
+// Pedido de cancelamento: a função só PEDE à Cakto; o status só muda quando o webhook "subscription_canceled" chegar.
 export async function pedirCancelamento() {
   try {
     const { data, error } = await supabase.functions.invoke("assinatura-acoes", { body: { acao: "cancelar" } });
@@ -66,12 +69,6 @@ export const adminSegurancaResumo = () => rpc("admin_seguranca_resumo");
 export const adminSegurancaEventos = (limite = 60, tipo = null) => rpc("admin_seguranca_eventos", { p_limite: limite, p_tipo: tipo });
 export const adminResolverAlerta = (chave) => rpc("admin_resolver_alerta", { p_chave: chave });
 export const adminConfig = () => rpc("admin_planos_config");
-export async function adminCriarProdutos() {
-  try {
-    const { data, error } = await supabase.functions.invoke("abacatepay-setup", { body: {} });
-    if (error) throw error; return data && typeof data === "object" ? data : { ok: false, erro: "interno" };
-  } catch (e) { return { ok: false, erro: "rede" }; }
-}
 export const adminSalvarCiclo = (p) => rpc("admin_salvar_ciclo", { p_plano: p.plano, p_ciclo: p.ciclo, p_checkout_url: p.checkout_url, p_ofertas: p.ofertas, p_produtos: p.produtos, p_ativo: p.ativo !== false });
 export const adminSalvarPlano = (p) => rpc("admin_salvar_plano", { p_plano: p.plano, p_checkout_url: p.checkout_url, p_ofertas: p.ofertas, p_produtos: p.produtos, p_ativo: p.ativo !== false });
 export const adminSalvarConfig = (c) => rpc("admin_salvar_config", { p_dias_tolerancia: c.dias_tolerancia, p_folga_horas: c.folga_renovacao_horas, p_teste_habilitado: c.teste_habilitado, p_teste_dias: c.teste_dias, p_limitar_inicial: c.limitar_plano_inicial });

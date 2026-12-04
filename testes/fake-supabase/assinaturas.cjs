@@ -1,24 +1,23 @@
-// Parte do servidor SIMULADO que cuida de assinaturas. O webhook é o CÓDIGO REAL (supabase/functions/abacatepay-webhook/logica.mjs) rodando
+// Parte do servidor SIMULADO que cuida de assinaturas. O webhook é o CÓDIGO REAL (supabase/functions/cakto-webhook/logica.mjs) rodando
 // sobre um banco em memória (testes/repo_memoria_assinaturas.mjs) cujos perfis SÃO as linhas do servidor simulado. As funções admin
 // aqui são simplificações para provar as TELAS; as funções SQL reais foram testadas à parte no banco do projeto (com rollback).
 const path = require('path'); const url = require('url');
 const imp = (...p) => import(url.pathToFileURL(path.join(__dirname, '..', '..', ...p)).href);
-
+const SEGREDO = 'segredo-de-teste-do-webhook';
 
 async function criar(S, { perfilDe, agoraMs, uidDoToken }) {
-  const L = await imp('supabase', 'functions', 'abacatepay-webhook', 'logica.mjs');
+  const L = await imp('supabase', 'functions', 'cakto-webhook', 'logica.mjs');
   const A = await imp('supabase', 'functions', 'assinatura-acoes', 'acoes.mjs');
   const M = await imp('testes', 'repo_memoria_assinaturas.mjs');
-  const CA = await imp('testes', 'corpo_abacatepay.mjs'); const SEGREDO = CA.SEGREDO_WEBHOOK;
   const { w, repo } = M.criarMundo({ usuarios: [] });
   const sync = () => { w.agora = new Date(agoraMs()).toISOString(); w.cfg.dias_tolerancia = S.config.tolerancia; for (const p of S.tabelas.perfis) if (!w.perfis[p.user_id] || w.perfis[p.user_id] !== p) w.perfis[p.user_id] = p; };
   const ctx = { L, A, w, repo, SEGREDO, sync };
   ctx.planos = () => w.planos;
-  // ---- webhook: assina como o AbacatePay (secret + HMAC-SHA256 base64 do corpo cru) e chama o tratador real
-  ctx.corpo = CA.corpoAbacate;
-  ctx.webhook = async (corpo, { assinar = true, segredo = SEGREDO } = {}) => {
-    sync(); const bruto = JSON.stringify(corpo); const headers = assinar ? CA.assinarAbacate(bruto, { segredo }) : {};
-    return L.tratarWebhook({ rawBody: bruto, headers, segredo: SEGREDO, chavePublica: CA.CHAVE_PUBLICA_ABACATEPAY, repo, agora: w.agora });
+  // ---- webhook: assina como a Cakto (HMAC) e chama o tratador real
+  ctx.webhook = async (corpo, { assinar = true, segredo = SEGREDO, ts = Math.floor(agoraMs() / 1000) } = {}) => {
+    sync(); const bruto = JSON.stringify(corpo); const headers = {};
+    if (assinar) { headers['x-cakto-timestamp'] = String(ts); headers['x-cakto-signature'] = 'v1=' + await L.hmacHex(segredo, new TextEncoder().encode(ts + '.' + bruto)); }
+    return L.tratarWebhook({ rawBody: bruto, headers, segredo: SEGREDO, repo, agora: w.agora, agoraMs: agoraMs() });
   };
   // ---- RPCs do cliente
   ctx.rpc = (nome, args, uid) => {
@@ -27,11 +26,12 @@ async function criar(S, { perfilDe, agoraMs, uidDoToken }) {
       case 'inova_iniciar_checkout': {
         const ciclo = args.p_ciclo || 'mensal'; if (!['mensal', 'semestral', 'anual'].includes(ciclo)) return { data: null, error: { message: 'plano_invalido' } };
         const pl = w.planos.find((x) => x.plano === args.p_plano && (x.ciclo || 'mensal') === ciclo && x.ativo); if (!pl) return { data: null, error: { message: 'plano_invalido' } };
-        const produto = (S.config.ciclosSemLink && ciclo !== 'mensal') ? null : (pl.produtos || [])[0];
-        if (!produto) return { data: null, error: { message: 'checkout_nao_configurado' } };
+        if (!pl.checkout_url && ciclo === 'mensal') pl.checkout_url = ({ inicial: 'https://pay.cakto.com.br/wizg3pv_1323520', medio: 'https://pay.cakto.com.br/medio89', avancado: 'https://pay.cakto.com.br/39gcapd' })[pl.plano];
+        if (!pl.checkout_url && !(S.config.ciclosSemLink)) pl.checkout_url = 'https://pay.cakto.com.br/' + pl.ofertas[0];
+        if (!pl.checkout_url) return { data: null, error: { message: 'checkout_nao_configurado' } };
         const tok = ('tk' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + 'aaaaaaaaaaaaaaaa').slice(0, 32);
         w.checkouts[tok] = { user_id: uid, plano: pl.plano, ciclo, origem: p.origem || null, status: 'iniciado' };
-        return { data: { token: tok, produto, plano: pl.plano, ciclo, nome_plano: pl.nome, valor_centavos: pl.valor_centavos, origem: p.origem || null, email: p.email, nome: p.nome, telefone: p.telefone || null }, error: null };
+        return { data: { token: tok, url: pl.checkout_url, plano: pl.plano, ciclo, nome_plano: pl.nome, valor_centavos: pl.valor_centavos, origem: p.origem || null, email: p.email, nome: p.nome, telefone: p.telefone || null }, error: null };
       }
       case 'inova_meu_plano': {
         const subs = w.assinaturas.filter((s) => s.user_id === uid); const s = subs.at(-1);
@@ -72,8 +72,8 @@ async function criar(S, { perfilDe, agoraMs, uidDoToken }) {
       if (nome === 'admin_seguranca_eventos') { const ev = S.segEventos || []; return { data: ev.filter((e) => !args.p_tipo || e.tipo === args.p_tipo).slice(0, args.p_limite || 50), error: null }; }
       if (nome === 'admin_resolver_alerta') { if (w.eventos[args.p_chave]) w.eventos[args.p_chave].resolvido = true; return { data: null, error: null }; }
       if (nome === 'admin_planos_config') return { data: { planos: w.planos.filter((x) => !x.ciclo).map((x) => ({ ...x, checkout_url: x.checkout_url || '' })), ciclos: w.planos.filter((x) => x.ciclo).map((x) => ({ ...x, checkout_url: x.checkout_url || '' })), config: { dias_tolerancia: S.config.tolerancia, folga_renovacao_horas: 24, teste_habilitado: S.config.testeHabilitado, teste_dias: 7, limitar_plano_inicial: S.config.limitarInicial } }, error: null };
-      if (nome === 'admin_salvar_plano') { if ((args.p_produtos || []).some((x) => x && !/^[A-Za-z0-9_-]{4,80}$/.test(String(x).trim()))) return { data: null, error: { message: 'produto_invalido' } }; const x = w.planos.find((q) => q.plano === args.p_plano && !q.ciclo); Object.assign(x, { checkout_url: '', ofertas: [], produtos: args.p_produtos.map((s) => s.trim()), ativo: args.p_ativo }); return { data: null, error: null }; }
-      if (nome === 'admin_salvar_ciclo') { if ((args.p_produtos || []).some((x) => x && !/^[A-Za-z0-9_-]{4,80}$/.test(String(x).trim()))) return { data: null, error: { message: 'produto_invalido' } }; const x = w.planos.find((q) => q.plano === args.p_plano && q.ciclo === args.p_ciclo); if (!x) return { data: null, error: { message: 'plano_invalido' } }; Object.assign(x, { checkout_url: '', ofertas: [], produtos: args.p_produtos.map((s) => s.trim()), ativo: args.p_ativo }); return { data: null, error: null }; }
+      if (nome === 'admin_salvar_plano') { if (!/^https:\/\/pay\.cakto\.com\.br\/[A-Za-z0-9_-]+/.test(String(args.p_checkout_url).trim())) return { data: null, error: { message: 'link_invalido' } }; const x = w.planos.find((q) => q.plano === args.p_plano && !q.ciclo); Object.assign(x, { checkout_url: args.p_checkout_url, ofertas: args.p_ofertas, produtos: args.p_produtos, ativo: args.p_ativo }); return { data: null, error: null }; }
+      if (nome === 'admin_salvar_ciclo') { if (!/^https:\/\/pay\.cakto\.com\.br\/[A-Za-z0-9_-]+/.test(String(args.p_checkout_url).trim())) return { data: null, error: { message: 'link_invalido' } }; const x = w.planos.find((q) => q.plano === args.p_plano && q.ciclo === args.p_ciclo); if (!x) return { data: null, error: { message: 'plano_invalido' } }; Object.assign(x, { checkout_url: args.p_checkout_url, ofertas: args.p_ofertas, produtos: args.p_produtos, ativo: args.p_ativo }); return { data: null, error: null }; }
       if (nome === 'admin_salvar_config') { S.config.tolerancia = args.p_dias_tolerancia; S.config.testeHabilitado = args.p_teste_habilitado; S.config.limitarInicial = args.p_limitar_inicial; return { data: null, error: null }; }
       if (nome === 'admin_definir_teste') { const q = perfilDe(args.p_user); if (q) q.teste_permitido = args.p_permitido; return { data: null, error: null }; }
     }
@@ -84,7 +84,7 @@ async function criar(S, { perfilDe, agoraMs, uidDoToken }) {
     sync(); S.cancelamentos = S.cancelamentos || [];
     const admin = S.config.admins.includes(uid);
     if (body.acao === 'cancelar') {
-      const api = { configurada: !!S.config.abacateApi, cancelarAssinatura: async (id) => { S.cancelamentosApi = (S.cancelamentosApi || []).concat(id); return { ok: true }; } };
+      const api = { configurada: !!S.config.caktoApi, cancelarAssinatura: async (id) => { S.cancelamentosApi = (S.cancelamentosApi || []).concat(id); } };
       const r2 = { ...repo, cancelamentoRecente: async (u) => S.cancelamentos.some((c) => c.user_id === u), registrarCancelamento: async (c) => { S.cancelamentos.push(c); } };
       return A.cancelarMinhaAssinatura({ uid, repo: r2, api });
     }
@@ -94,19 +94,6 @@ async function criar(S, { perfilDe, agoraMs, uidDoToken }) {
     }
     return { ok: false, erro: 'acao' };
   };
-  // ---- Edge Function abacatepay-checkout: o banco gera o token e o "servidor" devolve o link do AbacatePay (aqui simulado)
-  ctx.checkoutFuncao = async (uid, body) => {
-    const r = ctx.rpc('inova_iniciar_checkout', { p_plano: body.plano, p_ciclo: body.ciclo || 'mensal' }, uid);
-    if (r.error) return { ok: false, erro: /nao_configurado|plano_invalido|muitas/.test(r.error.message) ? r.error.message : 'interno' };
-    const d = r.data; w.checkouts[d.token].produto = d.produto; w.checkouts[d.token].gateway_checkout_id = 'bill_' + d.token; w.checkouts[d.token].gateway_cliente_email = d.email;
-    return { ok: true, url: 'https://app.abacatepay.com/pay/bill_' + d.token, plano: d.plano, ciclo: d.ciclo, nome_plano: d.nome_plano, valor_centavos: d.valor_centavos };
-  };
-  ctx.setupFuncao = async (uid) => {
-    if (!S.config.admins.includes(uid)) return { ok: false, erro: 'sem_permissao' };
-    if (!S.config.abacateApi) return { ok: false, erro: 'abacatepay_sem_chave' };
-    const itens = w.planos.map((p) => { p.produtos = ['prod_' + p.plano + '_' + (p.ciclo || 'mensal') + '_ok']; return { plano: p.plano, ciclo: p.ciclo || 'mensal', situacao: 'criado', produto: p.produtos[0] }; });
-    return { ok: true, itens };
-  };
   return ctx;
 }
-module.exports = { criar };
+module.exports = { criar, SEGREDO };

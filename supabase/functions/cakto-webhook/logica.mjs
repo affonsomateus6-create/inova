@@ -1,13 +1,12 @@
-// LÓGICA PURA do webhook da AbacatePay (sem rede, sem banco): roda igual na Edge Function (Deno) e nos testes (Node).
+// LÓGICA PURA do webhook da Cakto (sem rede, sem banco): roda igual na Edge Function (Deno) e nos testes (Node).
 // Regras de ouro:
-//  1. Só o webhook AUTENTICADO (secret + assinatura HMAC) muda plano/status. A página de retorno do checkout NUNCA libera nada.
+//  1. Só o webhook AUTENTICADO muda plano/status. A página de retorno do checkout NUNCA libera nada.
 //  2. O mesmo evento reenviado não faz nada duas vezes (chave de idempotência + índice único no banco).
-//  3. Evento fora de ordem não "ressuscita" assinatura encerrada; produto desconhecido NUNCA libera acesso.
+//  3. Evento fora de ordem não "ressuscita" assinatura encerrada; oferta desconhecida NUNCA libera acesso.
 //  4. Recusa de cobrança não bloqueia na hora: marca atraso e vale a tolerância configurada (padrão 3 dias).
-//  5. Evento de TESTE (devMode) é ignorado em produção, a menos que ABACATEPAY_ACEITAR_TESTE=1.
-// Documentação usada (docs.abacatepay.com): eventos subscription.* e checkout.*, X-Webhook-Secret + X-Webhook-Signature (base64),
-// resposta 2xx em até 30 s, reenvio automático só em 5xx/408/429/timeout (401/4xx NÃO são reenviados), o mesmo "id" nos reenvios.
-// Obs.: os nomes das colunas "cakto_*" do banco foram mantidos por compatibilidade; hoje guardam os IDs do AbacatePay (subs_..., pagamento).
+// Documentação usada (docs.cakto.com.br, "Guia de Webhooks"): headers X-Cakto-Timestamp + X-Cakto-Signature ("v1=<hmac-sha256>"
+// de "{timestamp}.{corpo cru}" com o secret como chave) OU campo "secret" no corpo; data.id = chave de deduplicação;
+// resposta 2xx em até 8 s; resposta não-2xx NÃO é reenviada automaticamente (por isso registramos o erro para reprocessar).
 
 export const EVENTOS_CONHECIDOS = ['purchase_approved', 'purchase_refused', 'pix_gerado', 'boleto_gerado', 'picpay_gerado', 'openfinance_nubank_gerado',
   'refund', 'refund_requested', 'chargeback', 'dispute_defense_requested', 'subscription_created', 'subscription_canceled', 'subscription_renewed',
@@ -52,89 +51,55 @@ const maxIso = (a, b) => (!a ? b : !b ? a : new Date(a) > new Date(b) ? a : b);
 const emailNorm = (e) => String(e || '').trim().toLowerCase();
 const TOKEN_OK = /^[A-Za-z0-9]{16,64}$/;
 
-// ---------- 1) Autenticidade (AbacatePay: secret do webhook + assinatura HMAC-SHA256 em base64 do corpo CRU) ----------
-// Duas provas, as duas obrigatórias (docs.abacatepay.com/pages/notificacoes/seguranca):
-//   a) SECRET: header X-Webhook-Secret (ou ?webhookSecret= na URL) igual ao que você definiu ao criar o webhook => prova a ORIGEM;
-//   b) ASSINATURA: header X-Webhook-Signature = base64(HMAC-SHA256(corpo cru, chave pública da AbacatePay)) => prova que o corpo NÃO foi alterado.
-// rawBody = bytes EXATOS recebidos (nunca o JSON reserializado). Qualquer falha => 401 e nada é liberado.
-export async function hmacBase64(chave, dados) {
-  const k = await crypto.subtle.importKey('raw', enc.encode(chave), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const b = new Uint8Array(await crypto.subtle.sign('HMAC', k, dados));
-  let s = ''; for (const x of b) s += String.fromCharCode(x);
-  return btoa(s);
-}
-export async function verificarWebhook({ rawBody, headers, query, segredo, chavePublica }) {
+// ---------- 1) Autenticidade ----------
+// rawBody = bytes EXATOS recebidos (nunca o JSON reserializado). Com cabeçalhos de assinatura, a assinatura TEM que bater.
+// Sem cabeçalhos, aceita o "secret" do corpo (outra forma oficial) comparando em tempo constante.
+export async function verificarWebhook({ rawBody, headers, segredo, agoraMs = Date.now(), toleranciaSeg = 86400 }) {
   if (!segredo) return { ok: false, erro: 'secret_nao_configurado' };
-  if (!chavePublica) return { ok: false, erro: 'chave_publica_nao_configurada' };
   const h = {};
   for (const [k, v] of (headers instanceof Headers ? headers.entries() : Object.entries(headers || {}))) h[k.toLowerCase()] = Array.isArray(v) ? v[0] : v;
   const bruto = typeof rawBody === 'string' ? enc.encode(rawBody) : rawBody;
-  const recebido = h['x-webhook-secret'] ?? (query && (query.webhookSecret ?? (typeof query.get === 'function' ? query.get('webhookSecret') : undefined)));
-  if (typeof recebido !== 'string' || !recebido) return { ok: false, erro: 'secret_ausente' };
-  if (!igualSeguro(recebido, segredo)) return { ok: false, erro: 'secret_invalido' };
-  const sig = h['x-webhook-signature'];
-  if (typeof sig !== 'string' || !sig.trim()) return { ok: false, erro: 'assinatura_ausente' };
-  const esperado = await hmacBase64(chavePublica, bruto);
-  return igualSeguro(esperado, sig.trim()) ? { ok: true, metodo: 'secret+assinatura' } : { ok: false, erro: 'assinatura_invalida' };
+  const ts = h['x-cakto-timestamp'], sig = h['x-cakto-signature'];
+  if (ts !== undefined || sig !== undefined) {
+    if (!ts || !sig) return { ok: false, erro: 'cabecalhos_incompletos' };
+    if (!/^\d{9,12}$/.test(String(ts))) return { ok: false, erro: 'timestamp_invalido' };
+    if (Math.abs(agoraMs / 1000 - Number(ts)) > toleranciaSeg) return { ok: false, erro: 'timestamp_fora_da_janela' };
+    const candidatas = String(sig).split(',').map(s => s.trim()).map(s => /^v1=([0-9a-fA-F]{64})$/.exec(s)).filter(Boolean).map(m => m[1].toLowerCase());
+    if (!candidatas.length) return { ok: false, erro: 'assinatura_formato_invalido' };
+    const dados = new Uint8Array([...enc.encode(String(ts) + '.'), ...bruto]);
+    const esperado = await hmacHex(segredo, dados);
+    return candidatas.some(c => igualSeguro(esperado, c)) ? { ok: true, metodo: 'assinatura' } : { ok: false, erro: 'assinatura_invalida' };
+  }
+  let corpo; try { corpo = JSON.parse(new TextDecoder().decode(bruto)); } catch { return { ok: false, erro: 'json_invalido' }; }
+  return corpo && typeof corpo.secret === 'string' && igualSeguro(corpo.secret, segredo) ? { ok: true, metodo: 'secret_corpo' } : { ok: false, erro: 'secret_invalido' };
 }
 
 // ---------- 2) Evento normalizado (NUNCA guarda o secret nem dados de cartão) ----------
-// Os eventos da AbacatePay são traduzidos para os tipos internos que as regras de decidir() já entendem:
-//   subscription.completed -> purchase_approved (1ª cobrança paga: ativa)       subscription.renewed -> subscription_renewed
-//   subscription.payment_failed -> subscription_renewal_refused (marca atraso)  subscription.trial_started -> subscription_created (NÃO libera)
-//   subscription.cancelled -> subscription_canceled | refund (reembolso pelo portal) | chargeback (disputa)
-//   checkout.refunded / checkout.disputed de assinatura -> refund / chargeback; checkout.completed é IGNORADO (a assinatura é tratada só pelos eventos subscription.*)
-const FREQ_CICLO = { MONTHLY: 'mensal', SEMIANNUALLY: 'semestral', ANNUALLY: 'anual' };
-const CAUSA_REEMBOLSO = /reembolso/i;
 export function normalizarEvento(corpo, hashCorpo = '') {
   if (!ehObj(corpo) || typeof corpo.event !== 'string') return { ok: false, erro: 'corpo_sem_evento' };
-  const data = ehObj(corpo.data) ? corpo.data : {};
+  let data = corpo.data; if (Array.isArray(data)) data = data[0];     // Webhook V2 entrega data como lista
+  if (!ehObj(data)) data = {};
   const sub = ehObj(data.subscription) ? data.subscription : {};
   const cli = ehObj(data.customer) ? data.customer : {};
-  const chk = ehObj(data.checkout) ? data.checkout : {};
-  const pag = ehObj(data.payment) ? data.payment : {};
-  const nome = corpo.event;
-  const item = Array.isArray(chk.items) && ehObj(chk.items[0]) ? chk.items[0] : {};
-  const ehAssinaturaChk = chk.frequency === 'SUBSCRIPTION';
-  const causa = txt(sub.cancelledDueTo);
-  let tipo = nome, motivoIgnorar = null;
-  switch (nome) {
-    case 'subscription.completed': tipo = 'purchase_approved'; break;
-    case 'subscription.trial_started': tipo = 'subscription_created'; break;
-    case 'subscription.renewed': tipo = 'subscription_renewed'; break;
-    case 'subscription.payment_failed': tipo = 'subscription_renewal_refused'; break;
-    case 'subscription.cancelled':
-      tipo = causa && /^dispute_opened$/i.test(causa) ? 'chargeback' : causa && CAUSA_REEMBOLSO.test(causa) ? 'refund' : 'subscription_canceled'; break;
-    case 'checkout.refunded': if (ehAssinaturaChk) tipo = 'refund'; else motivoIgnorar = 'checkout_avulso'; break;
-    case 'checkout.disputed': if (ehAssinaturaChk) tipo = 'chargeback'; else motivoIgnorar = 'checkout_avulso'; break;
-    case 'checkout.completed': motivoIgnorar = 'tratado_pelos_eventos_de_assinatura'; break;
-    case 'subscription.plan_changed': motivoIgnorar = 'troca_de_plano_nao_usada'; break;
-    default: break;
-  }
-  const idLog = txt(corpo.id);
-  const periodoRef = txt(pag.id) || txt(chk.id) || txt(sub.id);
-  const tentativa = data.retryNumber !== undefined && data.retryNumber !== null ? ':r' + data.retryNumber : '';
-  const base = nome === 'subscription.cancelled' ? (txt(sub.id) || idLog) : (periodoRef || idLog || ('h' + String(hashCorpo).slice(0, 24)));
-  const chave = `abacatepay:${nome}:${base}${tentativa}`.replace(/[^A-Za-z0-9:_.-]/g, '-').slice(0, 200);
-  let token = txt(chk.externalId) || txt(pag.externalId) || (ehObj(chk.metadata) ? txt(chk.metadata.token) : null);
+  const oferta = ehObj(data.offer) ? data.offer : {};
+  const prod = ehObj(data.product) ? data.product : {};
+  const pedidoId = txt(data.id);
+  const periodo = data.subscription_period ?? sub.current_period ?? null;
+  let token = txt(data.sck) || txt(data.callback);
+  if (!token && typeof data.checkoutUrl === 'string') { try { const u = new URL(data.checkoutUrl); token = u.searchParams.get('sck') || u.searchParams.get('callback'); } catch { /* ignora */ } }
   if (token && !TOKEN_OK.test(token)) token = null;                   // vem de fora: só aceita o formato que NÓS geramos
-  const metodo = txt(sub.method) || (Array.isArray(pag.methods) ? txt(pag.methods[0]) : null);
-  const valor = Number.isInteger(sub.amount) ? sub.amount : Number.isInteger(pag.paidAmount) ? pag.paidAmount : Number.isInteger(pag.amount) ? pag.amount : Number.isInteger(chk.amount) ? chk.amount : null;
-  const paga = ['completed', 'renewed'].includes(nome.split('.')[1]) && nome.startsWith('subscription.');
+  const base = pedidoId || ('h' + String(hashCorpo).slice(0, 24));
+  const chave = `cakto:${corpo.event}:${base}${periodo !== null && periodo !== undefined ? ':p' + periodo : ''}`.replace(/[^A-Za-z0-9:_-]/g, '-').slice(0, 200);
   return {
-    ok: true, evento: nome, tipo, conhecido: !motivoIgnorar && EVENTOS_CONHECIDOS.includes(tipo), motivoIgnorar, chave, teste: corpo.devMode === true,
-    pedidoId: ['purchase_approved', 'subscription_renewed', 'subscription_renewal_refused'].includes(tipo) ? txt(pag.id) : null,
-    refId: idLog, statusPedido: paga ? 'paid' : txt(pag.status),
-    assinaturaId: txt(sub.id), assinaturaStatus: txt(sub.status), periodo: null,
-    proximaCobranca: null, canceladaEm: dataIso(sub.canceledAt),
-    ofertaId: null, produtoId: txt(item.id), produtoCurto: null, produtoTipo: 'subscription',
-    ciclo: FREQ_CICLO[String(sub.frequency || chk.frequency || '').toUpperCase()] || null,
-    cancelPolicy: txt(sub.cancelPolicy), causaCancelamento: causa,
-    valorCentavos: valor, metodo: metodo ? metodo.toLowerCase() : null,
-    gatewayCheckoutId: txt(chk.id), gatewayClienteId: txt(cli.id) || txt(chk.customerId),
-    email: emailNorm(cli.email) || null, nome: txt(cli.name), telefone: null,
-    token, pagoEm: paga ? (dataIso(pag.updatedAt) || dataIso(pag.createdAt)) : null, criadoEm: dataIso(sub.createdAt),
-    assinatura: Object.keys(sub).length ? Object.fromEntries(Object.entries(sub).filter(([k, v]) => v === null || ['string', 'number', 'boolean'].includes(typeof v)).slice(0, 25)) : null,
+    ok: true, tipo: corpo.event, conhecido: EVENTOS_CONHECIDOS.includes(corpo.event), chave,
+    pedidoId, refId: txt(data.refId), statusPedido: txt(data.status),
+    assinaturaId: txt(sub.id) || txt(data.subscription_id), assinaturaStatus: txt(sub.status), periodo: periodo === null ? null : String(periodo),
+    proximaCobranca: dataIso(sub.next_payment_date || sub.nextPaymentDate || sub.next_billing_date), canceladaEm: dataIso(sub.canceledAt || sub.canceled_at),
+    ofertaId: txt(oferta.id), produtoId: txt(prod.id), produtoCurto: txt(prod.short_id), produtoTipo: txt(prod.type),
+    valorCentavos: centavos(data.amount), metodo: txt(data.paymentMethod),
+    email: emailNorm(cli.email) || null, nome: txt(cli.name), telefone: txt(cli.phone) ? String(cli.phone).replace(/\D/g, '') : null,
+    token, pagoEm: dataIso(data.paidAt), criadoEm: dataIso(data.createdAt),
+    assinatura: Object.keys(sub).length ? Object.fromEntries(Object.entries(sub).filter(([k, v]) => v === null || ['string', 'number', 'boolean'].includes(typeof v)).slice(0, 25)) : null,   // p/ você ver os campos reais no 1º teste
   };
 }
 
@@ -190,7 +155,7 @@ export function decidir({ ev, userId, plano, atual, pedidoPago, checkout, origem
   const pag = (status, extra = {}) => ({ status, valor: ev.valorCentavos, metodo: ev.metodo, pedido: ev.pedidoId, plano: (atual && atual.plano) || (plano && plano.plano) || null, em: agora, assinatura_id: atual ? atual.id : null, ...extra });
   const atualizar = (campos) => ({ id: atual.id, versao: atual.versao, campos });
 
-  if (!ev.conhecido) return fim('ignorado', ev.motivoIgnorar || 'evento_desconhecido');
+  if (!ev.conhecido) return fim('ignorado', 'evento_desconhecido');
   if (EXIGEM_USUARIO.includes(ev.tipo) && !userId) return fim('vinculo_pendente', 'cliente_nao_identificado');
 
   const renovar = (motivo) => {
@@ -217,8 +182,6 @@ export function decidir({ ev, userId, plano, atual, pedidoPago, checkout, origem
       }
       if (ev.pedidoId && pedidoPago) return fim('registrado', 'pedido_ja_aplicado');
       if (plano.valor_centavos && ev.valorCentavos !== null && ev.valorCentavos !== plano.valor_centavos) out.alertas.push('valor_divergente');
-      if (ev.ciclo && ev.ciclo !== (plano.ciclo || 'mensal')) out.alertas.push('ciclo_divergente');
-      if (ev.teste) out.alertas.push('evento_de_teste');
       if (ev.produtoTipo && !['subscription', 'recurring'].includes(ev.produtoTipo)) out.alertas.push('produto_sem_recorrencia');
       if (vigentes.length) out.alertas.push('assinatura_duplicada');
       const mesesNovo = mesesDe(plano.ciclo);
@@ -266,10 +229,9 @@ export function decidir({ ev, userId, plano, atual, pedidoPago, checkout, origem
     case 'subscription_canceled': {
       if (!atual) { out.alertas.push('cancelamento_sem_assinatura'); return fim('registrado', 'assinatura_desconhecida'); }
       if (atual.status === 'cancelada' || TERMINAIS.includes(atual.status)) return fim('registrado', 'ja_encerrada');
-      const inadimplente = atual.status === 'em_atraso' || ev.causaCancelamento === 'max_payment_retries_exceeded';
-      out.sub = atualizar({ status: 'cancelada', cancelada_em: ev.canceladaEm || agora, proxima_renovacao: null, motivo_encerramento: inadimplente ? 'inadimplencia' : 'cancelamento' });
+      out.sub = atualizar({ status: 'cancelada', cancelada_em: ev.canceladaEm || agora, proxima_renovacao: null, motivo_encerramento: atual.status === 'em_atraso' ? 'inadimplencia' : 'cancelamento' });
       out.recalcular = true;                                              // acesso mantido até o fim do período pago
-      return fim('aplicado', inadimplente ? 'cancelada_por_inadimplencia' : 'cancelamento');
+      return fim('aplicado', atual.status === 'em_atraso' ? 'cancelada_por_inadimplencia' : 'cancelamento');
     }
     case 'subscription_paused': {
       if (!atual) return fim('registrado', 'assinatura_desconhecida');
@@ -287,7 +249,6 @@ export function decidir({ ev, userId, plano, atual, pedidoPago, checkout, origem
       if (!atual) { out.pagamento = pag(cb ? 'contestado' : 'reembolsado', { assinatura_id: null }); out.alertas.push(cb ? 'chargeback_sem_assinatura' : 'reembolso_sem_assinatura'); return fim('registrado', 'assinatura_desconhecida'); }
       if (TERMINAIS.includes(atual.status)) return fim('registrado', 'ja_encerrada');
       out.pagamento = pag(cb ? 'contestado' : 'reembolsado');
-      if (!ev.assinaturaId) out.alertas.push('assinatura_deduzida_pelo_cliente');
       const antigo = !!ev.pedidoId && !!atual.cakto_ultimo_pedido_id && ev.pedidoId !== atual.cakto_ultimo_pedido_id;
       if (antigo && !cb) { out.alertas.push('reembolso_de_cobranca_antiga'); return fim('registrado', 'reembolso_de_cobranca_antiga'); }   // não corta o acesso da cobrança mais recente
       out.sub = atualizar({ status: cb ? 'contestada' : 'reembolsada', encerrada_em: agora, acesso_ate: agora, proxima_renovacao: null, motivo_encerramento: cb ? 'chargeback' : 'reembolso' });
@@ -309,7 +270,6 @@ export async function resolverUsuario(ev, repo, forcado) {
   if (forcado) return { uid: forcado, por: 'manual', checkout: ev.token ? await repo.checkoutPorToken(ev.token) : null };
   if (ev.token) { const c = await repo.checkoutPorToken(ev.token); if (c && c.user_id) return { uid: c.user_id, por: 'checkout', checkout: { ...c, token: ev.token } }; }
   if (ev.assinaturaId) { const s = await repo.assinaturaPorCakto(ev.assinaturaId); if (s) return { uid: s.user_id, por: 'assinatura', checkout: null }; }
-  if (ev.gatewayCheckoutId && repo.checkoutPorGateway) { const c = await repo.checkoutPorGateway(ev.gatewayCheckoutId); if (c && c.user_id) return { uid: c.user_id, por: 'checkout_gateway', checkout: c }; }
   if (ev.pedidoId) { const s = await repo.assinaturaPorPedido(ev.pedidoId); if (s) return { uid: s.user_id, por: 'pedido', checkout: null }; }
   if (ev.email) { const u = await repo.usuarioPorEmailConfirmado(ev.email); if (u) return { uid: u, por: 'email', checkout: null }; }
   return { uid: null, por: null, checkout: null };
@@ -326,7 +286,7 @@ export async function processarEvento({ ev, repo, agora = new Date().toISOString
       if (r.uid) {
         if (ev.assinaturaId) atual = await repo.assinaturaPorCakto(ev.assinaturaId);
         if (!atual && ev.pedidoId) atual = await repo.assinaturaPorPedido(ev.pedidoId);
-        if (!atual && !ev.assinaturaId && !ev.pedidoId && ['subscription_renewed', 'subscription_canceled', 'subscription_late', 'subscription_renewal_refused', 'subscription_late_recovered', 'subscription_paused', 'subscription_resumed', 'refund', 'chargeback'].includes(ev.tipo)) atual = await repo.assinaturaVigenteDoUsuario(r.uid);
+        if (!atual && !ev.assinaturaId && !ev.pedidoId && ['subscription_renewed', 'subscription_canceled', 'subscription_late', 'subscription_renewal_refused', 'subscription_late_recovered', 'subscription_paused', 'subscription_resumed'].includes(ev.tipo)) atual = await repo.assinaturaVigenteDoUsuario(r.uid);
         if (atual && atual.user_id !== r.uid) atual = null;                 // assinatura de OUTRO usuário nunca é alterada por este evento
         if (ev.pedidoId) pedidoPago = await repo.pedidoPago(ev.pedidoId);
         vigentes = (await repo.assinaturasVigentes(r.uid)).filter(s => !atual || s.id !== atual.id);
@@ -342,15 +302,14 @@ export async function processarEvento({ ev, repo, agora = new Date().toISOString
   return { ok: false, erro: 'falha_ao_processar' };
 }
 
-export async function tratarWebhook({ rawBody, headers, query, segredo, chavePublica, aceitarTeste = false, repo, agora = new Date().toISOString() }) {
-  const v = await verificarWebhook({ rawBody, headers, query, segredo, chavePublica });
-  if (!v.ok) return { status: ['secret_nao_configurado', 'chave_publica_nao_configurada'].includes(v.erro) ? 503 : 401, corpo: { ok: false, erro: v.erro } };
+export async function tratarWebhook({ rawBody, headers, segredo, repo, agora = new Date().toISOString(), agoraMs = Date.parse(agora), toleranciaSeg }) {
+  const v = await verificarWebhook({ rawBody, headers, segredo, agoraMs, toleranciaSeg });
+  if (!v.ok) return { status: v.erro === 'secret_nao_configurado' ? 503 : 401, corpo: { ok: false, erro: v.erro } };
   const bruto = typeof rawBody === 'string' ? enc.encode(rawBody) : rawBody;
   let corpo; try { corpo = JSON.parse(new TextDecoder().decode(bruto)); } catch { return { status: 400, corpo: { ok: false, erro: 'json_invalido' } }; }
   const ev = normalizarEvento(corpo, await sha256Hex(bruto));
   if (!ev.ok) return { status: 400, corpo: { ok: false, erro: ev.erro } };
-  if (ev.teste && !aceitarTeste) return { status: 200, corpo: { ok: true, resultado: 'ignorado', motivo: 'evento_de_teste' } };   // modo teste da AbacatePay nunca libera acesso em produção
   const r = await processarEvento({ ev, repo, agora });
-  if (!r.ok) return { status: 500, corpo: { ok: false, erro: r.erro } };      // 5xx => a AbacatePay reenvia sozinha (até ~18 h); o erro também fica registrado
+  if (!r.ok) return { status: 500, corpo: { ok: false, erro: r.erro } };      // a Cakto não reenvia sozinha: o erro fica registrado para reprocessar
   return { status: 200, corpo: { ok: true, resultado: r.resultado, motivo: r.motivo } };
 }

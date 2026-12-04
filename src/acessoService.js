@@ -16,11 +16,19 @@ function normalizar(data) {
 }
 
 // Pergunta ao banco. Sem internet: usa a última resposta SÓ se ela ainda estiver dentro do prazo (o banco continua mandando quando voltar).
+// Pagou FORA do app (link da Cakto direto) antes de ter conta? Encaixa esse pagamento na conta pelo e-mail confirmado.
+// No máximo uma tentativa a cada 45 s (a tela "Já paguei" confere sozinha); se falhar, segue normal (o administrador ainda pode vincular pelo painel).
+const ultimaReivindicacao = new Map();
+async function reivindicarPagamentos(uid) {
+  if (Date.now() - (ultimaReivindicacao.get(uid) || 0) < 45000) return 0; ultimaReivindicacao.set(uid, Date.now());
+  try { const { data } = await supabase.functions.invoke("assinatura-acoes", { body: { acao: "reivindicar" } }); return (data && data.aplicados) || 0; } catch (e) { return 0; }
+}
 export async function obterAcesso(uid) {
   try {
-    const { data, error } = await supabase.rpc("inova_meu_acesso");
-    if (error) throw error;
-    const a = normalizar(data); guardar(uid, a); return a;
+    const ler = async () => { const { data, error } = await supabase.rpc("inova_meu_acesso"); if (error) throw error; return normalizar(data); };
+    let a = await ler();
+    if (a.estado !== "assinante" && (await reivindicarPagamentos(uid)) > 0) a = await ler();
+    guardar(uid, a); return a;
   } catch (e) {
     const c = lerCopia(uid);
     if (c && c.liberado && c.ate && Date.parse(c.ate) > Date.now()) return { ...c, offline: true };

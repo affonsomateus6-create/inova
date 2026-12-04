@@ -46,3 +46,17 @@ export async function reprocessarEvento({ chave, usuarioId = null, repo, process
   const r = await processarEvento({ ev: e.ev, repo, agora, usuarioForcado: usuarioId });
   return r.ok ? { ok: true, resultado: r.resultado, motivo: r.motivo } : { ok: false, erro: r.erro };
 }
+
+// CLIENTE: quem pagou FORA do app (link da Cakto direto, sem conta ainda) fica como "vínculo pendente".
+// Quando a pessoa entra no app com o MESMO e-mail (já confirmado), os pagamentos dela são encaixados na conta automaticamente.
+// Só e-mail confirmado: ninguém pega o pagamento de outra pessoa digitando o e-mail dela.
+export async function reivindicarPendentes({ uid, email, emailConfirmado, repo, processarEvento, agora }) {
+  if (!email || !emailConfirmado) return { ok: true, aplicados: 0, motivo: 'email_nao_confirmado' };
+  const lista = await repo.pendentesPorEmail(email);
+  let aplicados = 0;
+  for (const e of lista) {                                             // em ordem de chegada: compra antes da renovação
+    const r = await reprocessarEvento({ chave: e.chave, usuarioId: uid, repo, processarEvento, agora });
+    if (r.ok && r.resultado === 'aplicado') aplicados++;
+  }
+  return { ok: true, aplicados, encontrados: lista.length };
+}

@@ -23,6 +23,9 @@ import { querCadastro } from './origem.js';
 import { I18N_ASSINATURA } from './i18nAssinatura.js';
 import { CaixaModule, usarKitCaixa } from './CaixaUI.jsx';
 import { I18N_CAIXA } from './i18nCaixa.js';
+import * as LF from './limiteFiado.js';
+import { LimiteFiadoPainel, SeloLimite } from './LimiteFiadoUI.jsx';
+import { I18N_LIMITE_FIADO } from './i18nLimiteFiado.js';
 import { usarKit, CodigosHub, CodigosModulo, CampoCodigoBarras, barcodeInvalido, finalizarFormProduto, CaixaLeitorModal, IconeBarras } from './CodigosBarrasUI.jsx';
 import { registrarEntrada, gerarCodigoParaProduto, gerarCodigosEmLote, finalizarCarrinho, codigoDeBarrasDe } from './estoqueCodigos.js';
 
@@ -417,6 +420,7 @@ function NovixAppInner() {
   }, [ehFunc, acessos.inatividadeMin]);
   const [selectedClientId, setSelectedClientId] = useState(null);
   const [clientModal, setClientModal] = useState(null);
+  const [limitePadraoModal, setLimitePadraoModal] = useState(false);
   const [productModal, setProductModal] = useState(null);
   const [prodVisao, setProdVisao] = useState('lista');   // dentro de Produtos: lista | categorias | vendas | giro
   const [etiquetasConfig, setEtiquetasConfig] = useState(false);
@@ -564,6 +568,19 @@ function NovixAppInner() {
 
   const clientsWithDebt = useMemo(() => clients.map(c => ({ ...c, saldo: saldoDevedor(c.id) })).sort((a, b) => b.saldo - a.saldo), [clients, sales, payments]);
 
+  // ---- LIMITE DE FIADO (regra em limiteFiado.js): quanto cada cliente pode dever. Sem limite configurado, nada é barrado.
+  const analiseFiado = (clienteId, novoFiado) => LF.analisarFiado({ cliente: clients.find(c => c.id === clienteId) || null, settings, saldo: clienteId ? saldoDevedor(clienteId) : 0, novoFiado });
+  const quemMexe = () => (ehFunc ? funcAtual.nome : T('Dono'));
+  function aumentarLimiteCliente(clienteId, valor) {   // só o dono; funcionário nunca aumenta o limite
+    if (ehFunc) return { ok: false, erro: 'permissao' };
+    const r = LF.definirLimite(clients.find(c => c.id === clienteId), valor, settings, { data: todayISO(), hora: nowHM(), por: quemMexe() });
+    if (!r.ok) return r;
+    setClients(cs => cs.map(c => (c.id === clienteId ? r.cliente : c)));
+    showToast(valor && valor.semLimite ? T('{0} agora está sem limite de fiado.', [r.cliente.nome]) : T('Limite de {0} aumentado para {1}.', [r.cliente.nome, brl(r.cliente.limiteFiado)]));
+    return r;
+  }
+  const limiteFiadoProps = { analisar: analiseFiado, aumentar: aumentarLimiteCliente, podeAumentar: !ehFunc };
+
   function lastFiado(clienteId) {
     const fiados = sales.filter(s => s.clienteId === clienteId && GL.valorFiado(s) > 0).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
     return fiados[fiados.length - 1] || null;
@@ -659,7 +676,7 @@ function NovixAppInner() {
   const vendasNoMes = () => contarVendasDoMes(sales, todayISO().slice(0, 7));
   function saveClient(data) {
     if (!data.id && limiteBarrou('clientes', clients.length)) return;
-    if (data.id) setClients(cs => cs.map(c => c.id === data.id ? { ...c, ...data } : c));
+    if (data.id) setClients(cs => cs.map(c => c.id === data.id ? LF.registrarMudanca(c, { ...c, ...data }, settings, { data: todayISO(), hora: nowHM(), por: quemMexe() }) : c));
     else setClients(cs => [...cs, { ...data, id: uid(), dataCadastro: todayISO() }]);
     setClientModal(null);
   }
@@ -706,6 +723,8 @@ function NovixAppInner() {
     if (conferirLimite('vendasMes', vendasNoMes()).bloqueado) { limiteBarrou('vendasMes', vendasNoMes()); return { ok: false, erro: 'limite_plano' }; }
     const r = finalizarCarrinho({ cart, products, sales, movs: movEstoque, operacaoId, formaPagamento, clienteId, desconto, data: todayISO(), hora: nowHM(), vendedor: ehFunc ? funcAtual.nome : undefined });
     if (!r.ok || r.repetida) return r;
+    const fiadoCarrinho = LF.fiadoDasVendas(r.vendas);
+    if (fiadoCarrinho > 0) { const an = analiseFiado(clienteId || '', fiadoCarrinho); if (!an.ok) return { ok: false, erro: 'limite_fiado', analise: an }; }
     operacoesFeitas.current.add('V:' + operacaoId);
     const baixa = new Map(r.vendas.map(v => [v.produtoId, v.quantidade]));
     setSales(ss => (ss.some(s => s.operacaoId === operacaoId) ? ss : [...ss, ...r.vendas]));
@@ -740,6 +759,8 @@ function NovixAppInner() {
     if (operacoesFeitas.current.has(chaveOp)) return { ok: true, repetida: true };
     const r = GL.acrescentarAVenda({ grupo, cart, products, sales, movs: movEstoque, acrescimoId, formaPagamento, data: todayISO(), hora: nowHM(), vendedor: ehFunc ? funcAtual.nome : undefined });
     if (!r.ok || r.repetida) return r;
+    const fiadoAcrescimo = LF.fiadoDasVendas(r.vendas);
+    if (fiadoAcrescimo > 0) { const an = analiseFiado(grupo.clienteId || '', fiadoAcrescimo); if (!an.ok) return { ok: false, erro: 'limite_fiado', analise: an }; }
     operacoesFeitas.current.add(chaveOp);
     const baixa = new Map(r.vendas.map(v => [v.produtoId, v.quantidade]));
     setSales(ss => (ss.some(s => s.operacaoId === 'A:' + grupo.chave + ':' + acrescimoId) ? ss : [...ss, ...r.vendas]));
@@ -753,6 +774,11 @@ function NovixAppInner() {
   }
   function registerSale(dataBruta) {
     const { novoCliente, ...data } = dataBruta;
+    const fiadoNovo = LF.fiadoDaVenda({ formaPagamento: data.formaPagamento, pagamentos: data.pagamentos, valorTotal: data.quantidade * data.valorUnitario - data.desconto });
+    if (fiadoNovo > 0) {   // limite de fiado: a conta também é feita aqui (a tela já avisa), para nenhum caminho furar o bloqueio
+      const an = analiseFiado(data.clienteId || '', fiadoNovo);
+      if (!an.ok) { showToast(T('Fiado não registrado: passa {0} do limite de {1}.', [brl(an.excesso), brl(an.limite)])); return; }
+    }
     if (limiteBarrou('vendasMes', vendasNoMes())) return;
     if (novoCliente && novoCliente.nome && !data.clienteId && limiteBarrou('clientes', clients.length)) return;
     if (novoCliente && novoCliente.nome && !data.clienteId) {   // cadastro só na hora em que precisa (fiado)
@@ -1438,6 +1464,7 @@ function NovixAppInner() {
                 <Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
                 <input value={search} onChange={e => setSearch(e.target.value)} placeholder={T('Buscar por nome ou telefone...')} style={{ ...inputStyle, paddingLeft: 34 }} />
               </div>
+              {!ehFunc && <button data-testid="limite-padrao-abrir" style={btnGhost} onClick={() => setLimitePadraoModal(true)}>{T('Limite de fiado')}{Number(settings.limiteFiadoPadrao) > 0 ? ` · ${brl(Number(settings.limiteFiadoPadrao))}` : ''}</button>}
               <button style={btnPrimary} onClick={() => setClientModal({})}><Plus size={15} style={{ verticalAlign: -3, marginRight: 4 }} />{T('Cliente')}</button>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1447,6 +1474,7 @@ function NovixAppInner() {
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 700, fontSize: 14.5 }}>{c.nome}</div>
                     <div style={{ fontSize: 12.5, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{c.telefone}</div>
+                    <SeloLimite situacao={LF.situacaoDoCliente(c, settings, c.saldo)} t={T} brl={brl} />
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <div style={{ fontSize: 11, fontWeight: 700, color: c.saldo > 0 ? 'var(--k-b0472d-text,#B0472D)' : 'var(--k-0f6e56-text,#0F6E56)', background: c.saldo > 0 ? 'var(--k-faece7-bg,#FAECE7)' : 'var(--k-e1f5ee-bg,#E1F5EE)', padding: '3px 9px', borderRadius: 99 }}>
@@ -1471,6 +1499,7 @@ function NovixAppInner() {
             onEdit={() => setClientModal(selectedClient)}
             onDelete={() => deleteClient(selectedClient.id)}
             onPay={() => setPaymentModal(selectedClient.id)}
+            limite={LF.situacaoDoCliente(selectedClient, settings, selectedClient.saldo)}
           />
         )}
 
@@ -1833,8 +1862,9 @@ function NovixAppInner() {
       </div>
       {!desktop && <BottomNav NAV={NAVVis} tab={tab} onSelect={irParaAba} alertas={alertas} bloqueadas={bloqueadasMap} onSettings={ehFunc ? undefined : () => setSettingsOpen(true)} onSair={ehFunc ? sairDoAcesso : undefined} modoFunc={ehFunc} onTrocarPlano={modoSb && !ehFunc && account.loggedIn ? () => abrirPlanos(null) : undefined} />}
 
+      {limitePadraoModal && !ehFunc && <LimitePadraoForm atual={settings.limiteFiadoPadrao} onSave={(v) => { setSettings({ ...settings, limiteFiadoPadrao: v }); setLimitePadraoModal(false); showToast(v > 0 ? T('Limite padrão de fiado: {0}.', [brl(v)]) : T('Limite padrão de fiado removido.')); }} onClose={() => setLimitePadraoModal(false)} />}
       {clientModal && (
-        <ClientForm data={clientModal} onSave={saveClient} onClose={() => setClientModal(null)} />
+        <ClientForm data={clientModal} onSave={saveClient} onClose={() => setClientModal(null)} podeLimite={!ehFunc} limitePadrao={Number(settings.limiteFiadoPadrao) || 0} />
       )}
       {productModal && (
         <ProductForm data={productModal} products={products} fornecedores={fornecedores} nomesCategorias={GL.listarCategorias(categorias, products).categorias.map(c => c.nome)} onCriarFornecedor={criarFornecedorRapidoApp} onRenomearFornecedor={renomearFornecedorApp} onSave={saveProduct} onClose={fecharCadastroProduto} />
@@ -1844,7 +1874,7 @@ function NovixAppInner() {
           key={codigosView.n} inicial={codigosView.aba} codigoInicial={codigosView.codigoInicial} preSelecionados={codigosView.preSelecionados}
           products={products} movEstoque={movEstoque} nomeEmpresa={settings.pixNome || account.nomeLoja || account.nome || ''}
           onEntrada={entradaPeloLeitor} onGerarCodigo={gerarCodigoDoProduto} onGerarLote={gerarCodigosEmMassa}
-          clients={clients} onFinalizarCaixa={finalizarCaixa} pix={{ pixKey: settings.pixKey, pixCodigoManual: settings.pixCodigoManual, nomeLoja: settings.pixNome || account.nome, pixCidade: settings.pixCidade }}
+          clients={clients} onFinalizarCaixa={finalizarCaixa} limiteFiado={limiteFiadoProps} pix={{ pixKey: settings.pixKey, pixCodigoManual: settings.pixCodigoManual, nomeLoja: settings.pixNome || account.nome, pixCidade: settings.pixCidade }}
           onCadastrar={(codigo) => { voltarAoLeitor.current = true; setCodigosView(null); setProductModal({ barcode: codigo }); }}
           onEditar={(p) => { voltarAoLeitor.current = false; setCodigosView(null); setProductModal(p); }}
           guardarEtiquetas={(acao) => usarRecurso('etiquetas', acao)}
@@ -1853,11 +1883,11 @@ function NovixAppInner() {
         />
       )}
       {caixaAberto && (
-        <CaixaLeitorModal products={products} clients={clients} onFinalizar={finalizarCaixa} onClose={() => setCaixaAberto(false)}
+        <CaixaLeitorModal products={products} clients={clients} onFinalizar={finalizarCaixa} limiteFiado={limiteFiadoProps} onClose={() => setCaixaAberto(false)}
           pix={{ pixKey: settings.pixKey, pixCodigoManual: settings.pixCodigoManual, nomeLoja: settings.pixNome || account.nome, pixCidade: settings.pixCidade }} />
       )}
       {saleModal && (
-        <SaleForm clients={clients} products={products} pixKey={settings.pixKey} pixCodigoManual={settings.pixCodigoManual} nomeLoja={settings.pixNome || account.nome} pixCidade={settings.pixCidade} onSave={registerSale} onClose={() => setSaleModal(false)} onTap={iniciarTapVenda} tapAmbiente={tapAmbiente()} onNovoCliente={() => { setSaleModal(false); setClientModal({}); }} />
+        <SaleForm clients={clients} products={products} pixKey={settings.pixKey} pixCodigoManual={settings.pixCodigoManual} nomeLoja={settings.pixNome || account.nome} pixCidade={settings.pixCidade} onSave={registerSale} onClose={() => setSaleModal(false)} onTap={iniciarTapVenda} tapAmbiente={tapAmbiente()} limiteFiado={limiteFiadoProps} onNovoCliente={() => { setSaleModal(false); setClientModal({}); }} />
       )}
       {vincularId && (() => { const v = sales.find(x => x.id === vincularId && !x.clienteId); return v ? <VincularVendaModal venda={v} produto={products.find(p => p.id === v.produtoId)} clients={clients} onConfirmar={(r) => vincularVenda(v.id, r)} onClose={() => setVincularId(null)} /> : null; })()}
       {paymentModal && (
@@ -1946,7 +1976,7 @@ function NovixAppInner() {
   );
 }
 
-function ClientDetail({ client, sales, payments, products, onBack, onEdit, onDelete, onPay }) {
+function ClientDetail({ client, sales, payments, products, onBack, onEdit, onDelete, onPay, limite }) {
   const [subTab, setSubTab] = useState('historico');
   const productName = (id) => products.find(p => p.id === id)?.nome || T('Produto removido');
   const compras = sales.reduce((a, s) => a + s.valorTotal, 0);
@@ -1984,6 +2014,12 @@ function ClientDetail({ client, sales, payments, products, onBack, onEdit, onDel
             <div style={{ fontWeight: 800, fontSize: 15, color: client.saldo > 0 ? 'var(--k-b0472d-text,#B0472D)' : 'var(--k-0f6e56-text,#0F6E56)' }}>{brl(client.saldo)}</div>
           </div>
         </div>
+        {limite && limite.limitado && (
+          <div data-testid="cliente-limite-info" data-estado={limite.estado} style={{ marginTop: 10, fontSize: 12.5, color: 'var(--k-6b6580-text,#6B6580)', display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <span>{T('Limite de fiado:')} <b>{brl(limite.limite)}</b>{limite.tipo === 'padrao' ? ' · ' + T('padrão da loja') : ''} · {T('ainda cabe')} <b>{brl(limite.disponivel)}</b></span>
+            <SeloLimite situacao={{ ...limite, nivel: limite.estado === 'estoura' || limite.estado === 'cheio' ? 'cheio' : limite.estado === 'perto' ? 'perto' : 'ok' }} t={T} brl={brl} />
+          </div>
+        )}
         {client.saldo > 0 && (
           <button onClick={onPay} style={{ ...btnPrimary, width: '100%', marginTop: 12 }}>{T('Registrar pagamento')}</button>
         )}
@@ -2022,8 +2058,15 @@ function ClientDetail({ client, sales, payments, products, onBack, onEdit, onDel
   );
 }
 
-function ClientForm({ data, onSave, onClose }) {
-  const [form, setForm] = useState({ nome: '', telefone: '', endereco: '', cpf: '', obs: '', foto: '', ...data });
+function ClientForm({ data, onSave, onClose, podeLimite = false, limitePadrao = 0 }) {
+  const [form, setForm] = useState({ nome: '', telefone: '', endereco: '', cpf: '', obs: '', foto: '', limiteFiado: '', fiadoSemLimite: false, ...data });
+  const [erroLimite, setErroLimite] = useState('');
+  function salvar() {
+    if (!form.nome || !form.telefone) return;
+    const lim = podeLimite ? LF.camposDoFormulario(form) : { ok: true, campos: {} };   // funcionário não mexe no limite
+    if (!lim.ok) { setErroLimite(T('Digite um valor válido para o limite (ex.: 200 ou 200,50).')); return; }
+    onSave({ ...form, ...lim.campos });
+  }
 
   function handlePhoto(e) {
     const file = e.target.files[0];
@@ -2050,7 +2093,39 @@ function ClientForm({ data, onSave, onClose }) {
       <Field label={T('Endereço')}><input style={inputStyle} value={form.endereco} onChange={e => setForm({ ...form, endereco: e.target.value })} placeholder={T('Rua, número - bairro, cidade')} /></Field>
       <Field label={T('CPF (opcional)')}><input style={inputStyle} value={form.cpf} onChange={e => setForm({ ...form, cpf: e.target.value })} /></Field>
       <Field label={T('Observações')}><textarea style={{ ...inputStyle, minHeight: 60, resize: 'vertical' }} value={form.obs} onChange={e => setForm({ ...form, obs: e.target.value })} /></Field>
-      <button style={{ ...btnPrimary, width: '100%' }} disabled={!form.nome || !form.telefone} onClick={() => form.nome && form.telefone && onSave(form)}>{T('Salvar cliente')}</button>
+      {podeLimite && (
+        <Field label={T('Limite de fiado (R$)')}>
+          <input data-testid="cliente-limite" inputMode="decimal" style={{ ...inputStyle, opacity: form.fiadoSemLimite ? 0.5 : 1 }} disabled={!!form.fiadoSemLimite} value={form.limiteFiado === undefined || form.limiteFiado === null ? '' : String(form.limiteFiado)} onChange={e => { setErroLimite(''); setForm({ ...form, limiteFiado: e.target.value }); }} placeholder={limitePadrao > 0 ? T('Vazio = padrão da loja ({0})', [brl(limitePadrao)]) : T('Vazio = sem limite')} />
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, marginTop: 8, cursor: 'pointer' }}>
+            <input type="checkbox" data-testid="cliente-sem-limite" checked={!!form.fiadoSemLimite} onChange={e => { setErroLimite(''); setForm({ ...form, fiadoSemLimite: e.target.checked }); }} style={{ width: 18, height: 18, accentColor: PURPLE }} />{T('Sem limite para este cliente')}
+          </label>
+          {erroLimite && <div data-testid="cliente-limite-erro" style={{ fontSize: 12, color: 'var(--k-b0472d-text,#B0472D)', fontWeight: 600, marginTop: 6 }}>{erroLimite}</div>}
+          <div style={{ fontSize: 11.5, color: 'var(--k-8a84a0-text,#8A84A0)', lineHeight: 1.45, marginTop: 6 }}>{T('Quando a dívida do cliente mais o novo fiado passar desse valor, o app bloqueia o fiado. Você pode aumentar o limite na hora da venda. 0 = não pode comprar fiado.')}</div>
+          {Array.isArray(form.historicoLimite) && form.historicoLimite.length > 0 && (
+            <div data-testid="cliente-limite-historico" style={{ fontSize: 11.5, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 8 }}>
+              <b>{T('Últimas mudanças do limite')}</b>
+              {form.historicoLimite.slice(-3).reverse().map((h, i) => <div key={i}>{formatDateTime(h.data, h.hora)} · {h.por || '—'} · {h.de === 'sem limite' ? T('sem limite') : brl(Number(h.de))} → {h.para === 'sem limite' ? T('sem limite') : brl(Number(h.para))}</div>)}
+            </div>
+          )}
+        </Field>
+      )}
+      <button data-testid="cliente-salvar" style={{ ...btnPrimary, width: '100%' }} disabled={!form.nome || !form.telefone} onClick={salvar}>{T('Salvar cliente')}</button>
+    </Modal>
+  );
+}
+
+function LimitePadraoForm({ atual, onSave, onClose }) {
+  const [v, setV] = useState(Number(atual) > 0 ? String(atual) : '');
+  const [erro, setErro] = useState('');
+  function salvar() { const r = LF.padraoDoFormulario(v); if (!r.ok) { setErro(T('Digite um valor válido (ex.: 200 ou 200,50).')); return; } onSave(r.valor); }
+  return (
+    <Modal title={T('Limite de fiado padrão')} onClose={onClose}>
+      <div style={{ fontSize: 12.5, color: 'var(--k-6b6580-text,#6B6580)', lineHeight: 1.5, marginBottom: 12 }}>{T('Vale para todo cliente que não tem limite próprio. Quando a dívida mais o novo fiado passar desse valor, o app bloqueia o fiado. Deixe vazio (ou 0) para não ter limite padrão. Cada cliente pode ter o seu limite no cadastro.')}</div>
+      <Field label={T('Limite padrão (R$)')}>
+        <input data-testid="limite-padrao-valor" inputMode="decimal" style={inputStyle} value={v} onChange={e => { setV(e.target.value); setErro(''); }} placeholder={T('Vazio = sem limite padrão')} />
+        {erro && <div data-testid="limite-padrao-erro" style={{ fontSize: 12, color: 'var(--k-b0472d-text,#B0472D)', fontWeight: 600, marginTop: 6 }}>{erro}</div>}
+      </Field>
+      <button data-testid="limite-padrao-salvar" style={{ ...btnPrimary, width: '100%' }} onClick={salvar}>{T('Salvar limite padrão')}</button>
     </Modal>
   );
 }
@@ -2156,7 +2231,7 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
   );
 }
 
-function SaleForm({ clients, products, pixKey, pixCodigoManual, nomeLoja, pixCidade, onSave, onClose, onTap, tapAmbiente, onNovoCliente }) {   // VENDA-AVULSA: clienteId '' = cliente avulso (sem cadastro)
+function SaleForm({ clients, products, pixKey, pixCodigoManual, nomeLoja, pixCidade, onSave, onClose, onTap, tapAmbiente, onNovoCliente, limiteFiado }) {   // VENDA-AVULSA: clienteId '' = cliente avulso (sem cadastro)
   const [form, setForm] = useState({ clienteId: '', produtoId: products[0]?.id || '', quantidade: 1, desconto: 0, formaPagamento: 'Dinheiro' });   // padrão: cliente avulso, só cadastra quando precisa
   const [novoNome, setNovoNome] = useState('');
   const [novoTel, setNovoTel] = useState('');
@@ -2171,6 +2246,9 @@ function SaleForm({ clients, products, pixKey, pixCodigoManual, nomeLoja, pixCid
   const temFiado = dividir ? partesDiv.some(pt => pt.forma === 'Fiado' && pt.valor > 0) : form.formaPagamento === 'Fiado';
   const fiadoSemCliente = temFiado && !form.clienteId;
   const precisaNome = fiadoSemCliente && !novoNome.trim();
+  const fiadoValor = !temFiado ? 0 : dividir ? partesDiv.filter(pt => pt.forma === 'Fiado').reduce((a, pt) => a + (Number(pt.valor) || 0), 0) : total;
+  const analiseLimite = temFiado && limiteFiado ? limiteFiado.analisar(form.clienteId, fiadoValor) : null;   // limite de fiado do cliente (ou o padrão da loja, se ainda não há cadastro)
+  const limiteBarra = !!analiseLimite && !analiseLimite.ok;
   const resultadoDiv = dividir ? GL.validarDivisao(total, partesDiv, { clienteId: form.clienteId || (novoNome.trim() ? 'novo' : '') }) : null;
   const dadosVenda = () => ({ ...form, valorUnitario, ...(dividir && resultadoDiv && resultadoDiv.ok ? { formaPagamento: 'Misto', pagamentos: resultadoDiv.partes } : {}), ...(fiadoSemCliente ? { novoCliente: { nome: novoNome.trim(), telefone: novoTel.trim() } } : {}) });
 
@@ -2238,11 +2316,12 @@ function SaleForm({ clients, products, pixKey, pixCodigoManual, nomeLoja, pixCid
           <Field label={T('Telefone (opcional)')}><input data-testid="venda-fiado-tel" inputMode="tel" style={inputStyle} value={novoTel} onChange={e => setNovoTel(e.target.value)} /></Field>
         </div>
       )}
+      {analiseLimite && <LimiteFiadoPainel analise={analiseLimite} t={T} brl={brl} prefixo="lf-venda" podeAumentar={limiteFiado.podeAumentar} semCliente={!form.clienteId} onAumentar={(v) => limiteFiado.aumentar(form.clienteId, v)} />}
       <div style={{ background: 'var(--k-f6f5fc-bg,#F6F5FC)', borderRadius: 10, padding: 12, marginBottom: 14, display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
         <span>{T('Valor total')}</span><span style={{ color: PURPLE_TEXT }}>{brl(total)}</span>
       </div>
       {dividir ? (
-        <button data-testid="venda-registrar" style={{ ...btnPrimary, width: '100%', opacity: (!form.produtoId || precisaNome || !(resultadoDiv && resultadoDiv.ok)) ? 0.55 : 1 }} disabled={!form.produtoId || precisaNome || !(resultadoDiv && resultadoDiv.ok)} onClick={() => onSave(dadosVenda())}>{precisaNome ? T('Informe o nome do cliente') : T('Registrar venda')}</button>
+        <button data-testid="venda-registrar" style={{ ...btnPrimary, width: '100%', opacity: (!form.produtoId || precisaNome || limiteBarra || !(resultadoDiv && resultadoDiv.ok)) ? 0.55 : 1 }} disabled={!form.produtoId || precisaNome || limiteBarra || !(resultadoDiv && resultadoDiv.ok)} onClick={() => onSave(dadosVenda())}>{precisaNome ? T('Informe o nome do cliente') : limiteBarra ? T('Limite de fiado excedido') : T('Registrar venda')}</button>
       ) : form.formaPagamento === 'Cartão' ? (
         <>
           <div data-testid="venda-infinitepay-aviso" style={{ background: 'var(--k-f6f5fc-bg,#F6F5FC)', borderRadius: 10, padding: '10px 12px', fontSize: 12, lineHeight: 1.5, color: 'var(--k-6b6580-text,#6B6580)', marginBottom: 10 }}>
@@ -2257,7 +2336,7 @@ function SaleForm({ clients, products, pixKey, pixCodigoManual, nomeLoja, pixCid
         <button style={{ ...btnPrimary, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }} disabled={!form.produtoId} onClick={() => setOnPix(true)}>
           {T('Gerar cobrança Pix')}</button>
       ) : (
-        <button data-testid="venda-registrar" style={{ ...btnPrimary, width: '100%' }} disabled={!form.produtoId || precisaNome} onClick={() => onSave(dadosVenda())}>{precisaNome ? T('Informe o nome do cliente') : T('Registrar venda')}</button>
+        <button data-testid="venda-registrar" style={{ ...btnPrimary, width: '100%', opacity: limiteBarra ? 0.55 : 1 }} disabled={!form.produtoId || precisaNome || limiteBarra} onClick={() => onSave(dadosVenda())}>{precisaNome ? T('Informe o nome do cliente') : limiteBarra ? T('Limite de fiado excedido') : T('Registrar venda')}</button>
       )}
     </Modal>
   );
@@ -7692,7 +7771,8 @@ const I18N_TXT = {
 };
 Object.assign(I18N_TXT.en, I18N_ASSINATURA.en); Object.assign(I18N_TXT.es, I18N_ASSINATURA.es);
 Object.assign(I18N_TXT.en, I18N_BOLETOS_PRODUTOS.en); Object.assign(I18N_TXT.es, I18N_BOLETOS_PRODUTOS.es);
-Object.assign(I18N_TXT.en, I18N_CAIXA.en); Object.assign(I18N_TXT.es, I18N_CAIXA.es);   // aba Caixa   // Boletos, campos novos do produto e imagem do produto   // Meu Plano e Clientes e Assinaturas
+Object.assign(I18N_TXT.en, I18N_CAIXA.en); Object.assign(I18N_TXT.es, I18N_CAIXA.es);
+Object.assign(I18N_TXT.en, I18N_LIMITE_FIADO.en); Object.assign(I18N_TXT.es, I18N_LIMITE_FIADO.es);   // limite de fiado por cliente   // aba Caixa   // Boletos, campos novos do produto e imagem do produto   // Meu Plano e Clientes e Assinaturas
 
 function detectarIdioma(navLang) {
   const l = String(navLang || '').toLowerCase();

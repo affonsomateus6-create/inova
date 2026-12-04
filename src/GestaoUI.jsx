@@ -331,7 +331,7 @@ export function AcrescentarModal({ grupo, products, nomeCliente, onConfirmar, on
     setCart(r.cart); setSel(''); setQtd(1); setErro('');
   };
   const alterar = (id, q) => { const r = carrinhoAlterar(cart, products, id, q); if (r.ok) { setCart(r.cart); setErro(''); } else setErro(r.erro === 'estoque' ? t('Só há {0} em estoque.', [r.disponivel]) : t('Quantidade inválida.')); };
-  const confirmar = () => { const r = onConfirmar({ grupo, cart, formaPagamento: forma, acrescimoId: acrId }); if (r && r.ok) onClose(); else setErro(ERROS_ACR[r && r.erro] ? t(ERROS_ACR[r.erro]) : t('Não foi possível acrescentar.')); };
+  const confirmar = () => { const r = onConfirmar({ grupo, cart, formaPagamento: forma, acrescimoId: acrId }); if (r && r.ok) onClose(); else if (r && r.erro === 'limite_fiado' && r.analise) setErro(t('Fiado não registrado: passa {0} do limite de {1}.', [K.brl(r.analise.excesso), K.brl(r.analise.limite)]) + ' ' + t('Aumente o limite do cliente na aba Clientes ou escolha outra forma de pagamento.')); else setErro(ERROS_ACR[r && r.erro] ? t(ERROS_ACR[r.erro]) : t('Não foi possível acrescentar.')); };
   return (
     <K.Modal title={t('Acrescentar produtos')} onClose={onClose} wide>
       <div data-testid="acr-modal">

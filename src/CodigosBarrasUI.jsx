@@ -10,6 +10,7 @@ import { limparCodigo, codigoValido, desenharCodigo, barrasSvg, MODULO_MIN_MM, p
 import { MODELO_PADRAO, TAM_TEXTO, FONTES, normalizarModelo, validarModelo, LIMITES } from './modeloEtiqueta.js';
 import { lerImagemCinza, rgbaParaCinza } from './leitorImagem.js';
 import { recursoLiberado, pedirPlano } from './planoRecursos.js';
+import { LimiteFiadoPainel } from './LimiteFiadoUI.jsx';
 import { acharPorCodigo, codigoDeBarrasDe, validarBarcode, gerarCodigoParaProduto, comCodigo, codigosRepetidos, carrinhoAdicionar, carrinhoAlterar, carrinhoRemover, carrinhoResumo, FORMAS_CAIXA } from './estoqueCodigos.js';
 
 let K = {};   // kit do app: T, brl, Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, PixPaymentFlow
@@ -664,7 +665,7 @@ export function CodigosModulo({ inicial = 'escanear', onClose, ...ctx }) {
         {AREAS_CODIGOS.map(a => <button key={a.id} role="tab" aria-selected={aba === a.id} data-testid={`aba-${a.id}`} onClick={() => abrir(a.id)} style={{ ...(aba === a.id ? K.btnPrimary : K.btnGhost), padding: '8px 12px', fontSize: 12.5, whiteSpace: 'nowrap' }}>{t(a.nome)}</button>)}
       </div>
       {aba === 'escanear' && <EscanearView products={ctx.products} onEntrada={ctx.onEntrada} onCadastrar={ctx.onCadastrar} onEditar={ctx.onEditar} codigoInicial={ctx.codigoInicial} />}
-      {aba === 'vender' && <CaixaLeitorCorpo products={ctx.products} clients={ctx.clients || []} onFinalizar={ctx.onFinalizarCaixa} pix={ctx.pix} autoIniciar />}
+      {aba === 'vender' && <CaixaLeitorCorpo products={ctx.products} clients={ctx.clients || []} onFinalizar={ctx.onFinalizarCaixa} limiteFiado={ctx.limiteFiado} pix={ctx.pix} autoIniciar />}
       {aba === 'gerar' && <GerarView products={ctx.products} onGerar={ctx.onGerarCodigo} onGerarLote={ctx.onGerarLote} onImprimir={irEtiquetas} />}
       {aba === 'etiquetas' && <EtiquetasView key={selEtiquetas.join(',')} products={ctx.products} nomeEmpresa={ctx.nomeEmpresa} preSelecionados={selEtiquetas} onGerarCodigo={ctx.onGerarCodigo} modelo={ctx.modeloEtiqueta} onModelo={ctx.onModeloEtiqueta} />}
       {aba === 'consultar' && <ConsultarView products={ctx.products} movEstoque={ctx.movEstoque} onEditar={ctx.onEditar} onImprimir={irEtiquetas} onGerarCodigo={ctx.onGerarCodigo} />}
@@ -702,12 +703,12 @@ export const finalizarFormProduto = (form) => { const r = comCodigo(form, form.b
 // =====================================================================================================================
 // CAIXA COM LEITOR: ler adiciona ao carrinho, reler aumenta, altera/remove, e o estoque só baixa quando a venda é CONFIRMADA
 // =====================================================================================================================
-export function CaixaLeitorCorpo({ products, clients, onFinalizar, pix, autoIniciar = false }) {
+export function CaixaLeitorCorpo({ products, clients, onFinalizar, pix, limiteFiado, autoIniciar = false }) {
   const [cart, setCart] = useState([]); const [desc, setDesc] = useState(''); const [forma, setForma] = useState('Dinheiro'); const [clienteId, setClienteId] = useState('');
   const [etapa, setEtapa] = useState('carrinho'); const [op, setOp] = useState(novoId); const [msg, setMsg] = useState(null); const [vendido, setVendido] = useState(null); const [escolher, setEscolher] = useState(null); const [ocupado, setOcupado] = useState(false);
   const resumo = carrinhoResumo(cart, products, Number(desc) || 0);
   const ERROS = { estoque: (r) => t('Estoque insuficiente. Disponível: {0}.', [r.disponivel]), sem_preco: () => t('Este produto está sem preço de venda. Cadastre o preço antes.'), produto: () => t('Produto não encontrado.'), quantidade: () => t('Quantidade inválida.'),
-    vazio: () => t('O carrinho está vazio.'), fiado_sem_cliente: () => t('Para vender fiado, escolha o cliente.'), forma: () => t('Escolha a forma de pagamento.'), desconto: () => t('Desconto inválido. Não pode ser maior que o total.'), total_zero: () => t('O total da venda precisa ser maior que zero.'), operacao: () => t('Operação inválida. Tente de novo.'), duplicado_no_carrinho: () => t('Produto repetido no carrinho.') };
+    vazio: () => t('O carrinho está vazio.'), fiado_sem_cliente: () => t('Para vender fiado, escolha o cliente.'), limite_fiado: (r) => t('Fiado não registrado: passa {0} do limite de {1}.', [K.brl(r.analise.excesso), K.brl(r.analise.limite)]), forma: () => t('Escolha a forma de pagamento.'), desconto: () => t('Desconto inválido. Não pode ser maior que o total.'), total_zero: () => t('O total da venda precisa ser maior que zero.'), operacao: () => t('Operação inválida. Tente de novo.'), duplicado_no_carrinho: () => t('Produto repetido no carrinho.') };
   const falhou = (r) => setMsg({ tipo: 'erro', texto: (ERROS[r.erro] || (() => t('Não foi possível concluir.')))(r) + (r.nome ? ` (${r.nome})` : '') });
   function adicionar(produtoId) {
     const r = carrinhoAdicionar(cart, products, produtoId, 1); const p = products.find(x => x.id === produtoId);
@@ -732,6 +733,8 @@ export function CaixaLeitorCorpo({ products, clients, onFinalizar, pix, autoInic
   }
   function novaVenda() { setVendido(null); setOp(novoId()); setEtapa('carrinho'); setForma('Dinheiro'); setClienteId(''); setMsg(null); }
   const fiadoSemCliente = forma === 'Fiado' && !clienteId;
+  const analiseLimite = forma === 'Fiado' && clienteId && limiteFiado ? limiteFiado.analisar(clienteId, resumo.total) : null;   // limite de fiado do cliente
+  const limiteBarra = !!analiseLimite && !analiseLimite.ok;
   return (
       <div data-testid="caixa">
         {etapa === 'ok' && vendido && (
@@ -798,13 +801,14 @@ export function CaixaLeitorCorpo({ products, clients, onFinalizar, pix, autoInic
                     </select>
                   </K.Field>
                 )}
+                {analiseLimite && <LimiteFiadoPainel analise={analiseLimite} t={t} brl={K.brl} prefixo="lf-caixa" podeAumentar={limiteFiado.podeAumentar} onAumentar={(v) => limiteFiado.aumentar(clienteId, v)} />}
                 <div style={{ background: 'var(--k-f6f5fc-bg,#F6F5FC)', borderRadius: 12, padding: '12px 14px', marginBottom: 12 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: MUDO }}><span>{resumo.itens === 1 ? t('1 item') : t('{0} itens', [resumo.itens])}</span><span data-testid="caixa-subtotal">{K.brl(resumo.subtotal)}</span></div>
                   {resumo.descontoC > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: MUDO }}><span>{t('Desconto')}</span><span>− {K.brl(resumo.desconto)}</span></div>}
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 20, marginTop: 4 }}><span>{t('Total')}</span><span data-testid="caixa-total" style={{ color: K.PURPLE_TEXT }}>{K.brl(resumo.total)}</span></div>
                 </div>
                 {etapa === 'carrinho' ? (
-                  <button data-testid="caixa-finalizar" disabled={fiadoSemCliente || resumo.totalC <= 0} onClick={() => { setMsg(null); setEtapa('confirmar'); }} style={{ ...K.btnPrimary, width: '100%', opacity: fiadoSemCliente || resumo.totalC <= 0 ? 0.5 : 1 }}>{fiadoSemCliente ? t('Escolha o cliente para vender fiado') : t('Finalizar venda')}</button>
+                  <button data-testid="caixa-finalizar" disabled={fiadoSemCliente || limiteBarra || resumo.totalC <= 0} onClick={() => { setMsg(null); setEtapa('confirmar'); }} style={{ ...K.btnPrimary, width: '100%', opacity: fiadoSemCliente || limiteBarra || resumo.totalC <= 0 ? 0.5 : 1 }}>{fiadoSemCliente ? t('Escolha o cliente para vender fiado') : limiteBarra ? t('Limite de fiado excedido') : t('Finalizar venda')}</button>
                 ) : (
                   <div data-testid="caixa-confirmacao" style={caixa({ borderColor: K.PURPLE_SOFT })}>
                     <div style={{ fontWeight: 800, marginBottom: 6 }}>{t('Confirmar a venda?')}</div>
@@ -822,6 +826,6 @@ export function CaixaLeitorCorpo({ products, clients, onFinalizar, pix, autoInic
       </div>
   );
 }
-export function CaixaLeitorModal({ products, clients, onFinalizar, onClose, pix }) {
-  return <K.Modal title={t('Venda com leitor')} onClose={onClose} wide><CaixaLeitorCorpo products={products} clients={clients} onFinalizar={onFinalizar} pix={pix} autoIniciar /></K.Modal>;
+export function CaixaLeitorModal({ products, clients, onFinalizar, onClose, pix, limiteFiado }) {
+  return <K.Modal title={t('Venda com leitor')} onClose={onClose} wide><CaixaLeitorCorpo products={products} clients={clients} onFinalizar={onFinalizar} limiteFiado={limiteFiado} pix={pix} autoIniciar /></K.Modal>;
 }

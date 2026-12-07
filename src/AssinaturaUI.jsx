@@ -39,6 +39,27 @@ export const msgCheckout = (e) => (MSG_ERRO[e] || MSG_ERRO.rede)();
 const abrirCheckout = S.abrirCheckout;
 
 // ============================================ MEU PLANO ============================================
+// Link público do INOVA (sem conta, sem pagamento, sem dados de ninguém): quem tem plano ativo pode copiar e mandar para outra pessoa conhecer o app.
+export const LINK_INOVA = 'https://inova-blue.vercel.app';
+function CopiarLinkInova() {
+  const [ok, setOk] = useState(false);
+  async function copiar() {
+    let feito = false;
+    try { await navigator.clipboard.writeText(LINK_INOVA); feito = true; } catch (_e) { /* tenta o jeito antigo abaixo */ }
+    if (!feito) { try { const el = document.createElement('textarea'); el.value = LINK_INOVA; el.setAttribute('readonly', ''); el.style.position = 'fixed'; el.style.opacity = '0'; document.body.appendChild(el); el.select(); feito = document.execCommand('copy'); document.body.removeChild(el); } catch (_e) { feito = false; } }
+    setOk(feito); if (feito) setTimeout(() => setOk(false), 2500);
+  }
+  return (
+    <div data-testid="meu-plano-compartilhar" style={{ marginTop: 14, padding: 12, borderRadius: 12, border: `1px solid ${LINHA}` }}>
+      <div style={{ fontSize: 13, fontWeight: 800, color: TEXTO }}>{t('Link do INOVA')}</div>
+      <div style={{ fontSize: 12, color: MUDO, margin: '4px 0 8px', lineHeight: 1.5 }}>{t('Copie e mande para outra pessoa conhecer o INOVA. Ela cria a própria conta; o seu plano e os seus dados não são compartilhados.')}</div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <code data-testid="meu-plano-link-inova" style={{ flex: '1 1 180px', minWidth: 0, fontSize: 12.5, wordBreak: 'break-all', color: TEXTO }}>{LINK_INOVA}</code>
+        <button type="button" data-testid="meu-plano-copiar-link" style={mini(K.PURPLE_TEXT, K.PURPLE_SOFT)} onClick={copiar}>{ok ? t('Link copiado!') : t('Copiar link')}</button>
+      </div>
+    </div>);
+}
+
 export function MeuPlanoSb({ onClose, onAtualizado, onEscolherPlano }) {
   const { Modal } = K;
   const [d, setD] = useState(null); const [msg, setMsg] = useState(null); const [trab, setTrab] = useState(''); const [link, setLink] = useState(null); const [confirma, setConfirma] = useState(false);
@@ -93,6 +114,7 @@ export function MeuPlanoSb({ onClose, onAtualizado, onEscolherPlano }) {
             {!vigente && <button type="button" data-testid="meu-plano-ver-planos" style={{ ...K.btnPrimary, padding: '9px 14px', fontSize: 13 }} onClick={onEscolherPlano}>{t('Ver planos')}</button>}
             {vigente && !d.cancelamento_solicitado && <button type="button" data-testid="meu-plano-cancelar" disabled={!!trab} style={mini(ERRO, ERRO_BG)} onClick={() => setConfirma(true)}>{trab === 'cancelar' ? t('Enviando...') : t('Solicitar cancelamento')}</button>}
           </div>
+          {vigente && <CopiarLinkInova />}
           {vigente && <div style={{ marginTop: 12 }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" data-testid="meu-plano-upgrade" style={{ ...K.btnPrimary, padding: '9px 14px', fontSize: 13 }} onClick={onEscolherPlano}>{t('Ver planos e trocar de plano')}</button></div>
             <div style={{ fontSize: 12, color: MUDO, marginTop: 8, lineHeight: 1.5 }}>{t('Depois que o pagamento do novo plano for confirmado, nossa equipe cancela o plano {0} para você não pagar duas vezes.', [nomePlano(a.plano)])}</div></div>}

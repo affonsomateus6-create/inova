@@ -40,7 +40,7 @@ const abrirCheckout = S.abrirCheckout;
 
 // ============================================ MEU PLANO ============================================
 // Link público do INOVA (sem conta, sem pagamento, sem dados de ninguém): quem tem plano ativo pode copiar e mandar para outra pessoa conhecer o app.
-export const LINK_INOVA = 'https://inova-blue.vercel.app';
+export const LINK_INOVA = 'https://inova-blue.vercel.app/?cadastro=1';
 function CopiarLinkInova() {
   const [ok, setOk] = useState(false);
   async function copiar() {

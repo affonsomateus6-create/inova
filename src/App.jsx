@@ -6,6 +6,7 @@ import * as GL from './gestaoLoja.js';
 import { limparEmpresa as O_limparEmpresa } from './orcamentos.js';
 import * as ZAP from './whatsappDireto.js';
 import { PALAVRA_VIEWBOX, PALAVRA_LETRAS } from './marcaPalavra.js';
+import { lerBiometria, salvarBiometria, travaAtiva, biometriaDisponivel, registrarBiometria, verificarBiometria, SEGUNDOS_PARA_TRAVAR } from './biometria.js';
 import { vizinhaDaAba, soltou, deslocamento, transparencia, eHorizontal, alvoPodeArrastar } from './gestoAbas.js';
 import { usarKitGestao, BuscaProduto, CampoCategoria, FornecedoresDoProduto, CamposMinMax, minMaxValido, limparMinMax, SeloEstoque, CategoriasView, GiroView, HistoricoVendasView, RetiradasSection, EntradasSection, PagamentoDividido, divisaoInicial, partesDaDivisao } from './GestaoUI.jsx';
 import { usarKitCustos, CustosProducaoView, DespesasFuncionario, ResumoDespesasEquipe, RecebiDeVendas, DespesasEquipeFinanceiro } from './CustosEquipeUI.jsx';
@@ -278,6 +279,18 @@ const APP_CSS = `
         .inova-vazio-ic[data-estado="espera"] { opacity: 0; transform: translate3d(0,22px,0) rotate(-16deg) scale(.7); }
         @media (prefers-reduced-motion: reduce) { .inova-vazio-ic { transition: opacity .2s ease; } .inova-vazio-ic[data-estado="saiu"], .inova-vazio-ic[data-estado="espera"] { transform: none; } }
         /* ===== Barra inferior de vidro (Liquid Glass) ===== */
+        /* ---- VIDRO TRANSPARENTE nos controles que flutuam (busca, notificação, Buscar do leitor, lanterna): mesmo efeito da barra de baixo ---- */
+        .inova-vidro-campo { background: rgba(255,255,255,.55) !important; -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%); border: 1px solid rgba(255,255,255,.7) !important; box-shadow: 0 6px 18px -8px rgba(31,27,51,.22), inset 0 1px 0 rgba(255,255,255,.6); transition: box-shadow .25s ease, border-color .25s ease, background .25s ease; }
+        .inova-vidro-campo:focus { background: rgba(255,255,255,.78) !important; border-color: rgba(139,47,245,.55) !important; box-shadow: 0 8px 22px -8px rgba(139,47,245,.35), inset 0 1px 0 rgba(255,255,255,.7); }
+        .inova-vidro-acao { background-image: none !important; background: rgba(139,47,245,.2) !important; color: var(--k-6b1fd8-text, #6B1FD8) !important; -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%); border: 1px solid rgba(139,47,245,.35) !important; box-shadow: 0 6px 18px -8px rgba(139,47,245,.45), inset 0 1px 0 rgba(255,255,255,.55) !important; text-shadow: 0 1px 0 rgba(255,255,255,.5); }
+        .inova-vidro-acao:active { transform: scale(.97); }
+        .inova-vidro-sobre { background: rgba(255,255,255,.2) !important; -webkit-backdrop-filter: blur(14px) saturate(180%); backdrop-filter: blur(14px) saturate(180%); border: 1px solid rgba(255,255,255,.4) !important; box-shadow: 0 4px 14px rgba(0,0,0,.25); text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+        .inova-vidro-grupo > button, .inova-vidro-grupo > div > button { background: rgba(255,255,255,.16) !important; -webkit-backdrop-filter: blur(14px) saturate(180%); backdrop-filter: blur(14px) saturate(180%); border: 1px solid rgba(255,255,255,.3) !important; box-shadow: 0 4px 14px rgba(0,0,0,.14), inset 0 1px 0 rgba(255,255,255,.35); }
+        .inova-vidro-grupo svg { filter: drop-shadow(0 1px 2px rgba(0,0,0,.28)); }
+        html[data-tema="escuro"] .inova-vidro-campo { background: rgba(255,255,255,.07) !important; border-color: rgba(255,255,255,.1) !important; box-shadow: none; }
+        html[data-tema="escuro"] .inova-vidro-campo:focus { background: rgba(255,255,255,.11) !important; border-color: rgba(167,112,255,.6) !important; box-shadow: 0 0 0 3px rgba(139,47,245,.2); }
+        html[data-tema="escuro"] .inova-vidro-acao { background: rgba(139,47,245,.28) !important; color: #D9C2FF !important; border-color: rgba(167,112,255,.4) !important; text-shadow: none; box-shadow: none !important; }
+        @media (prefers-reduced-transparency: reduce) { .inova-vidro-campo, .inova-vidro-acao, .inova-vidro-sobre, .inova-vidro-grupo > button, .inova-vidro-grupo > div > button { -webkit-backdrop-filter: none; backdrop-filter: none; } }
         .inova-vidro-barra { --nav-fade: rgba(255,255,255,.55); --nav-sep: rgba(31,27,51,.1); background: rgba(255,255,255,.7); border: 1px solid rgba(255,255,255,.5); box-shadow: 0 14px 36px -10px rgba(31,27,51,.3), 0 2px 8px rgba(31,27,51,.08); transition: box-shadow .3s ease; }
         .inova-bolha { background: linear-gradient(180deg, rgba(255,255,255,.96), rgba(244,238,255,.92)); border: 1px solid rgba(255,255,255,.95); box-shadow: inset 0 1.5px 0 #fff, inset 0 -1px 0 rgba(109,40,217,.08), 0 4px 14px rgba(31,27,51,.14); }
         .inova-bolha[data-arrastando="1"] { box-shadow: inset 0 1.5px 0 #fff, 0 10px 28px rgba(31,27,51,.26); }
@@ -347,6 +360,7 @@ function NovixAppInner() {
   const [onbDraft, setOnbDraft, onbDraftLoaded] = useStore('novix-onb-draft', null);
   const [tapOrders, setTapOrders, tapOrdersLoaded] = useStore('novix-tap-orders', []);
   const [funcionarios, setFuncionarios, funcionariosLoaded] = useStore('novix-funcionarios', []);
+  const [valoresOcultos, setValoresOcultos] = useStore('inova-valores-ocultos', false);   // olhinho do Início: esconde faturamento e valores (só no aparelho, escolha da pessoa)
   const [caixas, setCaixas, caixasLoaded] = useStore('novix-caixas', []);   // caixas abertos/fechados (aba Caixa)
   const [progsRobo, setProgsRobo, progsRoboLoaded] = useStore('novix-robo-programacoes', []);   // robô de cobrança: o que está programado
   const [enviosRobo, setEnviosRobo, enviosRoboLoaded] = useStore('novix-robo-envios', []);   // robô de cobrança: mensagens preparadas / enviadas
@@ -355,6 +369,22 @@ function NovixAppInner() {
   const [pedirSenha, setPedirSenha] = useState(null);
   const [recuperando, setRecuperando] = useState(false);
   const atividadeRef = useRef(Date.now());
+  // ---- Face ID / digital: trava de tela deste aparelho (ver biometria.js). Abre travado; volta a travar depois de ~30 s em segundo plano.
+  const [bio, setBio] = useState(() => lerBiometria());
+  const [bioLiberado, setBioLiberado] = useState(false);
+  const [bioDisponivel, setBioDisponivel] = useState(false);
+  const [bioOferta, setBioOferta] = useState(false);
+  const bioSaiuEm = useRef(0);
+  useEffect(() => {   // oferta única, logo depois de entrar: "Ativar Face ID?" (só onde o aparelho tem biometria)
+    let visto = false; try { visto = localStorage.getItem('inova-bio-oferta') === '1'; } catch (e) { /* sem armazenamento */ }
+    if (!bioDisponivel || bio || !account.loggedIn || visto) return;
+    const i = setTimeout(() => setBioOferta(true), 2200); return () => clearTimeout(i);
+  }, [bioDisponivel, bio, account.loggedIn]);
+  useEffect(() => { let vivo = true; biometriaDisponivel().then(v => { if (vivo) setBioDisponivel(v); }); return () => { vivo = false; }; }, []);
+  useEffect(() => {
+    const h = () => { if (document.hidden) { bioSaiuEm.current = Date.now(); } else if (bioSaiuEm.current && Date.now() - bioSaiuEm.current > SEGUNDOS_PARA_TRAVAR * 1000) { setBioLiberado(false); bioSaiuEm.current = 0; } };
+    document.addEventListener('visibilitychange', h); return () => document.removeEventListener('visibilitychange', h);
+  }, []);
   const protecao = useMemo(() => configProtecaoSegura(protecaoRaw), [protecaoRaw]);
   const protAtiva = protecaoAtiva(protecao);
   const trancado = protAtiva && desbloqueadoEm === 0;            // há senha e ela ainda não foi digitada
@@ -366,7 +396,7 @@ function NovixAppInner() {
   const sessaoOk = !gateAtivo || (!!sessao && (sessao.tipo === 'dono' || !!funcAtual));   // funcionário removido/pausado no meio do uso => volta para a entrada (falha FECHADA)
   const ehFunc = !!funcAtual;
   // Funcionário: vale SÓ a permissão dele ("ver valores"). A opção "esconder o Início" da senha do dono é do dono (o funcionário está sempre "trancado" para as áreas protegidas).
-  const ocultarValores = ehFunc ? !funcAtual.verValores : (trancado && protecao.esconderInicio);
+  const ocultarValores = ehFunc ? !funcAtual.verValores : ((trancado && protecao.esconderInicio) || !!valoresOcultos);
   const mv = (x) => (ocultarValores ? '••••' : x);
   // ----- Plano/assinatura: o app só LÊ o que o servidor gravou (window.NOVIX_PLANOS). Sem a ponte = modo local, sem cobrança. -----
   const planosBridge = typeof window !== 'undefined' ? window.NOVIX_PLANOS : null;
@@ -1097,7 +1127,7 @@ function NovixAppInner() {
   };
   const planoCtl = {
     resumo: modoSb ? T('Ver planos, trocar de plano ou cancelar') : !planosBridge ? T('Modo local — sem cobrança') : planoCarregando ? T('Verificando...') : acessoPlano ? `${acessoPlano.plano ? acessoPlano.plano.nome : T('Sem plano')} • ${rotuloStatusAssinatura(acessoPlano.status)}` : T('Não foi possível verificar'),
-    abrir: () => setMeuPlanoAberto(true), admin: modoSb ? ehAdminSb : !!(planosBridge && planoEstado && planoEstado.admin), abrirAdmin: () => (modoSb ? setAdminAssAberto(true) : setAdminPlanosAberto(true)), modoSb,
+    abrir: () => setMeuPlanoAberto(true), trocar: modoSb && account.loggedIn ? () => { setSettingsOpen(false); abrirPlanos(null); } : null, admin: modoSb ? ehAdminSb : !!(planosBridge && planoEstado && planoEstado.admin), abrirAdmin: () => (modoSb ? setAdminAssAberto(true) : setAdminPlanosAberto(true)), modoSb,
   };
   const ctxPlano = { modo: planosBridge ? 'bridge' : 'local', acesso: acessoPlano, assinatura: planoDados ? planoDados.assinatura : null, config: planoDados ? planoDados.config : null, planosLista, bridge: planosBridge };
   function exigirSenha(titulo, acao) { if (trancado) setPedirSenha({ titulo, acao }); else acao(); }
@@ -1259,6 +1289,15 @@ function NovixAppInner() {
   ordemAbasRef.current = NAVVis.map(n => n.id);
   { const i = ordemAbasRef.current.indexOf(tab); const pos = (i < 0 ? 0 : i) * 2 + (selectedClient ? 1 : 0); if (abaPos.current.pos !== pos) abaPos.current = { pos, dir: pos > abaPos.current.pos ? 1 : -1 }; }
 
+  const bioTrava = travaAtiva(bio, account.email, !!account.loggedIn);
+  if (bioTrava && !bioLiberado) {
+    return (<><style>{APP_CSS}</style><TelaBiometria nome={account.nome} onLiberar={() => setBioLiberado(true)} onSair={() => { setBioLiberado(true); sairDaConta(); }} /></>);
+  }
+  const bioCtl = {
+    disponivel: bioDisponivel, ativo: travaAtiva(bio, account.email, !!account.loggedIn),
+    ativar: async () => { const r = await registrarBiometria({ email: account.email, nome: account.nome }); if (r.ok) { setBio(r.bio); setBioLiberado(true); showToast(T('Face ID / digital ativado.')); } else if (r.motivo !== 'cancelado') showToast(T('Não foi possível ativar a biometria neste aparelho.')); return r.ok; },
+    desativar: async () => { const ok = bio ? await verificarBiometria(bio) : true; if (ok) { salvarBiometria(null); setBio(null); showToast(T('Face ID / digital desativado.')); } return ok; },
+  };
   if (!sessaoOk) {
     return (
       <>
@@ -1276,6 +1315,17 @@ function NovixAppInner() {
     <div data-testid="app-shell" data-layout={desktop ? 'desktop' : 'celular'} style={{ fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif", background: 'var(--k-f6f5fc-bg,#F6F5FC)', minHeight: '100vh', color: 'var(--k-1f1b33-text,#1F1B33)', display: desktop ? 'flex' : 'block' }}>
       <style>{APP_CSS}</style>
 
+      {bioOferta && !bio && (
+        <div data-testid="biometria-oferta" role="dialog" aria-label={T('Ativar Face ID / digital')} className="inova-vidro-barra" style={{ position: 'fixed', left: 'max(16px, env(safe-area-inset-left, 0px))', right: 'max(16px, env(safe-area-inset-right, 0px))', top: 'calc(14px + env(safe-area-inset-top, 0px))', margin: '0 auto', maxWidth: 480, zIndex: 90, borderRadius: 22, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12, WebkitBackdropFilter: 'blur(24px) saturate(180%)', backdropFilter: 'blur(24px) saturate(180%)' }}>
+          <span style={{ color: PURPLE_TEXT, display: 'flex' }}><IconeFaceId size={30} /></span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 14.5 }}>{T('Entrar com Face ID / digital?')}</div>
+            <div style={{ fontSize: 12.5, color: 'var(--k-6b6580-text,#6B6580)', lineHeight: 1.4 }}>{T('Abra o INOVA só com o seu rosto ou digital, mais rápido e seguro.')}</div>
+          </div>
+          <button type="button" data-testid="biometria-oferta-agora-nao" onClick={() => { try { localStorage.setItem('inova-bio-oferta', '1'); } catch (e) { /* segue */ } setBioOferta(false); }} style={{ border: 'none', background: 'none', color: 'var(--k-6b6580-text,#6B6580)', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', padding: '8px 6px' }}>{T('Agora não')}</button>
+          <button type="button" data-testid="biometria-oferta-ativar" onClick={async () => { try { localStorage.setItem('inova-bio-oferta', '1'); } catch (e) { /* segue */ } setBioOferta(false); await bioCtl.ativar(); }} style={{ ...btnPrimary, padding: '9px 14px', fontSize: 13 }}>{T('Ativar')}</button>
+        </div>
+      )}
       {toast && (
         <div className="novix-toast" style={{ position: 'fixed', top: 16, left: '50%', transform: 'translateX(-50%)', zIndex: 100, background: 'var(--k-0f6e56-bg,#0F6E56)', color: 'white', padding: '12px 18px', borderRadius: 12, boxShadow: '0 12px 30px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', gap: 10, maxWidth: '90%' }}>
           <div style={{ width: 24, height: 24, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -1285,7 +1335,7 @@ function NovixAppInner() {
         </div>
       )}
 
-      {desktop && <Sidebar NAV={NAVVis} tab={tab} onSelect={irParaAba} alertas={alertas} onSettings={ehFunc ? undefined : () => setSettingsOpen(true)} onSair={gateAtivo ? sairDoAcesso : undefined} modoFunc={ehFunc} nome={ehFunc ? funcAtual.nome : (account.nome || account.email)} bloqueadas={bloqueadasMap} podeBloquear={protAtiva && !trancado} onBloquear={protecaoCtl.bloquear} onTrocarPlano={modoSb && !ehFunc && account.loggedIn ? () => abrirPlanos(null) : undefined} />}
+      {desktop && <Sidebar NAV={NAVVis} tab={tab} onSelect={irParaAba} alertas={alertas} onSettings={ehFunc ? undefined : () => setSettingsOpen(true)} onSair={gateAtivo ? sairDoAcesso : undefined} modoFunc={ehFunc} nome={ehFunc ? funcAtual.nome : (account.nome || account.email)} bloqueadas={bloqueadasMap} podeBloquear={protAtiva && !trancado} onBloquear={protecaoCtl.bloquear} />}
 
       <div className="inova-main" data-testid="area-principal" style={{ flex: 1, minWidth: 0, paddingBottom: desktop ? 0 : 'calc(100px + env(safe-area-inset-bottom, 0px))' }}>
       {!desktop && tab !== 'dashboard' && (
@@ -1323,10 +1373,11 @@ function NovixAppInner() {
                   <div style={{ width: 26, height: 26, borderRadius: 8, background: 'rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><MarcaINOVA size={19} semFundo /></div>
                   <span style={{ fontWeight: 800, fontSize: 16, letterSpacing: '-0.01em' }}>{BRAND}</span>
                 </div>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div className="inova-vidro-grupo" style={{ display: 'flex', gap: 6 }}>
                   <button onClick={() => setSearchOpen(true)} style={{ width: 34, height: 34, borderRadius: 11, border: 'none', background: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
                     <Search size={15} color="white" />
                   </button>
+                  {!ehFunc && <button type="button" data-testid="botao-ocultar-valores" aria-pressed={!!valoresOcultos} aria-label={valoresOcultos ? T('Mostrar valores') : T('Ocultar valores')} title={valoresOcultos ? T('Mostrar valores') : T('Ocultar valores')} onClick={() => setValoresOcultos(v => !v)} style={{ width: 34, height: 34, borderRadius: 11, border: 'none', background: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>{valoresOcultos ? <EyeOff size={15} color="white" /> : <Eye size={15} color="white" />}</button>}
                   {protAtiva && !trancado && <BotaoBloquear cor="white" estilo={{ background: 'rgba(255,255,255,0.12)', borderRadius: 11 }} tamanho={15} aoBloquear={protecaoCtl.bloquear} />}
                   <BotaoTema cor="white" estilo={{ background: 'rgba(255,255,255,0.12)', borderRadius: 11 }} tamanho={15} />
                   <div style={{ position: 'relative' }}>
@@ -1360,7 +1411,7 @@ function NovixAppInner() {
               <button onClick={() => setSaleModal(true)} style={{ width: '100%', background: 'rgb(255, 255, 255)', color: 'rgb(107, 31, 216)', border: 'none', borderRadius: 14, padding: '15px 0', fontWeight: 800, fontSize: 14.5, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, position: 'relative', boxShadow: '0 14px 28px -12px rgba(20,0,60,.6)' }}>
                 <Plus size={17} /> {t('hero.newSale')}
               </button>
-              <button data-testid="abrir-caixa-leitor" onClick={() => usarRecurso('scanner', () => setCaixaAberto(true))} disabled={products.length === 0} style={{ width: '100%', marginTop: 10, background: 'rgba(255,255,255,.16)', color: 'white', border: '1.5px solid rgba(255,255,255,.45)', borderRadius: 14, padding: '12px 0', fontWeight: 700, fontSize: 13.5, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, position: 'relative', opacity: products.length === 0 ? 0.55 : 1, fontFamily: 'inherit' }}>
+              <button data-testid="abrir-caixa-leitor" className="inova-vidro-sobre" onClick={() => usarRecurso('scanner', () => setCaixaAberto(true))} disabled={products.length === 0} style={{ width: '100%', marginTop: 10, background: 'rgba(255,255,255,.16)', color: 'white', border: '1.5px solid rgba(255,255,255,.45)', borderRadius: 14, padding: '12px 0', fontWeight: 700, fontSize: 13.5, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, position: 'relative', opacity: products.length === 0 ? 0.55 : 1, fontFamily: 'inherit' }}>
                 <IconeBarras size={17} /> {T('Venda com leitor de código de barras')}
               </button>
               <button data-testid="abrir-historico-vendas" onClick={() => { setTab('produtos'); setProdVisao('vendas'); }} style={{ width: '100%', marginTop: 10, background: 'transparent', color: 'white', border: 'none', padding: '8px 0 0', fontWeight: 700, fontSize: 13, cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 3 }}>
@@ -1490,7 +1541,7 @@ function NovixAppInner() {
             <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
               <div style={{ flex: '1 1 220px', position: 'relative' }}>
                 <Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-                <input value={search} onChange={e => setSearch(e.target.value)} placeholder={T('Buscar por nome ou telefone...')} style={{ ...inputStyle, paddingLeft: 34 }} />
+                <input className="inova-vidro-campo" value={search} onChange={e => setSearch(e.target.value)} placeholder={T('Buscar por nome ou telefone...')} style={{ ...inputStyle, paddingLeft: 34 }} />
               </div>
               {!ehFunc && <button data-testid="limite-padrao-abrir" style={btnGhost} onClick={() => setLimitePadraoModal(true)}>{T('Limite de fiado')}{Number(settings.limiteFiadoPadrao) > 0 ? ` · ${brl(Number(settings.limiteFiadoPadrao))}` : ''}</button>}
               <button style={btnPrimary} onClick={() => setClientModal({})}><Plus size={15} style={{ verticalAlign: -3, marginRight: 4 }} />{T('Cliente')}</button>
@@ -1596,7 +1647,7 @@ function NovixAppInner() {
             <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
               <div style={{ flex: '1 1 220px', position: 'relative' }}>
                 <Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-                <input value={productSearch} onChange={e => setProductSearch(e.target.value)} placeholder={T('Buscar por nome, código, categoria, marca ou local...')} data-testid="produto-busca" style={{ ...inputStyle, paddingLeft: 34 }} />
+                <input className="inova-vidro-campo" value={productSearch} onChange={e => setProductSearch(e.target.value)} placeholder={T('Buscar por nome, código, categoria, marca ou local...')} data-testid="produto-busca" style={{ ...inputStyle, paddingLeft: 34 }} />
               </div>
               <button style={btnGhost} onClick={() => usarRecurso('etiquetas', () => setCodigosView({ aba: 'etiquetas', n: Date.now() }))} disabled={products.length === 0}><Tag size={15} style={{ verticalAlign: -3, marginRight: 4 }} />{T('Etiquetas')}</button>
               <button style={btnPrimary} onClick={() => setProductModal({})}><Plus size={15} style={{ verticalAlign: -3, marginRight: 4 }} />{T('Produto')}</button>
@@ -1891,7 +1942,7 @@ function NovixAppInner() {
         </div>
       </div>
       </div>
-      {!desktop && <BottomNav NAV={NAVVis} tab={tab} onSelect={irParaAba} alertas={alertas} bloqueadas={bloqueadasMap} onSettings={ehFunc ? undefined : () => setSettingsOpen(true)} onSair={ehFunc ? sairDoAcesso : undefined} modoFunc={ehFunc} onTrocarPlano={modoSb && !ehFunc && account.loggedIn ? () => abrirPlanos(null) : undefined} />}
+      {!desktop && <BottomNav NAV={NAVVis} tab={tab} onSelect={irParaAba} alertas={alertas} bloqueadas={bloqueadasMap} onSettings={ehFunc ? undefined : () => setSettingsOpen(true)} onSair={ehFunc ? sairDoAcesso : undefined} modoFunc={ehFunc} />}
 
       {limitePadraoModal && !ehFunc && <LimitePadraoForm atual={settings.limiteFiadoPadrao} onSave={(v) => { setSettings({ ...settings, limiteFiadoPadrao: v }); setLimitePadraoModal(false); showToast(v > 0 ? T('Limite padrão de fiado: {0}.', [brl(v)]) : T('Limite padrão de fiado removido.')); }} onClose={() => setLimitePadraoModal(false)} />}
       {clientModal && (
@@ -1977,6 +2028,7 @@ function NovixAppInner() {
           onExportar={() => usarRecurso('exportar_dados', () => exigirSenha(T('Exportar dados'), exportarDados))}
           onTrocarConta={() => { setSettingsOpen(false); sairDaConta(); }}
           planoCtl={planoCtl}
+          bioCtl={bioCtl}
           recursoCtl={{ pode: podeUsar, plano: (id) => NOME_PLANO[planoMinimoDoRecurso(id)] || NOME_PLANO.avancado, abrir: (id) => abrirPlanos(id) }}
           onAtualizarFoto={(e) => {
             const file = e.target.files[0];
@@ -3040,7 +3092,7 @@ function ContasModule({ contasPagar, setContasPagar, recebiveis, setRecebiveis, 
     <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
       <div style={{ flex: 1, minWidth: 160, position: 'relative' }}>
         <Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-        <input value={busca} onChange={e => { setBusca(e.target.value); setLimite(15); }} placeholder={T('Buscar...')} style={{ ...inputStyle, paddingLeft: 34 }} />
+        <input className="inova-vidro-campo" value={busca} onChange={e => { setBusca(e.target.value); setLimite(15); }} placeholder={T('Buscar...')} style={{ ...inputStyle, paddingLeft: 34 }} />
       </div>
       <select style={{ ...inputStyle, width: 'auto', background: 'var(--k-white-bg,white)' }} value={fStatus} onChange={e => { setFStatus(e.target.value); setLimite(15); }}>{opcoes.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
       {comCat && <select style={{ ...inputStyle, width: 'auto', background: 'var(--k-white-bg,white)' }} value={fCat} onChange={e => { setFCat(e.target.value); setLimite(15); }}><option value="todas">{T('Todas as categorias')}</option>{CATEGORIAS_DESPESA.map(c => <option key={c} value={c}>{T(c)}</option>)}</select>}
@@ -3413,7 +3465,7 @@ function FornecedoresModule({ fornecedores, setFornecedores, pedidos, setPedidos
           <button style={{ ...btnPrimary, width: '100%', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }} disabled={fornecedores.length === 0} onClick={() => setModal({ tipo: 'pedido' })}><Plus size={16} /> {T('Novo pedido')}</button>
           {fornecedores.length === 0 && <div style={{ fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)', marginBottom: 12 }}>{T('Cadastre ao menos um fornecedor para criar pedidos.')}</div>}
           <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 150, position: 'relative' }}><Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} /><input value={busca} onChange={e => { setBusca(e.target.value); setLimite(15); }} placeholder={T('Buscar fornecedor ou produto...')} style={{ ...inputStyle, paddingLeft: 34 }} /></div>
+            <div style={{ flex: 1, minWidth: 150, position: 'relative' }}><Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} /><input className="inova-vidro-campo" value={busca} onChange={e => { setBusca(e.target.value); setLimite(15); }} placeholder={T('Buscar fornecedor ou produto...')} style={{ ...inputStyle, paddingLeft: 34 }} /></div>
             <select style={{ ...inputStyle, width: 'auto', background: 'var(--k-white-bg,white)' }} value={fStatus} onChange={e => { setFStatus(e.target.value); setLimite(15); }}>
               {[['todos', T('Todos')], ['abertos', T('Em aberto')], ['hoje', T('Entrega hoje')], ['atrasado', T('Atrasados')], ['parcial', T('Parciais')], ['entregue', T('Entregues')], ['cancelado', T('Cancelados')]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
@@ -3458,7 +3510,7 @@ function FornecedoresModule({ fornecedores, setFornecedores, pedidos, setPedidos
       {sub === 'fornecedores' && (
         <>
           <button style={{ ...btnPrimary, width: '100%', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }} onClick={() => setModal({ tipo: 'forn', data: {} })}><Plus size={16} /> {T('Novo fornecedor')}</button>
-          <div style={{ position: 'relative', marginBottom: 12 }}><Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} /><input value={busca} onChange={e => setBusca(e.target.value)} placeholder={T('Buscar fornecedor...')} style={{ ...inputStyle, paddingLeft: 34 }} /></div>
+          <div style={{ position: 'relative', marginBottom: 12 }}><Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} /><input className="inova-vidro-campo" value={busca} onChange={e => setBusca(e.target.value)} placeholder={T('Buscar fornecedor...')} style={{ ...inputStyle, paddingLeft: 34 }} /></div>
           {listaForn.length === 0 ? <EmptyState titulo={fornecedores.length === 0 ? T('Nenhum fornecedor cadastrado') : T('Nada encontrado')} texto={T('Cadastre seus fornecedores para registrar pedidos, entregas e acompanhar quanto você deve a cada um.')} acao={fornecedores.length === 0 ? T('Cadastrar fornecedor') : null} onAcao={() => setModal({ tipo: 'forn', data: {} })} /> : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {listaForn.map(f => {
@@ -5862,6 +5914,26 @@ const I18N_TXT = {
     "Últimas rodadas": "Latest runs",
     "{0} mensagem(ns) · {1} enviada(s)": "{0} message(s) · {1} sent",
     "Faturamento do mês": "Monthly revenue",
+    "Entrar com Face ID / digital": "Sign in with Face ID / fingerprint",
+    "Entrar com Face ID / digital?": "Sign in with Face ID / fingerprint?",
+    "Ativado": "On",
+    "Desativado": "Off",
+    "Face ID / digital ativado.": "Face ID / fingerprint turned on.",
+    "Face ID / digital desativado.": "Face ID / fingerprint turned off.",
+    "Não foi possível ativar a biometria neste aparelho.": "Could not turn on biometrics on this device.",
+    "Não foi possível confirmar. Toque para tentar de novo.": "Could not confirm. Tap to try again.",
+    "INOVA bloqueado": "INOVA locked",
+    "Olá, {0}. Confirme que é você para entrar.": "Hi, {0}. Confirm it's you to continue.",
+    "Confirme que é você para entrar.": "Confirm it's you to continue.",
+    "Usar Face ID / digital": "Use Face ID / fingerprint",
+    "Confirmando...": "Confirming...",
+    "Sair e entrar com e-mail e senha": "Sign out and use email and password",
+    "Ativar Face ID / digital": "Turn on Face ID / fingerprint",
+    "Abra o INOVA só com o seu rosto ou digital, mais rápido e seguro.": "Open INOVA with just your face or fingerprint, faster and safer.",
+    "Agora não": "Not now",
+    "Ativar": "Turn on",
+    "Ocultar valores": "Hide amounts",
+    "Mostrar valores": "Show amounts",
     "vs. mesmo período do mês anterior ({0})": "vs. same period last month ({0})",
     "Sem vendas no mês anterior para comparar.": "No sales last month to compare.",
     "Nenhuma venda neste mês ainda.": "No sales this month yet.",
@@ -7767,6 +7839,26 @@ const I18N_TXT = {
     "Últimas rodadas": "Últimas rondas",
     "{0} mensagem(ns) · {1} enviada(s)": "{0} mensaje(s) · {1} enviado(s)",
     "Faturamento do mês": "Facturación del mes",
+    "Entrar com Face ID / digital": "Entrar con Face ID / huella",
+    "Entrar com Face ID / digital?": "¿Entrar con Face ID / huella?",
+    "Ativado": "Activado",
+    "Desativado": "Desactivado",
+    "Face ID / digital ativado.": "Face ID / huella activado.",
+    "Face ID / digital desativado.": "Face ID / huella desactivado.",
+    "Não foi possível ativar a biometria neste aparelho.": "No se pudo activar la biometría en este dispositivo.",
+    "Não foi possível confirmar. Toque para tentar de novo.": "No se pudo confirmar. Toca para intentar de nuevo.",
+    "INOVA bloqueado": "INOVA bloqueado",
+    "Olá, {0}. Confirme que é você para entrar.": "Hola, {0}. Confirma que eres tú para entrar.",
+    "Confirme que é você para entrar.": "Confirma que eres tú para entrar.",
+    "Usar Face ID / digital": "Usar Face ID / huella",
+    "Confirmando...": "Confirmando...",
+    "Sair e entrar com e-mail e senha": "Salir y entrar con correo y contraseña",
+    "Ativar Face ID / digital": "Activar Face ID / huella",
+    "Abra o INOVA só com o seu rosto ou digital, mais rápido e seguro.": "Abre INOVA solo con tu rostro o huella, más rápido y seguro.",
+    "Agora não": "Ahora no",
+    "Ativar": "Activar",
+    "Ocultar valores": "Ocultar valores",
+    "Mostrar valores": "Mostrar valores",
     "vs. mesmo período do mês anterior ({0})": "vs. el mismo período del mes anterior ({0})",
     "Sem vendas no mês anterior para comparar.": "Sin ventas el mes anterior para comparar.",
     "Nenhuma venda neste mês ainda.": "Aún no hay ventas este mes.",
@@ -9390,7 +9482,7 @@ const itemLateral = (ativo) => ({
 });
 
 // ---------------- Computador: menu na esquerda ----------------
-function Sidebar({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, nome, bloqueadas = {}, podeBloquear, onBloquear, onTrocarPlano }) {
+function Sidebar({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, nome, bloqueadas = {}, podeBloquear, onBloquear }) {
   const { efetivo, alternar } = useTema();
   const escuro = efetivo === 'escuro';
   return (
@@ -9418,11 +9510,6 @@ function Sidebar({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, no
         })()}
       </nav>
       <div style={{ borderTop: '1px solid var(--k-f0eefa-line,#F0EEFA)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
-        {onTrocarPlano && (
-          <button type="button" data-testid="botao-trocar-plano" className="inova-nav-item" onClick={onTrocarPlano} style={{ ...itemLateral(false), color: PURPLE_TEXT, fontWeight: 800 }}>
-            <RotateCcw size={18} /> <span>{T('Trocar de plano')}</span>
-          </button>
-        )}
         {podeBloquear && (
           <button type="button" data-testid="botao-bloquear" className="inova-nav-item" onClick={onBloquear} style={itemLateral(false)}>
             <Lock size={18} /> <span>{T('Bloquear agora')}</span>
@@ -9480,7 +9567,7 @@ function EstadoVazio({ icones, titulo, texto, botao, onBotao, exemplos, testid =
 // Sem bibliotecas: molas próprias (rAF) animando só transform/opacity; sem animação para quem pede "menos movimento".
 const NAV_ITEM_W = 84, NAV_BOLHA_W = 76, NAV_PAD = 6;
 const mola = (pos, vel, alvo, k, c, dt) => { const a = -k * (pos - alvo) - c * vel; const v = vel + a * dt; return [pos + v * dt, v]; };
-function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, bloqueadas = {}, onTrocarPlano }) {
+function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, bloqueadas = {} }) {
   const ref = useRef(null), bolhaRef = useRef(null), cloneRef = useRef(null);
   const primeiraVez = useRef(true);
   const [borda, setBorda] = useState({ esq: false, dir: true });
@@ -9496,7 +9583,12 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
   const quadro = (t0) => {
     const s = f.current; const agora = t0 || performance.now(); const dt = Math.min(0.032, ((agora - (s.t || agora)) / 1000) || 0.016); s.t = agora;
     if (s.arrasto) {   // chegou na ponta da barra com o dedo: rola a barra junto
-      const el = ref.current, r = el && el.getBoundingClientRect(); if (el && r) { const px = s.arrasto.clientX; const v = px < r.left + 44 ? -7 : px > r.right - 44 ? 7 : 0; if (v) { el.scrollLeft += v; seguirDedo(); } }
+      // Só rola a barra se o dedo FICAR encostado na ponta (zona de 26px, depois de ~0,35 s) e devagar, proporcional ao quanto encostou.
+      // Antes rolava rápido numa zona de 44px e a bolha "fugia" para longe de onde o dedo estava.
+      const el = ref.current, r = el && el.getBoundingClientRect(); if (el && r) {
+        const px = s.arrasto.clientX, ZONA = 26; const fundo = px < r.left + ZONA ? -(1 - (px - r.left) / ZONA) : px > r.right - ZONA ? (1 - (r.right - px) / ZONA) : 0;
+        if (!fundo) { s.zonaDesde = 0; } else { if (!s.zonaDesde) s.zonaDesde = agora; if (agora - s.zonaDesde > 350) { const v = Math.sign(fundo) * (1 + 2.5 * Math.min(1, Math.abs(fundo))); el.scrollLeft += v; seguirDedo(); } }
+      }
     } else { [s.x, s.vx] = mola(s.x, s.vx, s.tx, 400, 30, dt); }
     [s.s, s.vs] = mola(s.s, s.vs, s.ts, 400, 30, dt);
     pinta();
@@ -9553,7 +9645,7 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
   const aoSoltar = (e) => {
     const s = f.current; s.pre = null;
     if (!s.arrasto) return;
-    s.arrasto = null; setArrastando(false); s.bloqueiaClique = true; setTimeout(() => { s.bloqueiaClique = false; }, 60);
+    s.arrasto = null; s.zonaDesde = 0; setArrastando(false); s.bloqueiaClique = true; setTimeout(() => { s.bloqueiaClique = false; }, 60);
     try { document.documentElement.classList.remove('inova-nav-arrasto'); } catch (er) { /* sem DOM */ }
     assentar(s.sob, { animar: true }); medir();
   };
@@ -9574,16 +9666,11 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
           <feDisplacementMap in="SourceGraphic" in2="mapa" scale="9" xChannelSelector="R" yChannelSelector="G" />
         </filter></defs></svg>
       <div style={{ display: 'flex', alignItems: 'stretch' }}>
-{(onSettings || onSair || onTrocarPlano) && (
+{(onSettings || onSair) && (
           <div style={{ flex: '0 0 auto', display: 'flex', alignItems: 'center', padding: '4px 2px 4px 6px', borderRight: '1px solid var(--nav-sep, rgba(31,27,51,.1))' }}>
             <button type="button" data-testid={modoFunc ? 'botao-sair-acesso' : 'botao-config'} aria-label={modoFunc ? T('Sair') : T('Configurações')} onClick={modoFunc ? onSair : onSettings} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, border: 'none', background: 'none', padding: '9px 10px 7px', cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5, fontWeight: 700, color: 'var(--k-8a84a0-text,#8A84A0)', minWidth: 56 }}>
               {modoFunc ? <LogOut size={21} /> : <Menu size={22} data-testid="icone-menu" />}<span>{modoFunc ? T('Sair') : T('Ajustes')}</span>
             </button>
-            {onTrocarPlano && (
-              <button type="button" data-testid="botao-trocar-plano" aria-label={T('Trocar de plano')} onClick={onTrocarPlano} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, border: 'none', background: 'none', padding: '9px 8px 7px', cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5, fontWeight: 800, color: PURPLE_TEXT, minWidth: 56 }}>
-                <RotateCcw size={21} /><span>{T('Trocar plano')}</span>
-              </button>
-            )}
           </div>)}
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
         <div ref={ref} onScroll={medir} onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onClickCapture={(e) => { if (f.current.bloqueiaClique) { e.preventDefault(); e.stopPropagation(); } }} className="nav-scroll" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'relative', display: 'flex', overflowX: 'auto', padding: '4px ' + NAV_PAD + 'px', touchAction: 'pan-y', userSelect: 'none', WebkitUserSelect: 'none' }}>
@@ -10539,7 +10626,7 @@ function AdminClientes({ bridge }) {
   return (
     <div data-testid="admin-clientes">
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-        <input data-testid="admin-busca" style={{ ...inputStyle, flex: '2 1 160px' }} placeholder="Buscar por e-mail ou código" value={busca} onChange={e => setBusca(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') recarregar(); }} />
+        <input className="inova-vidro-campo" data-testid="admin-busca" style={{ ...inputStyle, flex: '2 1 160px' }} placeholder="Buscar por e-mail ou código" value={busca} onChange={e => setBusca(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') recarregar(); }} />
         <select data-testid="admin-filtro-status" style={{ ...inputStyle, flex: '1 1 120px' }} value={status} onChange={e => setStatus(e.target.value)}><option value="">Todos os status</option>{['ativa', 'em_atraso', 'cancelada', 'pausada', 'encerrada', 'sem_assinatura'].map(s => <option key={s} value={s}>{s}</option>)}</select>
         <button type="button" data-testid="admin-buscar" style={btnPrimary} onClick={recarregar}>Buscar</button>
       </div>
@@ -11074,7 +11161,7 @@ function CofreModule({ escopo, vinculos, senhaAtiva, onProteger, notify }) {
         <button type="button" data-testid="cofre-nova-pasta" style={{ ...cofreMini, borderRadius: 999, whiteSpace: 'nowrap' }} onClick={() => setPastaModal({})}>+ {T('Nova pasta')}</button>
       </div>
       {pastaAtual && !pastaAtual.padrao && <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}><button type="button" data-testid="cofre-renomear-pasta" style={cofreMini} onClick={() => setPastaModal(pastaAtual)}>{T('Renomear pasta')}</button><button type="button" data-testid="cofre-excluir-pasta" style={{ ...cofreMini, color: PC.erro }} onClick={() => apagarPasta(pastaAtual)}>{T('Excluir pasta')}</button></div>}
-      <div style={{ position: 'relative', marginBottom: 10 }}><Search size={15} style={{ position: 'absolute', left: 11, top: 12, color: PC.mut }} /><input data-testid="cofre-busca" style={{ ...inputStyle, paddingLeft: 34 }} placeholder={T('Buscar por nome, observação ou valor')} value={busca} onChange={e => setBusca(e.target.value)} /></div>
+      <div style={{ position: 'relative', marginBottom: 10 }}><Search size={15} style={{ position: 'absolute', left: 11, top: 12, color: PC.mut }} /><input className="inova-vidro-campo" data-testid="cofre-busca" style={{ ...inputStyle, paddingLeft: 34 }} placeholder={T('Buscar por nome, observação ou valor')} value={busca} onChange={e => setBusca(e.target.value)} /></div>
       {lista.length === 0 && <div data-testid="cofre-vazio" style={{ textAlign: 'center', color: PC.mut, padding: '30px 10px', fontSize: 13.5 }}>{busca ? T('Nenhum documento encontrado.') : pastaId === 'lixeira' ? T('A lixeira está vazia.') : T('Nenhum documento aqui ainda. Toque em "Adicionar documento".')}</div>}
       {lista.map((d, idx) => { const v = cofreVence(d, hoje); const pasta = pastas.find(p => p.id === d.pastaId); return (
         <div key={d.id} data-testid="cofre-doc" data-nome={d.nome} className="inova-surgir inova-card-hover" style={{ '--i': Math.min(idx, 8), border: '1px solid ' + PC.linha, borderRadius: 12, padding: '10px 12px', marginBottom: 8, background: PC.surf }}>
@@ -11611,7 +11698,7 @@ function RoboForm({ data, clients, sales, payments, settings, account, onSave, o
         </select>
       </Field>
       {f.quem === 'escolher' && <div style={{ marginBottom: 14 }}>
-        <input data-testid="robo-f-busca" style={{ ...inputStyle, marginBottom: 8 }} placeholder={T('Buscar cliente')} value={busca} onChange={e => setBusca(e.target.value)} />
+        <input className="inova-vidro-campo" data-testid="robo-f-busca" style={{ ...inputStyle, marginBottom: 8 }} placeholder={T('Buscar cliente')} value={busca} onChange={e => setBusca(e.target.value)} />
         <div style={{ maxHeight: 170, overflowY: 'auto', border: '1px solid ' + PC.linha, borderRadius: 12, padding: '4px 10px' }}>
           {lista.length === 0 && <div style={{ fontSize: 12.5, color: PC.mut, padding: '8px 0' }}>{T('Nenhum cliente encontrado.')}</div>}
           {lista.map(c => <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 0', fontSize: 13.5, color: PC.txt, cursor: 'pointer' }}>
@@ -11902,6 +11989,36 @@ function MarcaINOVA({ size = 34, semFundo = false, titulo, style, cor = MARCA_RO
   );
 }
 // MARCA-INOVA-END
+
+// ---------------- Face ID / digital ----------------
+function IconeFaceId({ size = 22, strokeWidth = 1.75, color = 'currentColor' }) {
+  return (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M3 8V6a3 3 0 0 1 3-3h2M16 3h2a3 3 0 0 1 3 3v2M21 16v2a3 3 0 0 1-3 3h-2M8 21H6a3 3 0 0 1-3-3v-2" /><path d="M9 9.5v1.2M15 9.5v1.2M12 9.5v3.2h-1" /><path d="M8.8 15.5c.8.9 1.9 1.4 3.2 1.4s2.4-.5 3.2-1.4" /></svg>);
+}
+function TelaBiometria({ nome, onLiberar, onSair }) {
+  const [erro, setErro] = useState('');
+  const [lendo, setLendo] = useState(false);
+  const pedir = async () => {
+    if (lendo) return; setLendo(true); setErro('');
+    const b = lerBiometria();
+    const ok = b ? await verificarBiometria(b) : true;
+    setLendo(false);
+    if (ok) onLiberar(); else setErro(T('Não foi possível confirmar. Toque para tentar de novo.'));
+  };
+  useEffect(() => { const i = setTimeout(pedir, 350); return () => clearTimeout(i); }, []);
+  return (
+    <div data-testid="tela-biometria" role="dialog" aria-modal="true" aria-label={T('INOVA bloqueado')} style={{ position: 'fixed', inset: 0, zIndex: 400, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, padding: '24px max(24px, env(safe-area-inset-left, 0px))', background: 'linear-gradient(160deg, #6B1FD8 0%, #3B0F8C 100%)', color: 'white', textAlign: 'center', fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
+      <div style={{ width: 84, height: 84, borderRadius: 28, display: 'flex', alignItems: 'center', justifyContent: 'center' }} className="inova-vidro-sobre"><MarcaINOVA size={46} semFundo /></div>
+      <div style={{ fontWeight: 800, fontSize: 24, letterSpacing: '-0.02em' }}>{T('INOVA bloqueado')}</div>
+      <div style={{ fontSize: 14, opacity: 0.85, maxWidth: 280, lineHeight: 1.5 }}>{nome ? T('Olá, {0}. Confirme que é você para entrar.', [String(nome).split(' ')[0]]) : T('Confirme que é você para entrar.')}</div>
+      <button type="button" data-testid="biometria-desbloquear" onClick={pedir} disabled={lendo} className="inova-vidro-sobre" style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, color: 'white', borderRadius: 999, padding: '15px 26px', fontWeight: 800, fontSize: 15.5, cursor: 'pointer', fontFamily: 'inherit', opacity: lendo ? 0.7 : 1 }}>
+        <IconeFaceId size={24} /> {lendo ? T('Confirmando...') : T('Usar Face ID / digital')}
+      </button>
+      {erro && <div data-testid="biometria-erro" role="alert" style={{ fontSize: 13, background: 'rgba(0,0,0,.25)', borderRadius: 12, padding: '8px 14px', maxWidth: 300 }}>{erro}</div>}
+      <button type="button" data-testid="biometria-sair" onClick={onSair} style={{ marginTop: 18, border: 'none', background: 'none', color: 'white', textDecoration: 'underline', textUnderlineOffset: 3, fontWeight: 600, fontSize: 13.5, cursor: 'pointer', fontFamily: 'inherit', opacity: 0.9 }}>{T('Sair e entrar com e-mail e senha')}</button>
+    </div>
+  );
+}
 
 function SplashScreen() {
   const { t } = useI18n();
@@ -12311,7 +12428,7 @@ function SairDeTodosModal({ onConfirmar, onClose }) {
   );
 }
 
-function SettingsScreen({ account, contaCtl, settings, setSettings, lang, setLang, onSalvarNegocio, onSalvarInfinitePay, protecaoCtl, acessoCtl, navAcesso, onExportar, onTrocarConta, planoCtl, recursoCtl, onAtualizarFoto, onRemoverFoto, onSair, onClose }) {
+function SettingsScreen({ account, contaCtl, settings, setSettings, lang, setLang, onSalvarNegocio, onSalvarInfinitePay, protecaoCtl, acessoCtl, navAcesso, onExportar, onTrocarConta, planoCtl, bioCtl, recursoCtl, onAtualizarFoto, onRemoverFoto, onSair, onClose }) {
   const { t } = useI18n();
   const [pixCopiado, setPixCopiado] = useState(false);
   const [contaModal, setContaModal] = useState(null);
@@ -12517,6 +12634,7 @@ function SettingsScreen({ account, contaCtl, settings, setSettings, lang, setLan
               <div style={{ height: 1, background: 'var(--k-f0eefa-line,#F0EEFA)', margin: '16px 0' }} />
               <div data-testid="config-plano-atual" style={{ fontWeight: 800, fontSize: 16, marginBottom: 12 }}>{nomePlanoAtual}</div>
               <button type="button" data-testid="config-meu-plano" onClick={planoCtl.abrir} style={{ ...btnPrimary, width: '100%', padding: '14px 18px', fontSize: 15 }}>{temPlanoPago ? T('Meu plano') : T('Conheça nossos planos')}</button>
+              {planoCtl.trocar && <button type="button" data-testid="config-trocar-plano" onClick={planoCtl.trocar} style={{ ...btnGhost, width: '100%', padding: '13px 18px', fontSize: 15, marginTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><RotateCcw size={17} /> {T('Trocar de plano')}</button>}
             </div>
 
             <Grupo titulo={T('Conta')}>
@@ -12531,6 +12649,8 @@ function SettingsScreen({ account, contaCtl, settings, setSettings, lang, setLan
             </Grupo>
             <Grupo titulo={T('Equipe e segurança')}>
               <Linha id="equipe" icone={ShieldCheck} rotulo={T('Senha do dono e equipe')} rec="equipe" />
+              {bioCtl && bioCtl.disponivel && <Linha id="biometria" testid="config-item-biometria" icone={IconeFaceId} rotulo={T('Entrar com Face ID / digital')} ir={() => (bioCtl.ativo ? bioCtl.desativar() : bioCtl.ativar())}
+                direita={<span data-testid="biometria-estado" style={{ fontSize: 11.5, fontWeight: 800, color: bioCtl.ativo ? 'var(--k-0f6e56-text,#0F6E56)' : 'var(--k-a39dba-text,#A39DBA)' }}>{bioCtl.ativo ? T('Ativado') : T('Desativado')}</span>} />}
             </Grupo>
             <Grupo titulo={T('Aplicativo')}>
               <Linha id="aparencia" icone={Palette} rotulo={T('Aparência')} />
@@ -12696,7 +12816,7 @@ function GlobalSearch({ clients, products, onAbrirCliente, onAbrirProduto, onClo
     <Modal title={T('Buscar')} onClose={onClose} wide>
       <div style={{ position: 'relative', marginBottom: 16 }}>
         <Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-        <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={T('Buscar cliente, telefone, produto ou código...')} style={{ ...inputStyle, paddingLeft: 34 }} />
+        <input className="inova-vidro-campo" autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={T('Buscar cliente, telefone, produto ou código...')} style={{ ...inputStyle, paddingLeft: 34 }} />
       </div>
 
       {!termo && <div style={{ textAlign: 'center', padding: 30, color: 'var(--k-a39dba-text,#A39DBA)', fontSize: 13 }}>{T('Comece a digitar para buscar em clientes e produtos.')}</div>}

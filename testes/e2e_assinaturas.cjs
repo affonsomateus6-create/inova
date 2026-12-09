@@ -139,8 +139,9 @@ const abrirMeuPlano = async (p) => { await abrirConfig(p); await tid(p, 'config-
   check((await tid(p2, 'acesso-subtitulo').innerText()).includes('faz parte de um plano superior'), 'a tela de planos explica por que a pessoa chegou ali (recurso de plano superior)');
   await tid(p2, 'acesso-fechar').click(); await tid(p2, 'tela-planos').waitFor({ state: 'detached' }); check(true, 'a seta ← fecha a tela de planos e volta ao app');
   // ---- botão "Trocar de plano" ao lado das funções + leitor de código de barras só a partir do Médio ----
-  check((await tid(p2, 'botao-trocar-plano').count()) === 1, 'ao lado das funções (menu) há o botão "Trocar de plano"');
-  await tid(p2, 'botao-trocar-plano').click(); await tid(p2, 'tela-planos').waitFor(); check((await tid(p2, 'acesso-atual-inicial').count()) === 1 && (await tid(p2, 'acesso-assinar-medio').count()) === 1, '"Trocar de plano" abre a tela de planos (plano atual marcado, Médio e Avançado para escolher)');
+  check((await tid(p2, 'botao-trocar-plano').count()) === 0, 'o botão "Trocar de plano" saiu do menu de baixo');
+  await abrirConfig(p2); check((await tid(p2, 'config-trocar-plano').count()) === 1, 'em Configurações há o botão "Trocar de plano"');
+  await tid(p2, 'config-trocar-plano').click(); await tid(p2, 'tela-planos').waitFor(); check((await tid(p2, 'acesso-atual-inicial').count()) === 1 && (await tid(p2, 'acesso-assinar-medio').count()) === 1, '"Trocar de plano" abre a tela de planos (plano atual marcado, Médio e Avançado para escolher)');
   await tid(p2, 'acesso-fechar').click(); await tid(p2, 'tela-planos').waitFor({ state: 'detached' });
   await p2.locator('[data-nav-id="produtos"]').first().click(); await tid(p2, 'hub-escanear').waitFor();
   await tid(p2, 'hub-escanear').click(); await tid(p2, 'tela-planos').waitFor();

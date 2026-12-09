@@ -213,7 +213,7 @@ function AbaClientes({ onErro }) {
   const sel = { ...inputStyle, background: 'var(--k-white-bg,white)' };
   return (
     <div data-testid="admin-clientes">
-      <input data-testid="adm-busca" style={{ ...inputStyle, marginBottom: 8 }} placeholder={t('Buscar por nome, telefone ou e-mail')} value={f.busca} onChange={(e) => mudar('busca', e.target.value)} />
+      <input className="inova-vidro-campo" data-testid="adm-busca" style={{ ...inputStyle, marginBottom: 8 }} placeholder={t('Buscar por nome, telefone ou e-mail')} value={f.busca} onChange={(e) => mudar('busca', e.target.value)} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 8, marginBottom: 10 }}>
         <select data-testid="adm-f-plano" style={sel} value={f.plano} onChange={(e) => mudar('plano', e.target.value)}><option value="">{t('Todos os planos')}</option><option value="inicial">{t('Inicial')}</option><option value="medio">{t('Médio')}</option><option value="avancado">{t('Avançado')}</option></select>
         <select data-testid="adm-f-situacao" style={sel} value={f.situacao} onChange={(e) => mudar('situacao', e.target.value)}><option value="">{t('Todas as situações')}</option>{Object.keys(SITUACAO).map((k) => <option key={k} value={k}>{SITUACAO[k]()[0]}</option>)}</select>

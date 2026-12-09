@@ -203,7 +203,7 @@ export function BoletosModule({ boletos, setBoletos, contasPagar, setContasPagar
         {FILTROS.map(([id, rot]) => <button key={id} type="button" data-testid={'boleto-filtro-' + id} aria-pressed={filtro === id} onClick={() => setFiltro(id)} style={{ border: 'none', borderRadius: 999, padding: '7px 12px', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', whiteSpace: 'nowrap', background: filtro === id ? K.PURPLE : SUAVE, color: filtro === id ? 'white' : 'var(--k-6b6580-text,#6B6580)' }}>{rot}</button>)}
       </div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-        <input data-testid="boleto-busca" style={{ ...K.inputStyle, flex: '1 1 200px' }} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={t('Buscar por descrição, fornecedor, produto, valor ou código...')} />
+        <input className="inova-vidro-campo" data-testid="boleto-busca" style={{ ...K.inputStyle, flex: '1 1 200px' }} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={t('Buscar por descrição, fornecedor, produto, valor ou código...')} />
         <button type="button" data-testid="boleto-ordem" style={miniBtn()} onClick={() => setDecresc((d) => !d)}>{decresc ? t('Mais novos primeiro') : t('Mais antigos primeiro')} ↕</button>
       </div>
       {boletos.length === 0 && <K.EmptyState titulo={t('Nenhum boleto ainda')} texto={t('Toque em "Novo boleto" e escaneie o código de barras ou digite a linha digitável.')} acao={t('Novo boleto')} onAcao={() => setModal({ tipo: 'novo' })} />}

@@ -94,7 +94,7 @@ export function CustosProducaoView({ custos, onSalvar, onExcluir }) {
         <Cartao rotulo={t('Média por produção')} valor={K.brl(resumo.media)} id="custos-media" />
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14, alignItems: 'center' }}>
-        <input data-testid="custos-busca" aria-label={t('Buscar produção ou material')} style={{ ...K.inputStyle, flex: '1 1 180px', minWidth: 0, fontSize: 15 }} value={q} placeholder={t('Buscar produção ou material')} onChange={(e) => setQ(e.target.value)} />
+        <input className="inova-vidro-campo" data-testid="custos-busca" aria-label={t('Buscar produção ou material')} style={{ ...K.inputStyle, flex: '1 1 180px', minWidth: 0, fontSize: 15 }} value={q} placeholder={t('Buscar produção ou material')} onChange={(e) => setQ(e.target.value)} />
         <select data-testid="custos-mes" aria-label={t('Filtrar por mês')} style={{ ...K.inputStyle, flex: '0 1 170px', fontSize: 15 }} value={mes} onChange={(e) => setMes(e.target.value)}>
           <option value="">{t('Todos os meses')}</option>{resumo.porMes.map((m) => <option key={m.mes} value={m.mes}>{K.rotuloMes(m.mes)}</option>)}
         </select>

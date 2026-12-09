@@ -130,7 +130,7 @@ const abrirMeuPlano = async (p) => { await abrirConfig(p); await tid(p, 'config-
   check(servidor.cakto.w.assinaturas.find((s) => s.user_id === uidBeto).origem === 'site', 'a venda ficou com a origem "site"');
   // limites do Inicial: Início, Clientes, Cobranças e Produtos abertos; o resto trancado
   for (const [rotulo, recurso] of [['Financeiro', 'financeiro'], ['Caixa', 'caixa'], ['Investimentos', 'investimentos'], ['Equipe', 'equipe'], ['Fornecedores', 'fornecedores'], ['Orçamentos', 'orcamentos'], ['Cofre', 'cofre']]) {
-    await p2.locator('.nav-scroll').getByText(rotulo, { exact: true }).first().click(); await tid(p2, 'tela-recurso-exclusivo').waitFor(); check((await tid(p2, 'tela-recurso-exclusivo').getAttribute('data-recurso')) === recurso, 'plano Inicial: ' + rotulo + ' fica TRANCADO ("faz parte do plano Avançado")');
+    await p2.locator('[data-nav-id="' + recurso + '"]').first().click(); await tid(p2, 'tela-recurso-exclusivo').waitFor(); check((await tid(p2, 'tela-recurso-exclusivo').getAttribute('data-recurso')) === recurso, 'plano Inicial: ' + rotulo + ' fica TRANCADO ("faz parte do plano Avançado")');
   }
   check((await tid(p2, 'tela-recurso-exclusivo').innerText()).includes('Avançado'), 'a tela de bloqueio diz que o recurso é do plano Avançado');
   check((await tid(p2, 'recurso-titulo').innerText()) === 'Você encontrou um recurso exclusivo para assinantes' && (await tid(p2, 'recurso-upgrade').innerText()).toUpperCase() === 'TROCAR DE PLANO', 'a tela de bloqueio é a de "Você encontrou um recurso exclusivo para assinantes" com o botão TROCAR DE PLANO (quem já assina)');
@@ -142,22 +142,22 @@ const abrirMeuPlano = async (p) => { await abrirConfig(p); await tid(p, 'config-
   check((await tid(p2, 'botao-trocar-plano').count()) === 1, 'ao lado das funções (menu) há o botão "Trocar de plano"');
   await tid(p2, 'botao-trocar-plano').click(); await tid(p2, 'tela-planos').waitFor(); check((await tid(p2, 'acesso-atual-inicial').count()) === 1 && (await tid(p2, 'acesso-assinar-medio').count()) === 1, '"Trocar de plano" abre a tela de planos (plano atual marcado, Médio e Avançado para escolher)');
   await tid(p2, 'acesso-fechar').click(); await tid(p2, 'tela-planos').waitFor({ state: 'detached' });
-  await p2.locator('.nav-scroll').getByText('Produtos', { exact: true }).first().click(); await tid(p2, 'hub-escanear').waitFor();
+  await p2.locator('[data-nav-id="produtos"]').first().click(); await tid(p2, 'hub-escanear').waitFor();
   await tid(p2, 'hub-escanear').click(); await tid(p2, 'tela-planos').waitFor();
   check((await tid(p2, 'acesso-subtitulo').innerText()).includes('Leitor de código de barras') && (await tid(p2, 'codigos-hub').count()) === 1 && (await p2.getByRole('tab', { name: 'Escanear produto' }).count()) === 0, 'plano Inicial: o LEITOR de código de barras fica trancado (abre os planos, não a câmera)');
   await tid(p2, 'acesso-fechar').click(); await tid(p2, 'tela-planos').waitFor({ state: 'detached' });
   await tid(p2, 'hub-vender').click(); await tid(p2, 'tela-planos').waitFor(); check(true, 'plano Inicial: o caixa com leitor também fica trancado'); await tid(p2, 'acesso-fechar').click(); await tid(p2, 'tela-planos').waitFor({ state: 'detached' });
   await tid(p2, 'hub-gerar').click(); check((await p2.getByRole('tab', { name: 'Gerar código de barras' }).count()) === 1, 'plano Inicial: gerar código de barras continua liberado'); await p2.locator('.inova-modal-fundo').last().click({ position: { x: 3, y: 3 } }); await p2.waitForTimeout(250);
-  for (const rotulo of ['Clientes', 'Produtos']) { await p2.locator('.nav-scroll').getByText(rotulo, { exact: true }).first().click(); await p2.waitForTimeout(400); check((await tid(p2, 'tela-recurso-exclusivo').count()) === 0, 'plano Inicial: ' + rotulo + ' está liberado'); }
+  for (const rotulo of ['Clientes', 'Produtos']) { await p2.locator('[data-nav-id="' + rotulo.toLowerCase() + '"]').first().click(); await p2.waitForTimeout(400); check((await tid(p2, 'tela-recurso-exclusivo').count()) === 0, 'plano Inicial: ' + rotulo + ' está liberado'); }
   // ---- SEM limites de quantidade: o Inicial passa dos 20 produtos / 30 clientes de antes (dados semeados no servidor de teste)
   { const T0 = servidor.S.tabelas; const agora = new Date().toISOString(); const sem = (t, i, d) => T0[t].push({ user_id: uidBeto, id: 'lim-' + t + '-' + i, dados: { id: 'lim-' + t + '-' + i, ...d }, criado_em: agora, atualizado_em: agora });
     for (let i = 0; i < 20; i++) sem('produtos', i, { nome: 'Item ' + i, categoria: 'Teste', estoque: 5, valorCompra: 1, valorVenda: 2, codigo: '' });
     for (let i = 0; i < 30; i++) sem('clientes', i, { nome: 'Cliente ' + i, telefone: '(11) 90000-00' + String(i).padStart(2, '0'), dataCadastro: '2026-11-01' });
     await p2.reload(); await esperarApp(p2);
-    await p2.locator('.nav-scroll').getByText('Produtos', { exact: true }).first().click(); await btn(p2, 'Produto').click(); await campo(p2, 'Nome').fill('Produto 21'); await campo(p2, 'Preço de venda').fill('5'); await tid(p2, 'produto-salvar').click(); await p2.waitForTimeout(700);
+    await p2.locator('[data-nav-id="produtos"]').first().click(); await btn(p2, 'Produto').click(); await campo(p2, 'Nome').fill('Produto 21'); await campo(p2, 'Preço de venda').fill('5'); await tid(p2, 'produto-salvar').click(); await p2.waitForTimeout(700);
     check(!(await corpo(p2)).includes('permite até') && servidor.linhas('produtos', uidBeto).length === 21, 'INICIAL SEM LIMITE: o 21º produto é gravado (antes era barrado no 20º)');
     await p2.reload(); await esperarApp(p2);
-    await p2.locator('.nav-scroll').getByText('Clientes', { exact: true }).first().click(); await btn(p2, 'Cliente').click(); await campo(p2, 'Nome').fill('Cliente 31'); await campo(p2, 'Telefone').fill('(11) 98888-7777'); await btn(p2, 'Salvar cliente').click(); await p2.waitForTimeout(700);
+    await p2.locator('[data-nav-id="clientes"]').first().click(); await btn(p2, 'Cliente').click(); await campo(p2, 'Nome').fill('Cliente 31'); await campo(p2, 'Telefone').fill('(11) 98888-7777'); await btn(p2, 'Salvar cliente').click(); await p2.waitForTimeout(700);
     check(!(await corpo(p2)).includes('permite até') && servidor.linhas('clientes', uidBeto).length === 31, 'INICIAL SEM LIMITE: o 31º cliente é gravado (antes era barrado no 30º) e não abre o upgrade');
     check((await tid(p2, 'tela-planos').count()) === 0, 'passar da quantidade antiga não abre a tela de planos');
     await p2.reload(); await esperarApp(p2); }

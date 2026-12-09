@@ -28,6 +28,9 @@ export function criarRepo(db) {
     async registrarErro({ chave, tipo, ev, erro }) {
       await db.from('cakto_eventos').upsert({ chave, tipo, ev, resultado: 'erro', erro, processado_em: new Date().toISOString() }, { onConflict: 'chave', ignoreDuplicates: true });
     },
+    // pagamentos que chegaram SEM cliente identificado (pagou fora do app antes de ter conta) com este e-mail
+    pendentesPorEmail: async (e) => (await ler(db.from('cakto_eventos').select('chave,recebido_em').eq('resultado', 'vinculo_pendente').eq('alerta_resolvido', false)
+      .eq('ev->>email', String(e || '').trim().toLowerCase()).order('recebido_em', { ascending: true }).limit(20))) || [],
     eventoPorChave: (c) => ler(db.from('cakto_eventos').select('chave,tipo,ev,resultado').eq('chave', c).maybeSingle()),
     cancelamentoRecente: async (u) => !!(await ler(db.from('cancelamentos_solicitados').select('id').eq('user_id', u).gt('criado_em', new Date(Date.now() - 10 * 60e3).toISOString()).limit(1).maybeSingle())),
     registrarCancelamento: async (r) => { await db.from('cancelamentos_solicitados').insert(r); },

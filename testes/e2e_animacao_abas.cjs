@@ -76,14 +76,11 @@ const tx = (t) => { const m = /translate3d\((-?[\d.]+)px/.exec(t || ''); return 
   await espera(p1, 700);
 
   // ============ 4) INDICADOR QUE DESLIZA NO MENU ============
-  const medidaInd = () => p1.evaluate(() => { const i = document.querySelector('[data-testid="nav-indicador"]'); const b = document.querySelector('[data-nav-id][aria-current="page"]'); const m = /translateX\(([-\d.]+)px\)/.exec(i.style.transform); return { n: document.querySelectorAll('[data-testid="nav-indicador"]').length, x: parseFloat(m[1]), w: parseFloat(i.style.width), esperadoX: b.offsetLeft + b.offsetWidth * 0.24, esperadoW: b.offsetWidth * 0.52, transicao: getComputedStyle(i).transitionProperty, id: b.getAttribute('data-nav-id') }; });
+  const medidaInd = () => p1.evaluate(() => { const i = document.querySelector('[data-testid="nav-indicador"]'); const b = document.querySelector('[data-nav-id][aria-current="page"]'); const ri = i.getBoundingClientRect(), rb = b.getBoundingClientRect(); return { n: document.querySelectorAll('[data-testid="nav-indicador"]').length, cx: ri.left + ri.width / 2, esperadoCx: rb.left + rb.width / 2, id: b.getAttribute('data-nav-id'), lupa: document.querySelectorAll('[data-testid="nav-lupa"]').length }; });
   const i0 = await medidaInd();
-  check(i0.n === 1 && Math.abs(i0.x - i0.esperadoX) < 1.5 && Math.abs(i0.w - i0.esperadoW) < 1.5, 'menu: existe UM indicador e ele está sob o item ativo', J(i0));
-  await p1.locator('[data-nav-id="produtos"]').click(); await espera(p1, 800); const i1 = await medidaInd();
-  check(i1.id === 'produtos' && i1.x > i0.x && Math.abs(i1.x - i1.esperadoX) < 1.5, 'menu: ao trocar de aba o indicador desliza até o novo item', J({ de: i0.x, para: i1.x, esperado: i1.esperadoX }));
-  check(/transform/.test(i1.transicao) && /width/.test(i1.transicao), 'menu: o indicador tem transição suave (posição e largura)', J(i1.transicao));
-  const pop = await p1.evaluate(() => document.querySelector('[data-nav-id][aria-current="page"] svg').getAnimations().length >= 0 && getComputedStyle(document.querySelector('[data-nav-id][aria-current="page"] svg')).animationName);
-  check(/inova-nav-pop/.test(pop), 'menu: o ícone do item ativo dá um "pulinho" ao ser escolhido', J(pop));
+  check(i0.n === 1 && i0.lupa === 1 && Math.abs(i0.cx - i0.esperadoCx) < 2, 'menu: existe UMA bolha de vidro e ela está sobre o item ativo', J(i0));
+  await p1.locator('[data-nav-id="produtos"]').click(); await espera(p1, 1000); const i1 = await medidaInd();
+  check(i1.id === 'produtos' && i1.cx > i0.cx && Math.abs(i1.cx - i1.esperadoCx) < 2, 'menu: ao trocar de aba a bolha desliza (mola) e encaixa no novo item', J({ de: i0.cx, para: i1.cx, esperado: i1.esperadoCx }));
   await p1.locator('[data-nav-id="dashboard"]').click(); await espera(p1, 800);
 
   // ============ 5) ARRASTAR COM O DEDO ============

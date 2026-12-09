@@ -270,7 +270,35 @@ const APP_CSS = `
         html[data-tema="escuro"] div[style*="--k-white-bg"][style*="border-radius"] { box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 30px -14px rgba(0,0,0,.6); }
         .inova-grupo-menu { font-size: 10.5px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--k-a39dba-text,#A39DBA); padding: 10px 14px 6px; }
         [data-testid="menu-lateral"] { box-shadow: 1px 0 0 var(--k-f0eefa-line,#F0EEFA), 12px 0 36px -24px rgba(31,27,51,.18); }
-        html[data-tema="escuro"] [data-testid="menu-inferior"] { background: rgba(26,22,44,.9) !important; }
+        .inova-vazio-caixa { position: relative; width: 132px; height: 132px; border-radius: 34px; background: rgba(139,47,245,.1); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        html[data-tema="escuro"] .inova-vazio-caixa { background: rgba(139,47,245,.2); }
+        .inova-vazio-ic { position: absolute; display: flex; transition: transform .55s cubic-bezier(.34,1.3,.5,1), opacity .4s ease; }
+        .inova-vazio-ic[data-estado="ativo"] { opacity: 1; transform: none; }
+        .inova-vazio-ic[data-estado="saiu"] { opacity: 0; transform: translate3d(-46px,0,0) scale(.8); }
+        .inova-vazio-ic[data-estado="espera"] { opacity: 0; transform: translate3d(0,22px,0) rotate(-16deg) scale(.7); }
+        @media (prefers-reduced-motion: reduce) { .inova-vazio-ic { transition: opacity .2s ease; } .inova-vazio-ic[data-estado="saiu"], .inova-vazio-ic[data-estado="espera"] { transform: none; } }
+        /* ===== Barra inferior de vidro (Liquid Glass) ===== */
+        .inova-vidro-barra { --nav-fade: rgba(255,255,255,.55); --nav-sep: rgba(31,27,51,.1); background: rgba(255,255,255,.7); border: 1px solid rgba(255,255,255,.5); box-shadow: 0 14px 36px -10px rgba(31,27,51,.3), 0 2px 8px rgba(31,27,51,.08); transition: box-shadow .3s ease; }
+        .inova-bolha { background: linear-gradient(180deg, rgba(255,255,255,.96), rgba(244,238,255,.92)); border: 1px solid rgba(255,255,255,.95); box-shadow: inset 0 1.5px 0 #fff, inset 0 -1px 0 rgba(109,40,217,.08), 0 4px 14px rgba(31,27,51,.14); }
+        .inova-bolha[data-arrastando="1"] { box-shadow: inset 0 1.5px 0 #fff, 0 10px 28px rgba(31,27,51,.26); }
+        .inova-bolha-lupa { transform-origin: 0 50%; }
+        html[data-tema="escuro"] .inova-vidro-barra { --nav-fade: rgba(20,20,20,.5); --nav-sep: rgba(255,255,255,.12); background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.1); box-shadow: none; }
+        html[data-tema="escuro"] .inova-bolha { background: linear-gradient(180deg, rgba(88,88,94,.94), rgba(50,50,55,.94)); border-color: rgba(255,255,255,.2); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.3), 0 6px 18px rgba(0,0,0,.5); }
+        .nav-rotulo { display: block; max-height: 14px; overflow: hidden; text-overflow: ellipsis; max-width: 76px; transition: opacity .2s ease, max-height .25s ease; }
+        .inova-vidro-barra[data-compacta="1"] .nav-rotulo { max-height: 0; opacity: 0; }
+        .inova-vidro-barra [data-nav-id] { transition: transform .16s var(--inova-ease), color .25s ease; }
+        .inova-vidro-barra [data-nav-id][aria-current="page"] svg { animation: none; }
+        html.inova-nav-arrasto .tab-content { animation-duration: .18s; }
+        html.inova-nav-arrasto { -webkit-user-select: none; user-select: none; }
+        @media (prefers-reduced-motion: reduce) { .nav-rotulo { transition: none; } html.inova-nav-arrasto .tab-content { animation: none; } }
+        html[data-tema="escuro"] .inova-modal { background: #1C1C1C !important; box-shadow: none !important; border: 1px solid rgba(255,255,255,.08); }
+        html[data-tema="escuro"] .inova-modal-fundo { background: rgba(0,0,0,.72) !important; }
+        html[data-tema="escuro"] div[style*="--k-white-bg"][style*="border-radius"] { border-color: rgba(255,255,255,.08); }
+        .inova-tema-icone { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+        .inova-tema-icone > svg { position: absolute; transition: transform .45s cubic-bezier(.34,1.3,.5,1), opacity .3s ease; }
+        .inova-tema-icone[data-escuro="1"] > .sol { transform: rotate(0deg) scale(1); opacity: 1; } .inova-tema-icone[data-escuro="1"] > .lua { transform: rotate(-90deg) scale(.4); opacity: 0; }
+        .inova-tema-icone[data-escuro="0"] > .lua { transform: rotate(0deg) scale(1); opacity: 1; } .inova-tema-icone[data-escuro="0"] > .sol { transform: rotate(90deg) scale(.4); opacity: 0; }
+        @media (prefers-reduced-motion: reduce) { .inova-tema-icone > svg { transition: opacity .01s; } }
         input::placeholder, textarea::placeholder { color: var(--k-a39dba-text,#A39DBA); opacity: 1; }
         button, select, summary { transition: transform .16s var(--inova-ease), box-shadow .2s var(--inova-ease), filter .16s ease, background-color .18s ease, border-color .18s ease, opacity .18s ease; }
         @media (hover: hover) { button:not(:disabled):hover { filter: brightness(1.05); } }
@@ -1259,7 +1287,7 @@ function NovixAppInner() {
 
       {desktop && <Sidebar NAV={NAVVis} tab={tab} onSelect={irParaAba} alertas={alertas} onSettings={ehFunc ? undefined : () => setSettingsOpen(true)} onSair={gateAtivo ? sairDoAcesso : undefined} modoFunc={ehFunc} nome={ehFunc ? funcAtual.nome : (account.nome || account.email)} bloqueadas={bloqueadasMap} podeBloquear={protAtiva && !trancado} onBloquear={protecaoCtl.bloquear} onTrocarPlano={modoSb && !ehFunc && account.loggedIn ? () => abrirPlanos(null) : undefined} />}
 
-      <div className="inova-main" data-testid="area-principal" style={{ flex: 1, minWidth: 0, paddingBottom: desktop ? 0 : 'calc(84px + env(safe-area-inset-bottom, 0px))' }}>
+      <div className="inova-main" data-testid="area-principal" style={{ flex: 1, minWidth: 0, paddingBottom: desktop ? 0 : 'calc(100px + env(safe-area-inset-bottom, 0px))' }}>
       {!desktop && tab !== 'dashboard' && (
         <div style={{ background: 'var(--k-white-bg,white)', padding: '16px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--k-f0eefa-line,#F0EEFA)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1484,7 +1512,9 @@ function NovixAppInner() {
                   </div>
                 </div>
               ))}
-              {filteredClients.length === 0 && <div style={{ textAlign: 'center', padding: 40, color: 'var(--k-a39dba-text,#A39DBA)', fontSize: 13.5 }}>{T('Nenhum cliente encontrado.')}</div>}
+              {filteredClients.length === 0 && (clients.length === 0
+                ? <EstadoVazio testid="vazio-clientes" icones={[Users, Phone, MessageCircle, Wallet]} titulo={T('Seus clientes aparecem aqui')} texto={T('Cadastre seu primeiro cliente para registrar vendas, fiado e cobranças.')} botao={T('Cadastrar cliente')} onBotao={() => setClientModal({})} exemplos={[T('Nome e telefone'), T('Endereço'), T('Observações')]} />
+                : <div style={{ textAlign: 'center', padding: 40, color: 'var(--k-a39dba-text,#A39DBA)', fontSize: 13.5 }}>{T('Nenhum cliente encontrado.')}</div>)}
             </div>
           </>
         )}
@@ -1602,6 +1632,7 @@ function NovixAppInner() {
                   </div>
                 </div>
               ))}
+              {products.length === 0 && <EstadoVazio testid="vazio-produtos" icones={[Package, ShoppingCart, Tag, QrCode]} titulo={T('Nenhum produto ainda')} texto={T('Cadastre seu primeiro produto e comece a vender.')} botao={T('Cadastrar produto')} onBotao={() => setProductModal({})} exemplos={['Coca-Cola 2L', 'Arroz 5 kg', 'Sabão em pó']} />}
               {products.length > 0 && PCAMPOS.filtrarProdutos(products, { busca: productSearch, ...prodFiltro }).length === 0 && <div style={{ textAlign: 'center', padding: 40, color: 'var(--k-a39dba-text,#A39DBA)', fontSize: 13.5 }}>{T('Nenhum produto encontrado.')}</div>}
             </div>
             </>}
@@ -1749,7 +1780,7 @@ function NovixAppInner() {
                   </div>
                 );
               })}
-              {clientesDevendo.length === 0 && <div style={{ textAlign: 'center', padding: 40, color: 'var(--k-a39dba-text,#A39DBA)', fontSize: 13.5 }}>{T('Nenhum cliente devendo no momento. 🎉')}</div>}
+              {clientesDevendo.length === 0 && <EstadoVazio testid="vazio-fiado" icones={[Receipt, Check, Wallet]} titulo={T('Ninguém te devendo 🎉')} texto={T('Quando alguém comprar fiado, a dívida aparece aqui.')} />}
             </div>
             <div style={{ marginTop: 22 }}>
               {roboPermitido
@@ -4524,6 +4555,15 @@ const I18N_TXT = {
     "Cobrar de novo": "Request again",
     "Cobrar": "Request payment",
     "Nenhum cliente devendo no momento. 🎉": "No customers owing right now. 🎉",
+    "Esconder exemplos": "Hide examples",
+    "Seus clientes aparecem aqui": "Your customers show up here",
+    "Cadastre seu primeiro cliente para registrar vendas, fiado e cobranças.": "Add your first customer to record sales, credit and payment requests.",
+    "Cadastrar cliente": "Add customer",
+    "Nome e telefone": "Name and phone",
+    "Nenhum produto ainda": "No products yet",
+    "Cadastre seu primeiro produto e comece a vender.": "Add your first product and start selling.",
+    "Ninguém te devendo 🎉": "Nobody owes you 🎉",
+    "Quando alguém comprar fiado, a dívida aparece aqui.": "When someone buys on credit, the debt shows up here.",
     "Recebido hoje": "Received today",
     "Recebido na semana": "Received this week",
     "Recebido no mês": "Received this month",
@@ -6444,6 +6484,15 @@ const I18N_TXT = {
     "Cobrar de novo": "Cobrar de nuevo",
     "Cobrar": "Cobrar",
     "Nenhum cliente devendo no momento. 🎉": "Ningún cliente con deuda por ahora. 🎉",
+    "Esconder exemplos": "Ocultar ejemplos",
+    "Seus clientes aparecem aqui": "Tus clientes aparecen aquí",
+    "Cadastre seu primeiro cliente para registrar vendas, fiado e cobranças.": "Registra tu primer cliente para anotar ventas, fiado y cobros.",
+    "Cadastrar cliente": "Registrar cliente",
+    "Nome e telefone": "Nombre y teléfono",
+    "Nenhum produto ainda": "Aún no hay productos",
+    "Cadastre seu primeiro produto e comece a vender.": "Registra tu primer producto y empieza a vender.",
+    "Ninguém te devendo 🎉": "Nadie te debe 🎉",
+    "Quando alguém comprar fiado, a dívida aparece aqui.": "Cuando alguien compre fiado, la deuda aparece aquí.",
     "Recebido hoje": "Recibido hoy",
     "Recebido na semana": "Recibido en la semana",
     "Recebido no mês": "Recibido en el mes",
@@ -9290,7 +9339,7 @@ function EquipeModule({ funcionarios, setFuncionarios, sales, contasPagar, setCo
 //  - Celular (tela estreita): menu EMBAIXO.
 //  - Tema: claro, escuro ou automático (segue o aparelho). A escolha fica gravada no aparelho.
 // =====================================================================
-const TEMA_CSS = "@media screen { html[data-tema=\"escuro\"] { color-scheme: dark; --k-0f6e56-bg: #148566; --k-0f6e56-text: #55D3AD; --k-1f1b33-text: #F1EEFB; --k-4b4560-text: #D0CAE8; --k-4b6a5e-text: #A7D4C4; --k-6b1fd8-text: #B890FF; --k-6b6580-text: #B6AFD2; --k-8a6b1f-text: #E9C56A; --k-8a84a0-text: #9E97BC; --k-a39dba-line: #5A5380; --k-a39dba-text: #8D86AB; --k-b0472d-bg: #C4573A; --k-b0472d-line: #C4573A; --k-b0472d-text: #F29A85; --k-b3adcb-text: #7F789D; --k-c9c4e8-line: #4A4470; --k-c9c4e8-text: #6A6390; --k-e1f5ee-bg: #11322A; --k-e4e1f0-line: #3A3458; --k-e8f5ef-bg: #11322A; --k-eee-line: #2C2745; --k-eeecf8-bg: #2A2542; --k-eeecf8-line: #2C2745; --k-efe6fd-line: #3A2F66; --k-f0eefa-bg: #2A2542; --k-f0eefa-line: #2C2745; --k-f1e7fe-bg: #2E2252; --k-f2e4b8-line: #5A4A1A; --k-f3f1fe-bg: #2B2350; --k-f6f5fc-bg: #0F0D1A; --k-f6f5fc-line: #28233F; --k-faece7-bg: #3B1E19; --k-faece7-line: #5A2E26; --k-fff8e8-bg: #342B12; --k-ffffff-bg: #0F0D1A; --k-white-bg: #1B1730; } html[data-tema=\"escuro\"] body { background: #0F0D1A; } html[data-tema=\"escuro\"] input:not([type=\"checkbox\"]):not([type=\"radio\"]):not([type=\"range\"]):not([type=\"color\"]), html[data-tema=\"escuro\"] textarea, html[data-tema=\"escuro\"] select { background-color: var(--k-white-bg, #1B1730); color: var(--k-1f1b33-text, #F1EEFB); } html[data-tema=\"escuro\"] .papel-claro { color-scheme: light; --k-0f6e56-bg: #0F6E56; --k-0f6e56-text: #0F6E56; --k-1f1b33-text: #1F1B33; --k-4b4560-text: #4B4560; --k-4b6a5e-text: #4B6A5E; --k-6b1fd8-text: #6B1FD8; --k-6b6580-text: #6B6580; --k-8a6b1f-text: #8A6B1F; --k-8a84a0-text: #8A84A0; --k-a39dba-line: #A39DBA; --k-a39dba-text: #A39DBA; --k-b0472d-bg: #B0472D; --k-b0472d-line: #B0472D; --k-b0472d-text: #B0472D; --k-b3adcb-text: #B3ADCB; --k-c9c4e8-line: #C9C4E8; --k-c9c4e8-text: #C9C4E8; --k-e1f5ee-bg: #E1F5EE; --k-e4e1f0-line: #E4E1F0; --k-e8f5ef-bg: #E8F5EF; --k-eee-line: #EEE; --k-eeecf8-bg: #EEECF8; --k-eeecf8-line: #EEECF8; --k-efe6fd-line: #EFE6FD; --k-f0eefa-bg: #F0EEFA; --k-f0eefa-line: #F0EEFA; --k-f1e7fe-bg: #F1E7FE; --k-f2e4b8-line: #F2E4B8; --k-f3f1fe-bg: #F3F1FE; --k-f6f5fc-bg: #F6F5FC; --k-f6f5fc-line: #F6F5FC; --k-faece7-bg: #FAECE7; --k-faece7-line: #FAECE7; --k-fff8e8-bg: #FFF8E8; --k-ffffff-bg: #FFFFFF; --k-white-bg: white; } }";
+const TEMA_CSS = "@media screen { html[data-tema=\"escuro\"] { color-scheme: dark; --k-0f6e56-bg: #148566; --k-0f6e56-text: #55D3AD; --k-1f1b33-text: #FFFFFF; --k-4b4560-text: #E5E5EA; --k-4b6a5e-text: #A7D4C4; --k-6b1fd8-text: #B890FF; --k-6b6580-text: #AEAEB2; --k-8a6b1f-text: #E9C56A; --k-8a84a0-text: #8E8E93; --k-a39dba-line: #3A3A3C; --k-a39dba-text: #7C7C82; --k-b0472d-bg: #C4573A; --k-b0472d-line: #C4573A; --k-b0472d-text: #F29A85; --k-b3adcb-text: #636366; --k-c9c4e8-line: #48484A; --k-c9c4e8-text: #636366; --k-e1f5ee-bg: #0E2A20; --k-e4e1f0-line: rgba(255,255,255,0.12); --k-e8f5ef-bg: #0E2A20; --k-eee-line: rgba(255,255,255,0.08); --k-eeecf8-bg: #1C1C1C; --k-eeecf8-line: rgba(255,255,255,0.08); --k-efe6fd-line: rgba(255,255,255,0.10); --k-f0eefa-bg: #1C1C1C; --k-f0eefa-line: rgba(255,255,255,0.08); --k-f1e7fe-bg: #1F1630; --k-f2e4b8-line: #4A3F17; --k-f3f1fe-bg: #1B1328; --k-f6f5fc-bg: #000000; --k-f6f5fc-line: rgba(255,255,255,0.08); --k-faece7-bg: #2A1311; --k-faece7-line: #4A241E; --k-fff8e8-bg: #2A220D; --k-ffffff-bg: #000000; --k-white-bg: #0A0A0A; } html[data-tema=\"escuro\"] body { background: #000000; } html[data-tema=\"escuro\"] input:not([type=\"checkbox\"]):not([type=\"radio\"]):not([type=\"range\"]):not([type=\"color\"]), html[data-tema=\"escuro\"] textarea, html[data-tema=\"escuro\"] select { background-color: #1C1C1C; color: #FFFFFF; border-color: rgba(255,255,255,0.10); } html[data-tema=\"escuro\"] .papel-claro { color-scheme: light; --k-0f6e56-bg: #0F6E56; --k-0f6e56-text: #0F6E56; --k-1f1b33-text: #1F1B33; --k-4b4560-text: #4B4560; --k-4b6a5e-text: #4B6A5E; --k-6b1fd8-text: #6B1FD8; --k-6b6580-text: #6B6580; --k-8a6b1f-text: #8A6B1F; --k-8a84a0-text: #8A84A0; --k-a39dba-line: #A39DBA; --k-a39dba-text: #A39DBA; --k-b0472d-bg: #B0472D; --k-b0472d-line: #B0472D; --k-b0472d-text: #B0472D; --k-b3adcb-text: #B3ADCB; --k-c9c4e8-line: #C9C4E8; --k-c9c4e8-text: #C9C4E8; --k-e1f5ee-bg: #E1F5EE; --k-e4e1f0-line: #E4E1F0; --k-e8f5ef-bg: #E8F5EF; --k-eee-line: #EEE; --k-eeecf8-bg: #EEECF8; --k-eeecf8-line: #EEECF8; --k-efe6fd-line: #EFE6FD; --k-f0eefa-bg: #F0EEFA; --k-f0eefa-line: #F0EEFA; --k-f1e7fe-bg: #F1E7FE; --k-f2e4b8-line: #F2E4B8; --k-f3f1fe-bg: #F3F1FE; --k-f6f5fc-bg: #F6F5FC; --k-f6f5fc-line: #F6F5FC; --k-faece7-bg: #FAECE7; --k-faece7-line: #FAECE7; --k-fff8e8-bg: #FFF8E8; --k-ffffff-bg: #FFFFFF; --k-white-bg: white; } }";
 const LARGURA_DESKTOP = 900;
 const TemaContext = React.createContext({ tema: 'claro', efetivo: 'claro', setTema: () => {}, alternar: () => {} });
 const useTema = () => React.useContext(TemaContext);
@@ -9316,7 +9365,7 @@ function BotaoTema({ estilo, cor = 'var(--k-4b4560-text,#4B4560)', tamanho = 16 
   const rotulo = escuro ? T('Ativar modo claro') : T('Ativar modo escuro');
   return (
     <button type="button" data-testid="botao-tema" onClick={alternar} aria-label={rotulo} title={rotulo} style={{ width: 34, height: 34, borderRadius: 10, border: 'none', background: 'var(--k-f6f5fc-bg,#F6F5FC)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0, ...estilo }}>
-      {escuro ? <Sun size={tamanho} color={cor} /> : <Moon size={tamanho} color={cor} />}
+      <span className="inova-tema-icone" data-escuro={escuro ? '1' : '0'}><Sun className="sol" size={tamanho} color={cor} strokeWidth={1.75} /><Moon className="lua" size={tamanho} color={cor} strokeWidth={1.75} /></span>
     </button>
   );
 }
@@ -9407,35 +9456,126 @@ function Sidebar({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, no
 }
 
 // ---------------- Celular: menu embaixo ----------------
+// Tela vazia animada (estilo WhatsApp): quadrado roxo claro com desenhos que trocam sozinhos a cada ~2 s (um sai deslizando, o outro entra girando de leve),
+// título, texto, link "Ver exemplos ›" (mostra exemplos na própria tela) e botão grande. Só transform/opacity; com "menos movimento" fica parado.
+function EstadoVazio({ icones, titulo, texto, botao, onBotao, exemplos, testid = 'estado-vazio' }) {
+  const [i, setI] = useState(0); const [ex, setEx] = useState(false);
+  const parado = (() => { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } })();
+  useEffect(() => { if (parado || icones.length < 2) return undefined; const id = setInterval(() => setI(v => (v + 1) % icones.length), 2000); return () => clearInterval(id); }, [parado, icones.length]);
+  return (
+    <div data-testid={testid} style={{ textAlign: 'center', padding: '36px 16px 28px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      <div aria-hidden="true" className="inova-vazio-caixa" data-testid={testid + '-icones'}>
+        {icones.map((Ic, k) => { const estado = k === i ? 'ativo' : k === (i - 1 + icones.length) % icones.length ? 'saiu' : 'espera'; return <span key={k} className="inova-vazio-ic" data-estado={estado}><Ic size={52} strokeWidth={1.6} color={PURPLE_TEXT} /></span>; })}
+      </div>
+      <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--k-1f1b33-text,#1F1B33)', marginTop: 22 }}>{titulo}</div>
+      <div style={{ fontSize: 14, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 8, maxWidth: 320, lineHeight: 1.5 }}>{texto}</div>
+      {exemplos && exemplos.length > 0 && <button type="button" data-testid={testid + '-exemplos'} onClick={() => setEx(v => !v)} style={{ border: 'none', background: 'none', color: PURPLE_TEXT, fontWeight: 700, fontSize: 14, cursor: 'pointer', padding: '12px 8px 0', fontFamily: 'inherit' }}>{ex ? T('Esconder exemplos') : T('Ver exemplos')} <span aria-hidden="true">{ex ? '‹' : '›'}</span></button>}
+      {ex && exemplos && <div data-testid={testid + '-lista'} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginTop: 12, maxWidth: 340 }}>{exemplos.map(x => <span key={x} style={{ fontSize: 12.5, fontWeight: 600, color: PURPLE_TEXT, background: PURPLE_SOFT, borderRadius: 999, padding: '6px 12px' }}>{x}</span>)}</div>}
+      {botao && <button type="button" data-testid={testid + '-botao'} onClick={onBotao} style={{ ...btnPrimary, marginTop: 22, borderRadius: 999, padding: '15px 28px', fontSize: 15.5, minWidth: 220 }}><Plus size={17} style={{ verticalAlign: -3, marginRight: 6 }} />{botao}</button>}
+    </div>
+  );
+}
+
+// Barra inferior "Liquid Glass": pílula de vidro flutuante com uma BOLHA que segue o dedo (lupa), encaixa com mola e acompanha as trocas de aba (toque ou arrastar a tela).
+// Sem bibliotecas: molas próprias (rAF) animando só transform/opacity; sem animação para quem pede "menos movimento".
+const NAV_ITEM_W = 84, NAV_BOLHA_W = 76, NAV_PAD = 6;
+const mola = (pos, vel, alvo, k, c, dt) => { const a = -k * (pos - alvo) - c * vel; const v = vel + a * dt; return [pos + v * dt, v]; };
 function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, bloqueadas = {}, onTrocarPlano }) {
-  const ref = useRef(null);
+  const ref = useRef(null), bolhaRef = useRef(null), cloneRef = useRef(null);
   const primeiraVez = useRef(true);
   const [borda, setBorda] = useState({ esq: false, dir: true });
-  const [ind, setInd] = useState(null);                 // posição da barrinha roxa do item ativo (ela DESLIZA de um item para o outro)
-  const [indAnima, setIndAnima] = useState(false);
+  const [sobId, setSobId] = useState(tab);               // item que está sob a bolha (ele aparece em destaque dentro da lupa)
+  const [arrastando, setArrastando] = useState(false);
+  const [compacta, setCompacta] = useState(false);       // rolou a página para baixo: a barra mostra só os ícones
+  const f = useRef({ x: 0, vx: 0, s: 1, vs: 0, tx: 0, ts: 1, rodando: false, arrasto: null, bloqueiaClique: false, ids: [], tab, sob: tab, raf: 0 });
+  f.current.ids = NAV.map(n => n.id); f.current.tab = tab;
+  const reduzido = () => { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } };
   const medir = () => { const el = ref.current; if (el) setBorda({ esq: el.scrollLeft > 4, dir: el.scrollLeft < el.scrollWidth - el.clientWidth - 4 }); };
-  const medirInd = () => { const el = ref.current; const ativo = el && el.querySelector('[aria-current="page"]'); setInd(ativo ? { x: ativo.offsetLeft + ativo.offsetWidth * 0.24, w: ativo.offsetWidth * 0.52 } : null); };
-  useLayoutEffect(() => { medirInd(); }, [tab, NAV.length]);
+  const xDoItem = (i) => NAV_PAD + i * NAV_ITEM_W + (NAV_ITEM_W - NAV_BOLHA_W) / 2;     // borda esquerda da bolha quando ela está sobre o item i
+  const pinta = () => { const s = f.current; const b = bolhaRef.current, c = cloneRef.current; if (!b || !c) return; b.style.transform = 'translate3d(' + s.x + 'px,0,0) scale(' + s.s + ')'; c.style.transform = 'translate3d(' + (-s.x) + 'px,0,0)'; };
+  const quadro = (t0) => {
+    const s = f.current; const agora = t0 || performance.now(); const dt = Math.min(0.032, ((agora - (s.t || agora)) / 1000) || 0.016); s.t = agora;
+    if (s.arrasto) {   // chegou na ponta da barra com o dedo: rola a barra junto
+      const el = ref.current, r = el && el.getBoundingClientRect(); if (el && r) { const px = s.arrasto.clientX; const v = px < r.left + 44 ? -7 : px > r.right - 44 ? 7 : 0; if (v) { el.scrollLeft += v; seguirDedo(); } }
+    } else { [s.x, s.vx] = mola(s.x, s.vx, s.tx, 400, 30, dt); }
+    [s.s, s.vs] = mola(s.s, s.vs, s.ts, 400, 30, dt);
+    pinta();
+    const parado = !s.arrasto && Math.abs(s.x - s.tx) < 0.05 && Math.abs(s.vx) < 0.05 && Math.abs(s.s - s.ts) < 0.001 && Math.abs(s.vs) < 0.001;
+    if (parado) { s.x = s.tx; s.s = s.ts; pinta(); s.rodando = false; return; }
+    s.raf = requestAnimationFrame(quadro);
+  };
+  const iniciar = () => { const s = f.current; if (s.rodando) return; s.rodando = true; s.t = 0; s.raf = requestAnimationFrame(quadro); };
+  const assentar = (id, { animar = true, quique = false } = {}) => {
+    const s = f.current; if (s.arrasto) return;      // com o dedo na barra quem manda é o dedo (a troca de aba que ele mesmo causou não pode puxar a bolha de volta)
+    const i = Math.max(0, s.ids.indexOf(id)); s.tx = xDoItem(i); s.sob = id; setSobId(id);
+    if (!animar || reduzido()) { s.x = s.tx; s.vx = 0; s.s = 1; s.ts = 1; pinta(); return; }
+    if (quique) { s.s = Math.max(s.s, 1.12); } s.ts = 1; iniciar();
+  };
+  useLayoutEffect(() => { assentar(tab, { animar: !primeiraVez.current, quique: true }); }, [tab, NAV.length]);
   useEffect(() => {
-    const i = setTimeout(() => setIndAnima(true), 80);
-    const refaz = () => medirInd();
+    const refaz = () => { if (!f.current.arrasto) assentar(f.current.tab, { animar: false }); };
     window.addEventListener('resize', refaz);
     try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(refaz); } catch (e) { /* sem fontes: segue */ }
-    return () => { clearTimeout(i); window.removeEventListener('resize', refaz); };
+    return () => { window.removeEventListener('resize', refaz); cancelAnimationFrame(f.current.raf); };
+  }, []);
+  useEffect(() => {   // rolar para baixo: só os ícones; para cima: volta ao normal
+    let ult = window.scrollY || 0;
+    const aoRolar = () => { const y = window.scrollY || 0; const d = y - ult; if (Math.abs(d) < 6) return; setCompacta(d > 0 && y > 48); ult = y; };
+    window.addEventListener('scroll', aoRolar, { passive: true }); return () => window.removeEventListener('scroll', aoRolar);
   }, []);
   useEffect(() => {
     const el = ref.current;
     const ativo = el && el.querySelector('[aria-current="page"]');
-    if (el && ativo) { const left = ativo.offsetLeft - (el.clientWidth - ativo.offsetWidth) / 2; try { el.scrollTo({ left, behavior: primeiraVez.current ? 'auto' : 'smooth' }); } catch (e) { el.scrollLeft = ativo.offsetLeft; } }
+    if (el && ativo && !f.current.arrasto) { const left = ativo.offsetLeft - (el.clientWidth - ativo.offsetWidth) / 2; try { el.scrollTo({ left, behavior: primeiraVez.current ? 'auto' : 'smooth' }); } catch (e) { el.scrollLeft = ativo.offsetLeft; } }
     primeiraVez.current = false;
     medir();
   }, [tab]);
-  const fade = (lado) => ({ position: 'absolute', top: 0, bottom: 0, [lado]: 0, width: 22, pointerEvents: 'none', background: 'linear-gradient(' + (lado === 'left' ? '90deg' : '270deg') + ', var(--k-white-bg,white), rgba(255,255,255,0))' });
+  // ---- arrastar: a bolha segue o dedo sem atraso; a cada aba que ela passa, a tela troca e o aparelho vibra de leve
+  function seguirDedo() {
+    const s = f.current, a = s.arrasto, el = ref.current; if (!a || !el) return;
+    const r = el.getBoundingClientRect(); const cx = a.clientX - r.left + el.scrollLeft;
+    const min = xDoItem(0) + NAV_BOLHA_W / 2, max = xDoItem(Math.max(0, s.ids.length - 1)) + NAV_BOLHA_W / 2;
+    const c = Math.min(max, Math.max(min, cx)); s.x = c - NAV_BOLHA_W / 2; s.vx = 0; s.tx = s.x; s.ts = reduzido() ? 1 : 1.22;
+    const i = Math.max(0, Math.min(s.ids.length - 1, Math.round((c - min) / NAV_ITEM_W))); const id = s.ids[i];
+    if (id !== s.sob) { s.sob = id; setSobId(id); try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) { /* sem vibração */ } onSelect(id); }
+    pinta();
+  }
+  const aoApertar = (e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; f.current.pre = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
+  const aoMover = (e) => {
+    const s = f.current;
+    if (!s.arrasto && s.pre && s.pre.id === e.pointerId) {
+      const dx = e.clientX - s.pre.x, dy = e.clientY - s.pre.y;
+      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) { s.arrasto = { clientX: e.clientX, id: e.pointerId }; setArrastando(true); try { e.currentTarget.setPointerCapture(e.pointerId); } catch (er) { /* sem captura */ } try { document.documentElement.classList.add('inova-nav-arrasto'); } catch (er) { /* sem DOM */ } iniciar(); seguirDedo(); }
+      return;
+    }
+    if (s.arrasto && s.arrasto.id === e.pointerId) { s.arrasto.clientX = e.clientX; seguirDedo(); }
+  };
+  const aoSoltar = (e) => {
+    const s = f.current; s.pre = null;
+    if (!s.arrasto) return;
+    s.arrasto = null; setArrastando(false); s.bloqueiaClique = true; setTimeout(() => { s.bloqueiaClique = false; }, 60);
+    try { document.documentElement.classList.remove('inova-nav-arrasto'); } catch (er) { /* sem DOM */ }
+    assentar(s.sob, { animar: true }); medir();
+  };
+  const filtroLupa = useMemo(() => { try { const ua = navigator.userAgent || ''; return /Chrome\//.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua); } catch (e) { return false; } }, []);
+  const fade = (lado) => ({ position: 'absolute', top: 0, bottom: 0, [lado]: 0, width: 22, zIndex: 3, pointerEvents: 'none', background: 'linear-gradient(' + (lado === 'left' ? '90deg' : '270deg') + ', var(--nav-fade, rgba(255,255,255,.7)), rgba(255,255,255,0))' });
+  const Conteudo = ({ n }) => (<>
+    <n.icon size={21} strokeWidth={1.75} />
+    {bloqueadas[n.id] && <span data-testid={bloqueadas[n.id] === 'plano' ? 'cadeado-plano' : 'cadeado'} style={{ position: 'absolute', top: 6, left: 'calc(50% + 7px)', display: 'flex' }}><Lock size={10} /></span>}
+    <span className="nav-rotulo">{n.label}</span>
+    {alertas[n.id] && <span style={{ position: 'absolute', top: 7, right: 22, width: 7, height: 7, borderRadius: '50%', background: 'var(--k-b0472d-bg,#B0472D)' }} />}
+  </>);
+  const estItem = { flex: '0 0 ' + NAV_ITEM_W + 'px', width: NAV_ITEM_W, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, border: 'none', background: 'none', padding: '9px 4px 7px', fontFamily: 'inherit', fontSize: 10.5, fontWeight: 700, position: 'relative', whiteSpace: 'nowrap', overflow: 'visible' };
   return (
-    <nav data-testid="menu-inferior" aria-label={T('Menu principal')} style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 40, background: 'rgba(255,255,255,.92)', WebkitBackdropFilter: 'saturate(1.5) blur(16px)', backdropFilter: 'saturate(1.5) blur(16px)', borderTop: '1px solid var(--k-f0eefa-line,#F0EEFA)', paddingBottom: 'env(safe-area-inset-bottom, 0px)', boxShadow: '0 -8px 28px -10px rgba(31,27,51,0.16)' }}>
+    <nav data-testid="menu-inferior" data-compacta={compacta ? '1' : '0'} aria-label={T('Menu principal')} className="inova-vidro-barra" style={{ position: 'fixed', left: 'max(16px, env(safe-area-inset-left, 0px))', right: 'max(16px, env(safe-area-inset-right, 0px))', bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))', margin: '0 auto', maxWidth: 560, zIndex: 40, borderRadius: 999, overflow: 'hidden', WebkitBackdropFilter: 'blur(24px) saturate(180%)', backdropFilter: 'blur(24px) saturate(180%)' }}>
+      <svg width="0" height="0" aria-hidden="true" focusable="false" style={{ position: 'absolute' }}><defs>
+        <filter id="inova-lupa" x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
+          <feImage result="mapa" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" href={"data:image/svg+xml;utf8," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='100' height='56'><defs><linearGradient id='g' x1='0' x2='1' y1='0' y2='0'><stop offset='0' stop-color='#b38080'/><stop offset='.28' stop-color='#808080'/><stop offset='.72' stop-color='#808080'/><stop offset='1' stop-color='#4d8080'/></linearGradient></defs><rect width='100' height='56' fill='url(#g)'/></svg>")} />
+          <feDisplacementMap in="SourceGraphic" in2="mapa" scale="9" xChannelSelector="R" yChannelSelector="G" />
+        </filter></defs></svg>
       <div style={{ display: 'flex', alignItems: 'stretch' }}>
-        {(onSettings || onSair || onTrocarPlano) && (
-          <div style={{ flex: '0 0 auto', display: 'flex', alignItems: 'center', padding: '4px 2px 4px 6px', borderRight: '1px solid var(--k-f0eefa-line,#F0EEFA)' }}>
+{(onSettings || onSair || onTrocarPlano) && (
+          <div style={{ flex: '0 0 auto', display: 'flex', alignItems: 'center', padding: '4px 2px 4px 6px', borderRight: '1px solid var(--nav-sep, rgba(31,27,51,.1))' }}>
             <button type="button" data-testid={modoFunc ? 'botao-sair-acesso' : 'botao-config'} aria-label={modoFunc ? T('Sair') : T('Configurações')} onClick={modoFunc ? onSair : onSettings} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, border: 'none', background: 'none', padding: '9px 10px 7px', cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5, fontWeight: 700, color: 'var(--k-8a84a0-text,#8A84A0)', minWidth: 56 }}>
               {modoFunc ? <LogOut size={21} /> : <Menu size={22} data-testid="icone-menu" />}<span>{modoFunc ? T('Sair') : T('Ajustes')}</span>
             </button>
@@ -9446,16 +9586,17 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
             )}
           </div>)}
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-        <div ref={ref} onScroll={medir} className="nav-scroll" style={{ position: 'relative', display: 'flex', overflowX: 'auto', padding: '4px 6px', scrollSnapType: 'x proximity' }}>
-          {ind && <span aria-hidden="true" data-testid="nav-indicador" style={{ position: 'absolute', top: 4, left: 0, height: 3, width: ind.w, transform: 'translateX(' + ind.x + 'px)', borderRadius: '0 0 3px 3px', background: PURPLE, pointerEvents: 'none', zIndex: 1, transition: indAnima ? 'transform .45s cubic-bezier(.34,1.4,.5,1), width .45s cubic-bezier(.34,1.4,.5,1)' : 'none' }} />}
+        <div ref={ref} onScroll={medir} onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onClickCapture={(e) => { if (f.current.bloqueiaClique) { e.preventDefault(); e.stopPropagation(); } }} className="nav-scroll" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'relative', display: 'flex', overflowX: 'auto', padding: '4px ' + NAV_PAD + 'px', touchAction: 'pan-y', userSelect: 'none', WebkitUserSelect: 'none' }}>
+          <span ref={bolhaRef} aria-hidden="true" data-testid="nav-indicador" className="inova-bolha" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'absolute', top: 4, bottom: 4, left: 0, width: NAV_BOLHA_W, borderRadius: 999, overflow: 'hidden', pointerEvents: 'none', zIndex: 2, willChange: 'transform' }}>
+            <span ref={cloneRef} data-testid="nav-lupa" className="inova-bolha-lupa" style={{ position: 'absolute', left: 0, top: -4, bottom: -4, display: 'flex', padding: '4px ' + NAV_PAD + 'px', width: NAV_PAD * 2 + NAV.length * NAV_ITEM_W, boxSizing: 'border-box', willChange: 'transform', filter: arrastando && filtroLupa && !reduzido() ? 'url(#inova-lupa)' : 'none' }}>
+              {NAV.map(n => (<span key={n.id} style={{ ...estItem, color: sobId === n.id ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)' }}><Conteudo n={n} /></span>))}
+            </span>
+          </span>
           {NAV.map(n => {
             const ativo = tab === n.id;
             return (
-              <button key={n.id} type="button" data-nav-id={n.id} aria-current={ativo ? 'page' : undefined} onClick={() => onSelect(n.id)} style={{ flex: '0 0 auto', minWidth: 80, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, border: 'none', background: 'none', padding: '9px 8px 7px', cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5, fontWeight: 700, color: ativo ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)', position: 'relative', scrollSnapAlign: 'center', whiteSpace: 'nowrap' }}>
-                <n.icon size={21} />
-                {bloqueadas[n.id] && <span data-testid={bloqueadas[n.id] === 'plano' ? 'cadeado-plano' : 'cadeado'} style={{ position: 'absolute', top: 6, left: 'calc(50% + 7px)', display: 'flex' }}><Lock size={10} /></span>}
-                <span>{n.label}</span>
-                {alertas[n.id] && <span style={{ position: 'absolute', top: 7, right: 22, width: 7, height: 7, borderRadius: '50%', background: 'var(--k-b0472d-bg,#B0472D)' }} />}
+              <button key={n.id} type="button" data-nav-id={n.id} aria-current={ativo ? 'page' : undefined} onClick={() => onSelect(n.id)} style={{ ...estItem, cursor: 'pointer', color: ativo ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)', zIndex: 1 }}>
+                <Conteudo n={n} />
               </button>
             );
           })}
@@ -12887,7 +13028,7 @@ function PaymentForm({ onSave, onClose, onTap, tapAmbiente }) {
 // Ponto de entrada: guarda o idioma (persistido) e o disponibiliza a todo o app.
 export default function NovixApp() {
   const [lang, setLangStore, langLoaded] = useStore('novix-lang', null);
-  const [tema, setTemaStore, temaLoaded] = useStore('novix-tema', 'claro');
+  const [tema, setTemaStore, temaLoaded] = useStore('novix-tema', 'auto');
   const [sistemaEscuro, setSistemaEscuro] = useState(() => { try { return window.matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) { return false; } });
   useEffect(() => {
     let mq;

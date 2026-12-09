@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { MarcaINOVA, MARCA_ESTRELA, IconeFaceId } from "./App.jsx";
+import { MarcaINOVA, IconeFaceId } from "./App.jsx";
 import * as store from "./storage-shim";
 import { entrar, recuperarSenha } from "./authService";
 import { APP_VERSAO, confirmarPasskeyLocal, definirCredencial, emailMascarado, entrarComPasskey, iniciais, passkeyDisponivel } from "./passkey";
@@ -34,7 +34,6 @@ const CSS = `
 @keyframes inova-cs-brilho { 0%,100% { opacity: .55; } 50% { opacity: .9; } }
 .inova-cs { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; justify-content: space-between; background: #05030A; color: #fff; font-family: ${FONTE}; overflow: hidden; overscroll-behavior: none; }
 .inova-cs-fundo { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 62% at 82% -4%, rgba(124,58,237,.62), transparent 62%), radial-gradient(90% 55% at -8% 34%, rgba(139,47,245,.30), transparent 62%), radial-gradient(70% 40% at 50% 62%, rgba(76,29,149,.38), transparent 70%), linear-gradient(180deg, #0B0614 0%, #05030A 60%); }
-.inova-cs-estrela { position: absolute; right: -70px; top: 70px; width: 330px; height: 330px; opacity: .13; transform: rotate(8deg); pointer-events: none; }
 .inova-cs-cima { position: relative; padding: calc(56px + env(safe-area-inset-top, 0px)) 28px 0; display: flex; flex-direction: column; gap: 16px; }
 .inova-cs-sheet { position: relative; background: rgba(22,16,34,.9); border: 1px solid rgba(255,255,255,.09); border-bottom: none; border-radius: 30px 30px 0 0; padding: 22px 22px calc(18px + env(safe-area-inset-bottom, 0px)); max-width: 560px; width: 100%; margin: 0 auto; box-sizing: border-box; box-shadow: 0 -24px 60px rgba(0,0,0,.5); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); animation: inova-cs-sobe .45s cubic-bezier(.22,1,.36,1) both; max-height: 88vh; overflow-y: auto; }
 .inova-cs button { font-family: inherit; -webkit-tap-highlight-color: transparent; }
@@ -99,7 +98,6 @@ export default function TelaContaSalva({ conta, sessaoAtiva, onSucesso, onOutraC
     <div className="inova-cs" data-testid="conta-salva" role="dialog" aria-modal="true" aria-label="INOVA" style={{ opacity: saindo ? 0 : 1, transition: "opacity .3s ease", pointerEvents: saindo ? "none" : "auto" }}>
       <style>{CSS}</style>
       <div className="inova-cs-fundo" aria-hidden="true" />
-      <svg className="inova-cs-estrela" viewBox="0 0 1080 1080" aria-hidden="true"><path d={MARCA_ESTRELA} fill="#A678FF" /></svg>
       <div className="inova-cs-cima">
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <MarcaINOVA size={46} />

@@ -313,7 +313,7 @@ const APP_CSS = `
         .inova-bolha[data-arrastando="1"] { box-shadow: inset 0 1.5px 0 #fff, 0 10px 28px rgba(31,27,51,.26); }
         .inova-bolha-lupa { transform-origin: 0 50%; }
         html[data-tema="escuro"] .inova-vidro-barra { --nav-fade: rgba(20,20,20,.5); --nav-sep: rgba(255,255,255,.12); background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.1); box-shadow: none; }
-        html[data-tema="escuro"] .inova-bolha { background: linear-gradient(180deg, rgba(139,92,246,.42), rgba(109,40,217,.34)); border-color: rgba(167,139,250,.45); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.22), 0 6px 18px rgba(76,29,149,.45); }
+        html[data-tema="escuro"] .inova-bolha { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.16); box-shadow: none; }
         .nav-rotulo { display: block; max-height: 14px; overflow: hidden; text-overflow: ellipsis; max-width: 76px; transition: opacity .2s ease, max-height .25s ease; }
         /* rolou para baixo: a barra encolhe para o cantinho e vira UM botão redondo com o ícone da aba atual (só transform/opacity) */
         /* faixa da barra de status do iPhone: cobre o que rola por baixo dela (antes o botão "Por dia" e outros itens apareciam "flutuando" ali) */

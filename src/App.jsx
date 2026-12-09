@@ -6,8 +6,8 @@ import * as GL from './gestaoLoja.js';
 import { limparEmpresa as O_limparEmpresa } from './orcamentos.js';
 import * as ZAP from './whatsappDireto.js';
 import { PALAVRA_VIEWBOX, PALAVRA_LETRAS } from './marcaPalavra.js';
-import { lerBiometria, salvarBiometria, travaAtiva, biometriaDisponivel, registrarBiometria, verificarBiometria, SEGUNDOS_PARA_TRAVAR } from './biometria.js';
-import { vizinhaDaAba, soltou, deslocamento, transparencia, eHorizontal, alvoPodeArrastar } from './gestoAbas.js';
+import { lerBiometria, salvarBiometria, loginFrescoRecente, marcarLoginFresco, travaAtiva, biometriaDisponivel, registrarBiometria, verificarBiometria, SEGUNDOS_PARA_TRAVAR } from './biometria.js';
+import { vizinhaDaAba, eHorizontal, alvoPodeArrastar, LIMITE_FLICK, VELOCIDADE_FLICK } from './gestoAbas.js';
 import { usarKitGestao, BuscaProduto, CampoCategoria, FornecedoresDoProduto, CamposMinMax, minMaxValido, limparMinMax, SeloEstoque, CategoriasView, GiroView, HistoricoVendasView, RetiradasSection, EntradasSection, PagamentoDividido, divisaoInicial, partesDaDivisao } from './GestaoUI.jsx';
 import { usarKitCustos, CustosProducaoView, DespesasFuncionario, ResumoDespesasEquipe, RecebiDeVendas, DespesasEquipeFinanceiro } from './CustosEquipeUI.jsx';
 import * as CE from './custosEquipe.js';
@@ -242,6 +242,18 @@ function MetricCard({ label, value, sub, icon: Icon }) {
   );
 }
 
+
+// ---- BUSCA: ignora acentos e maiúsculas/minúsculas e aceita só um pedaço da palavra ("joao" acha "João Pereira"; "9981" acha o telefone (11) 99981-2345)
+const normBusca = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const soDigitos = (s) => String(s == null ? '' : s).replace(/\D/g, '');
+const casaCliente = (c, q) => {
+  const n = normBusca(q); if (!n) return true;
+  const alvo = normBusca(c.nome) + ' ' + normBusca(c.telefone);
+  if (n.split(/\s+/).every((p) => alvo.includes(p))) return true;
+  const d = soDigitos(q); return d.length >= 2 && soDigitos(c.telefone).includes(d);
+};
+const casaFuncao = (item, q) => { const n = normBusca(q); if (!n) return false; const alvo = normBusca(item.rotulo + ' ' + (item.kw || '')); return n.split(/\s+/).every((p) => alvo.includes(p)); };
+
 const APP_CSS = `
         .inova-nav-item:not([aria-current="page"]):hover { background: var(--k-f6f5fc-bg,#F6F5FC) !important; }
         html, body { scroll-behavior: smooth; margin: 0; }
@@ -251,6 +263,10 @@ const APP_CSS = `
         .tab-content { animation: inova-aba-entra .52s cubic-bezier(.2,.9,.25,1.06) backwards; }
         @keyframes inova-aba-entra { from { opacity: 0; transform: translate3d(calc(var(--aba-dir, 1) * 52px), 0, 0) scale(.985); } 55% { opacity: 1; } to { opacity: 1; transform: none; } }
         html.inova-trocando, html.inova-trocando body { overflow-x: hidden; }
+        /* troca feita ARRASTANDO: a página nova entra inteira pelo lado de onde o dedo veio (continua o movimento) */
+        @keyframes inova-aba-gesto { from { transform: translate3d(calc(var(--aba-dir, 1) * 100vw), 0, 0); } to { transform: none; } }
+        html[data-troca-gesto="1"] .tab-content { animation: inova-aba-gesto .3s cubic-bezier(.22,.9,.3,1) backwards; }
+        @media (prefers-reduced-motion: reduce) { html[data-troca-gesto="1"] .tab-content { animation: none; } }
         [data-nav-id] { transition: transform .16s var(--inova-ease), color .25s ease, filter .16s ease; }
         @keyframes inova-nav-pop { 0% { transform: scale(.78) translateY(2px); } 55% { transform: scale(1.22) translateY(-3px); } 100% { transform: none; } }
         [data-nav-id][aria-current="page"] svg { animation: inova-nav-pop .5s cubic-bezier(.34,1.56,.64,1); }
@@ -298,12 +314,20 @@ const APP_CSS = `
         html[data-tema="escuro"] .inova-vidro-barra { --nav-fade: rgba(20,20,20,.5); --nav-sep: rgba(255,255,255,.12); background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.1); box-shadow: none; }
         html[data-tema="escuro"] .inova-bolha { background: linear-gradient(180deg, rgba(88,88,94,.94), rgba(50,50,55,.94)); border-color: rgba(255,255,255,.2); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.3), 0 6px 18px rgba(0,0,0,.5); }
         .nav-rotulo { display: block; max-height: 14px; overflow: hidden; text-overflow: ellipsis; max-width: 76px; transition: opacity .2s ease, max-height .25s ease; }
-        .inova-vidro-barra[data-compacta="1"] .nav-rotulo { max-height: 0; opacity: 0; }
+        /* rolou para baixo: a barra encolhe para o cantinho e vira UM botão redondo com o ícone da aba atual (só transform/opacity) */
+        /* faixa da barra de status do iPhone: cobre o que rola por baixo dela (antes o botão "Por dia" e outros itens apareciam "flutuando" ali) */
+        .inova-safe-top { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--k-f6f5fc-bg, #F6F5FC); z-index: 45; pointer-events: none; }
+        .inova-nav-cheia { transform-origin: 100% 100%; transition: transform .26s cubic-bezier(.2,.8,.2,1), opacity .22s ease, box-shadow .3s ease; will-change: transform, opacity; }
+        .inova-nav-cheia[data-compacta="1"] { transform: translate3d(0,8px,0) scale(.14); opacity: 0; pointer-events: none; }
+        .inova-nav-mini { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 41; color: var(--k-6b1fd8-text, #6B1FD8); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); transform: translate3d(0,0,0) scale(.3); opacity: 0; pointer-events: none; transform-origin: 50% 50%; transition: transform .26s cubic-bezier(.2,.8,.2,1), opacity .22s ease; will-change: transform, opacity; -webkit-tap-highlight-color: transparent; }
+        .inova-nav-mini[data-visivel="1"] { transform: translate3d(0,0,0) scale(1); opacity: 1; pointer-events: auto; }
+        .inova-nav-mini:active { transform: scale(.93); }
+        html[data-tema="escuro"] .inova-nav-mini { color: #C9A7FF; }
         .inova-vidro-barra [data-nav-id] { transition: transform .16s var(--inova-ease), color .25s ease; }
         .inova-vidro-barra [data-nav-id][aria-current="page"] svg { animation: none; }
         html.inova-nav-arrasto .tab-content { animation-duration: .18s; }
         html.inova-nav-arrasto { -webkit-user-select: none; user-select: none; }
-        @media (prefers-reduced-motion: reduce) { .nav-rotulo { transition: none; } html.inova-nav-arrasto .tab-content { animation: none; } }
+        @media (prefers-reduced-motion: reduce) { .nav-rotulo, .inova-nav-cheia, .inova-nav-mini { transition: none; } html.inova-nav-arrasto .tab-content { animation: none; } }
         html[data-tema="escuro"] .inova-modal { background: #1C1C1C !important; box-shadow: none !important; border: 1px solid rgba(255,255,255,.08); }
         html[data-tema="escuro"] .inova-modal-fundo { background: rgba(0,0,0,.72) !important; }
         html[data-tema="escuro"] div[style*="--k-white-bg"][style*="border-radius"] { border-color: rgba(255,255,255,.08); }
@@ -371,18 +395,20 @@ function NovixAppInner() {
   const atividadeRef = useRef(Date.now());
   // ---- Face ID / digital: trava de tela deste aparelho (ver biometria.js). Abre travado; volta a travar depois de ~30 s em segundo plano.
   const [bio, setBio] = useState(() => lerBiometria());
-  const [bioLiberado, setBioLiberado] = useState(false);
-  const [bioDisponivel, setBioDisponivel] = useState(false);
+  const [bioLiberado, setBioLiberado] = useState(() => loginFrescoRecente());   // acabou de entrar com a senha => NÃO pede Face ID (um OU outro)
+  const bioFresco = useRef(loginFrescoRecente());                                // entrou com senha nesta sessão: não trava de novo ao voltar do segundo plano
+  const [bioDisponivel, setBioDisponivel] = useState(null);                      // null = ainda verificando
   const [bioOferta, setBioOferta] = useState(false);
+  const [clienteParaExcluir, setClienteParaExcluir] = useState(null);   // Excluir cliente SEMPRE pede confirmação
   const bioSaiuEm = useRef(0);
   useEffect(() => {   // oferta única, logo depois de entrar: "Ativar Face ID?" (só onde o aparelho tem biometria)
     let visto = false; try { visto = localStorage.getItem('inova-bio-oferta') === '1'; } catch (e) { /* sem armazenamento */ }
     if (!bioDisponivel || bio || !account.loggedIn || visto) return;
-    const i = setTimeout(() => setBioOferta(true), 2200); return () => clearTimeout(i);
+    const i = setTimeout(() => setBioOferta(true), 900); return () => clearTimeout(i);
   }, [bioDisponivel, bio, account.loggedIn]);
   useEffect(() => { let vivo = true; biometriaDisponivel().then(v => { if (vivo) setBioDisponivel(v); }); return () => { vivo = false; }; }, []);
   useEffect(() => {
-    const h = () => { if (document.hidden) { bioSaiuEm.current = Date.now(); } else if (bioSaiuEm.current && Date.now() - bioSaiuEm.current > SEGUNDOS_PARA_TRAVAR * 1000) { setBioLiberado(false); bioSaiuEm.current = 0; } };
+    const h = () => { if (document.hidden) { bioSaiuEm.current = Date.now(); } else if (!bioFresco.current && bioSaiuEm.current && Date.now() - bioSaiuEm.current > SEGUNDOS_PARA_TRAVAR * 1000) { setBioLiberado(false); bioSaiuEm.current = 0; } };
     document.addEventListener('visibilitychange', h); return () => document.removeEventListener('visibilitychange', h);
   }, []);
   const protecao = useMemo(() => configProtecaoSegura(protecaoRaw), [protecaoRaw]);
@@ -644,9 +670,7 @@ function NovixAppInner() {
     return fiados[fiados.length - 1] || null;
   }
 
-  const filteredClients = clientsWithDebt.filter(c =>
-    c.nome.toLowerCase().includes(search.toLowerCase()) || c.telefone.includes(search)
-  );
+  const filteredClients = clientsWithDebt.filter(c => casaCliente(c, search));
 
   // ---- Dashboard metrics ----
   const salesToday = sales.filter(s => s.data === todayISO());
@@ -1045,42 +1069,63 @@ function NovixAppInner() {
   const abaPos = useRef({ pos: 0, dir: 0 });       // posição da aba atual e para que lado ela "entra" (+1 = vem da direita, -1 = da esquerda, 0 = só aparece: primeira abertura)
   const reduzMovimento = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
   const destinoDoArrasto = (dx) => (selectedClient ? (dx > 0 ? '__voltar__' : null) : vizinhaDaAba(ordemAbasRef.current, tab, dx));
-  function handleTouchStart(e) {
-    if (!e.touches || e.touches.length !== 1) { gesto.current = null; return; }
-    const t0 = e.touches[0];
-    gesto.current = { x: t0.clientX, y: t0.clientY, t: Date.now(), ativo: false, ignorar: !alvoPodeArrastar(e.target, e.currentTarget) };
+  // Carrossel: com o dedo na tela (touch-action: pan-y), a página acompanha o dedo 1:1 em tempo real (só transform, 1 atualização por quadro).
+  // Ao soltar: passou de 30% da largura OU foi um movimento rápido => completa a saída, troca a aba e a nova entra pelo outro lado; senão volta suave.
+  const LARGURA = () => Math.max(320, window.innerWidth || 390);
+  function handlePointerDown(e) {
+    if (e.pointerType === 'mouse' || !e.isPrimary) { gesto.current = null; return; }
+    if (gesto.current && gesto.current.saindo) return;
+    gesto.current = { id: e.pointerId, x: e.clientX, x0: e.clientX, y: e.clientY, t: Date.now(), ativo: false, ignorar: !alvoPodeArrastar(e.target, e.currentTarget), dx: 0, amostras: [{ x: e.clientX, t: performance.now() }], raf: 0 };
   }
-  function handleTouchMove(e) {
-    const g = gesto.current; if (!g || g.ignorar || !e.touches || !e.touches[0]) return;
-    const dx = e.touches[0].clientX - g.x, dy = e.touches[0].clientY - g.y;
+  function pintaGesto() {
+    const g = gesto.current; if (!g) return; g.raf = 0;
+    const el = conteudoRef.current; if (!el) return;
+    const tem = !!destinoDoArrasto(g.dx);
+    const tx = tem ? g.dx : Math.max(-56, Math.min(56, g.dx * 0.28));   // sem aba nesse lado: resistência (elástico)
+    el.style.transform = 'translate3d(' + tx + 'px,0,0)';
+  }
+  function handlePointerMove(e) {
+    const g = gesto.current; if (!g || g.saindo || g.ignorar || e.pointerId !== g.id) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
     if (!g.ativo) {
       if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) { g.ignorar = true; return; }   // é rolagem para cima/baixo: deixa a página rolar
       if (!eHorizontal(dx, dy)) return;
-      g.ativo = true;
-    }
-    if (reduzMovimento()) return;
-    const el = conteudoRef.current; if (!el) return;
-    const tem = !!destinoDoArrasto(dx);
-    el.style.transition = 'none'; el.style.willChange = 'transform, opacity';
-    el.style.transform = 'translate3d(' + deslocamento(dx, tem) + 'px,0,0)'; el.style.opacity = String(transparencia(dx, tem));
-  }
-  function soltarConteudo() {   // volta ao lugar com uma mola (soltou cedo, ou não há aba nesse lado)
-    const el = conteudoRef.current; if (!el || (!el.style.transform && !el.style.opacity)) return;
-    el.style.transition = 'transform .5s cubic-bezier(.34,1.56,.64,1), opacity .3s ease'; el.style.transform = 'translate3d(0,0,0)'; el.style.opacity = '1';
-    setTimeout(() => { if (conteudoRef.current === el) { el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; el.style.willChange = ''; } }, 560);
-  }
-  function handleTouchEnd(e) {
-    const g = gesto.current; gesto.current = null;
-    if (!g || g.ignorar || !e.changedTouches || !e.changedTouches[0]) return;
-    const dx = e.changedTouches[0].clientX - g.x, dy = e.changedTouches[0].clientY - g.y;
-    const destino = destinoDoArrasto(dx);
-    if (destino && soltou({ dx, dy, ms: Date.now() - g.t })) {
-      if (destino === '__voltar__') setSelectedClientId(null); else setTab(destino);
+      g.ativo = true; g.x = e.clientX - Math.sign(dx) * 4; g.amostras = [{ x: e.clientX, t: performance.now() }];   // começa a seguir a partir daqui (sem "salto")
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch (er) { /* sem captura */ }
+      const el = conteudoRef.current; if (el) { el.style.animation = 'none'; el.style.transition = 'none'; el.style.willChange = 'transform'; }
+      document.documentElement.classList.add('inova-trocando');
       return;
     }
-    soltarConteudo();
+    g.dx = e.clientX - g.x; const ag = performance.now(); g.amostras.push({ x: e.clientX, t: ag }); while (g.amostras.length > 2 && ag - g.amostras[0].t > 120) g.amostras.shift();
+    if (reduzMovimento()) return;
+    if (!g.raf) g.raf = requestAnimationFrame(pintaGesto);
   }
-  function handleTouchCancel() { gesto.current = null; soltarConteudo(); }
+  function limpaConteudo(el) { if (!el) return; el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; el.style.willChange = ''; el.style.animation = ''; }
+  function voltarConteudo() {   // soltou cedo (ou não há aba nesse lado): volta suave ao lugar
+    const el = conteudoRef.current; if (!el) return;
+    if (reduzMovimento()) { limpaConteudo(el); return; }
+    el.style.transition = 'transform .3s cubic-bezier(.22,1,.36,1)'; el.style.transform = 'translate3d(0,0,0)';
+    setTimeout(() => { if (conteudoRef.current === el && !(gesto.current && (gesto.current.ativo || gesto.current.saindo))) limpaConteudo(el); }, 340);
+  }
+  function handlePointerUp(e) {
+    const g = gesto.current; if (!g || g.saindo || e.pointerId !== g.id) return;
+    if (g.raf) { cancelAnimationFrame(g.raf); g.raf = 0; }
+    if (g.ignorar || !g.ativo) { gesto.current = null; return; }
+    const dx = e.clientX - g.x0, dy = e.clientY - g.y; const L = LARGURA();   // distância percorrida desde que o dedo encostou
+    const a0 = g.amostras[0], a1 = g.amostras[g.amostras.length - 1]; const vel = a1.t > a0.t ? (a1.x - a0.x) / (a1.t - a0.t) : 0;   // px/ms (sinal = direção)
+    const destino = destinoDoArrasto(dx);
+    const rapido = Math.abs(vel) >= VELOCIDADE_FLICK && Math.abs(dx) >= LIMITE_FLICK && Math.sign(vel) === Math.sign(dx);
+    if (destino && eHorizontal(dx, dy) && (Math.abs(dx) > L * 0.3 || rapido)) {
+      g.saindo = true; const el = conteudoRef.current; const sai = dx < 0 ? -L : L;
+      const trocar = () => { document.documentElement.setAttribute('data-troca-gesto', '1'); setTimeout(() => document.documentElement.removeAttribute('data-troca-gesto'), 450); limpaConteudo(conteudoRef.current); gesto.current = null; if (destino === '__voltar__') setSelectedClientId(null); else setTab(destino); };
+      if (!el || reduzMovimento()) { trocar(); return; }
+      el.style.transition = 'transform .17s cubic-bezier(.3,0,.8,.6)'; el.style.transform = 'translate3d(' + sai + 'px,0,0)';
+      setTimeout(trocar, 170);
+      return;
+    }
+    gesto.current = { ...g, ativo: false, ignorar: true }; voltarConteudo(); gesto.current = null;
+  }
+  function handlePointerCancel(e) { const g = gesto.current; if (!g || g.saindo) return; if (g.raf) cancelAnimationFrame(g.raf); const ativo = g.ativo; gesto.current = null; if (ativo) voltarConteudo(); }
   // enquanto a aba nova desliza, a página não ganha barra de rolagem lateral por causa do movimento
   useEffect(() => { const h = document.documentElement; h.classList.add('inova-trocando'); const i = setTimeout(() => h.classList.remove('inova-trocando'), 640); return () => clearTimeout(i); }, [tab, selectedClientId]);
   useEffect(() => () => document.documentElement.classList.remove('inova-trocando'), []);
@@ -1206,7 +1251,9 @@ function NovixAppInner() {
             // Cadastro REAL: o Firebase guarda e-mail e senha (o app nunca guarda a senha). O AuthHost monta o espaço da conta.
             const onboarding = comLojaDigitada(onboardingDoRascunho(), nomeLoja);
             const perfil = { nomeLoja, nome, ramoAtividade, pais, whatsapp, criadoEm: todayISO(), assinaturaAtiva: false, ...(onboarding ? { onboarding } : {}) };
-            return nuvemAuth.signUp({ email, senha, perfil, iniciais: { 'novix-settings': { pixNome: nomeLoja } }, limpar: ['novix-onb-draft'], idioma: CURRENT_LANG });
+            const rSign = await nuvemAuth.signUp({ email, senha, perfil, iniciais: { 'novix-settings': { pixNome: nomeLoja } }, limpar: ['novix-onb-draft'], idioma: CURRENT_LANG });
+            if (rSign && rSign.ok) { bioFresco.current = true; setBioLiberado(true); }
+            return rSign;
           }
           if (users.some(u => u.email.toLowerCase() === email.toLowerCase())) return { errorKey: 'auth.errExists' };
           const criadoEm = todayISO();
@@ -1223,7 +1270,7 @@ function NovixAppInner() {
         }}
         onLoginEmail={async ({ email, senha }) => {
           const nuvemAuth = authNuvem();
-          if (nuvemAuth) return nuvemAuth.signIn({ email, senha, limpar: ['novix-onb-draft'], idioma: CURRENT_LANG }); // quem entra numa conta existente nunca herda rascunho alheio
+          if (nuvemAuth) { const rIn = await nuvemAuth.signIn({ email, senha, limpar: ['novix-onb-draft'], idioma: CURRENT_LANG }); if (rIn && rIn.ok) { marcarLoginFresco(); bioFresco.current = true; setBioLiberado(true); } return rIn; } // quem entra numa conta existente nunca herda rascunho alheio
           const u = users.find(u => u.email.toLowerCase() === email.toLowerCase() && u.senha === senha);
           if (!u) return { errorKey: 'auth.errBad' };
           setAccount({
@@ -1291,7 +1338,7 @@ function NovixAppInner() {
 
   const bioTrava = travaAtiva(bio, account.email, !!account.loggedIn);
   if (bioTrava && !bioLiberado) {
-    return (<><style>{APP_CSS}</style><TelaBiometria nome={account.nome} onLiberar={() => setBioLiberado(true)} onSair={() => { setBioLiberado(true); sairDaConta(); }} /></>);
+    return (<><style>{APP_CSS}</style><TelaBiometria nome={account.nome} disponivel={bioDisponivel} onLiberar={() => { bioFresco.current = false; setBioLiberado(true); }} onSair={() => { setBioLiberado(true); sairDaConta(); }} /></>);
   }
   const bioCtl = {
     disponivel: bioDisponivel, ativo: travaAtiva(bio, account.email, !!account.loggedIn),
@@ -1319,11 +1366,11 @@ function NovixAppInner() {
         <div data-testid="biometria-oferta" role="dialog" aria-label={T('Ativar Face ID / digital')} className="inova-vidro-barra" style={{ position: 'fixed', left: 'max(16px, env(safe-area-inset-left, 0px))', right: 'max(16px, env(safe-area-inset-right, 0px))', top: 'calc(14px + env(safe-area-inset-top, 0px))', margin: '0 auto', maxWidth: 480, zIndex: 90, borderRadius: 22, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12, WebkitBackdropFilter: 'blur(24px) saturate(180%)', backdropFilter: 'blur(24px) saturate(180%)' }}>
           <span style={{ color: PURPLE_TEXT, display: 'flex' }}><IconeFaceId size={30} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: 14.5 }}>{T('Entrar com Face ID / digital?')}</div>
-            <div style={{ fontSize: 12.5, color: 'var(--k-6b6580-text,#6B6580)', lineHeight: 1.4 }}>{T('Abra o INOVA só com o seu rosto ou digital, mais rápido e seguro.')}</div>
+            <div style={{ fontWeight: 800, fontSize: 14.5 }}>{T('Quer entrar com Face ID nas próximas vezes?')}</div>
+            <div style={{ fontSize: 12.5, color: 'var(--k-6b6580-text,#6B6580)', lineHeight: 1.4 }}>{T('Sem digitar e-mail e senha: é só olhar para o celular.')}</div>
           </div>
           <button type="button" data-testid="biometria-oferta-agora-nao" onClick={() => { try { localStorage.setItem('inova-bio-oferta', '1'); } catch (e) { /* segue */ } setBioOferta(false); }} style={{ border: 'none', background: 'none', color: 'var(--k-6b6580-text,#6B6580)', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', padding: '8px 6px' }}>{T('Agora não')}</button>
-          <button type="button" data-testid="biometria-oferta-ativar" onClick={async () => { try { localStorage.setItem('inova-bio-oferta', '1'); } catch (e) { /* segue */ } setBioOferta(false); await bioCtl.ativar(); }} style={{ ...btnPrimary, padding: '9px 14px', fontSize: 13 }}>{T('Ativar')}</button>
+          <button type="button" data-testid="biometria-oferta-ativar" onClick={async () => { try { localStorage.setItem('inova-bio-oferta', '1'); } catch (e) { /* segue */ } setBioOferta(false); await bioCtl.ativar(); }} style={{ ...btnPrimary, padding: '9px 14px', fontSize: 13 }}>{T('Sim')}</button>
         </div>
       )}
       {toast && (
@@ -1351,7 +1398,7 @@ function NovixAppInner() {
         </div>
       )}
 
-      <div onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} onTouchCancel={handleTouchCancel} style={{ padding: desktop ? '32px 40px' : 24, maxWidth: 1000, margin: '0 auto' }}>
+      <div onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerCancel} style={{ padding: desktop ? '32px 40px' : 'calc(24px + env(safe-area-inset-top, 0px)) 24px 24px', maxWidth: 1000, margin: '0 auto', touchAction: 'pan-y pinch-zoom' }}>
         <div key={tab + (selectedClient ? '-detail' : '')} ref={conteudoRef} className="tab-content" style={{ '--aba-dir': abaPos.current.dir }}>
 
         {!semPlano && <BannerPlano acesso={acessoPlano} assinatura={planoDados ? planoDados.assinatura : null} offline={!!(planoDados && planoDados.offline)} onMeuPlano={() => setMeuPlanoAberto(true)} />}
@@ -1374,9 +1421,6 @@ function NovixAppInner() {
                   <span style={{ fontWeight: 800, fontSize: 16, letterSpacing: '-0.01em' }}>{BRAND}</span>
                 </div>
                 <div className="inova-vidro-grupo" style={{ display: 'flex', gap: 6 }}>
-                  <button onClick={() => setSearchOpen(true)} style={{ width: 34, height: 34, borderRadius: 11, border: 'none', background: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
-                    <Search size={15} color="white" />
-                  </button>
                   {!ehFunc && <button type="button" data-testid="botao-ocultar-valores" aria-pressed={!!valoresOcultos} aria-label={valoresOcultos ? T('Mostrar valores') : T('Ocultar valores')} title={valoresOcultos ? T('Mostrar valores') : T('Ocultar valores')} onClick={() => setValoresOcultos(v => !v)} style={{ width: 34, height: 34, borderRadius: 11, border: 'none', background: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>{valoresOcultos ? <EyeOff size={15} color="white" /> : <Eye size={15} color="white" />}</button>}
                   {protAtiva && !trancado && <BotaoBloquear cor="white" estilo={{ background: 'rgba(255,255,255,0.12)', borderRadius: 11 }} tamanho={15} aoBloquear={protecaoCtl.bloquear} />}
                   <BotaoTema cor="white" estilo={{ background: 'rgba(255,255,255,0.12)', borderRadius: 11 }} tamanho={15} />
@@ -1468,6 +1512,14 @@ function NovixAppInner() {
 
         {tabRender === 'clientes' && !selectedClient && (
           <>
+            <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+              <div style={{ flex: '1 1 220px', position: 'relative' }}>
+                <Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                <input data-testid="clientes-busca" className="inova-vidro-campo" type="search" enterKeyHint="search" autoComplete="off" value={search} onChange={e => setSearch(e.target.value)} placeholder={T('Buscar por nome ou telefone...')} style={{ ...inputStyle, paddingLeft: 34 }} />
+              </div>
+              {!ehFunc && <button data-testid="limite-padrao-abrir" style={btnGhost} onClick={() => setLimitePadraoModal(true)}>{T('Limite de fiado')}{Number(settings.limiteFiadoPadrao) > 0 ? ` · ${brl(Number(settings.limiteFiadoPadrao))}` : ''}</button>}
+              <button style={btnPrimary} onClick={() => setClientModal({})}><Plus size={15} style={{ verticalAlign: -3, marginRight: 4 }} />{T('Cliente')}</button>
+            </div>
             <div style={{ background: 'var(--k-white-bg,white)', borderRadius: 14, border: '1px solid var(--k-f0eefa-line,#F0EEFA)', padding: 16, marginBottom: 16 }}>
               <button onClick={() => setRankingAberto(v => !v)} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', border: 'none', background: 'none', cursor: 'pointer', padding: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1538,14 +1590,6 @@ function NovixAppInner() {
               )}
             </div>
 
-            <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
-              <div style={{ flex: '1 1 220px', position: 'relative' }}>
-                <Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-                <input className="inova-vidro-campo" value={search} onChange={e => setSearch(e.target.value)} placeholder={T('Buscar por nome ou telefone...')} style={{ ...inputStyle, paddingLeft: 34 }} />
-              </div>
-              {!ehFunc && <button data-testid="limite-padrao-abrir" style={btnGhost} onClick={() => setLimitePadraoModal(true)}>{T('Limite de fiado')}{Number(settings.limiteFiadoPadrao) > 0 ? ` · ${brl(Number(settings.limiteFiadoPadrao))}` : ''}</button>}
-              <button style={btnPrimary} onClick={() => setClientModal({})}><Plus size={15} style={{ verticalAlign: -3, marginRight: 4 }} />{T('Cliente')}</button>
-            </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {filteredClients.map(c => (
                 <div key={c.id} onClick={() => setSelectedClientId(c.id)} style={{ background: 'var(--k-white-bg,white)', border: '1px solid var(--k-f0eefa-line,#F0EEFA)', borderRadius: 12, padding: 14, display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}>
@@ -1578,7 +1622,7 @@ function NovixAppInner() {
             products={products}
             onBack={() => setSelectedClientId(null)}
             onEdit={() => setClientModal(selectedClient)}
-            onDelete={() => deleteClient(selectedClient.id)}
+            onDelete={() => setClienteParaExcluir(selectedClient)}
             onPay={() => setPaymentModal(selectedClient.id)}
             limite={LF.situacaoDoCliente(selectedClient, settings, selectedClient.saldo)}
           />
@@ -1942,9 +1986,11 @@ function NovixAppInner() {
         </div>
       </div>
       </div>
+      {!desktop && <div className="inova-safe-top" data-testid="safe-top" aria-hidden="true" />}
       {!desktop && <BottomNav NAV={NAVVis} tab={tab} onSelect={irParaAba} alertas={alertas} bloqueadas={bloqueadasMap} onSettings={ehFunc ? undefined : () => setSettingsOpen(true)} onSair={ehFunc ? sairDoAcesso : undefined} modoFunc={ehFunc} />}
 
       {limitePadraoModal && !ehFunc && <LimitePadraoForm atual={settings.limiteFiadoPadrao} onSave={(v) => { setSettings({ ...settings, limiteFiadoPadrao: v }); setLimitePadraoModal(false); showToast(v > 0 ? T('Limite padrão de fiado: {0}.', [brl(v)]) : T('Limite padrão de fiado removido.')); }} onClose={() => setLimitePadraoModal(false)} />}
+      {clienteParaExcluir && <ConfirmDialog title={T('Excluir cliente')} message={clienteParaExcluir.saldo > 0 ? T('{0} ainda deve {1}. Excluir mesmo assim? Essa ação não pode ser desfeita.', [clienteParaExcluir.nome, brl(clienteParaExcluir.saldo)]) : T('Excluir {0}? Essa ação não pode ser desfeita.', [clienteParaExcluir.nome])} confirmLabel={T('Excluir')} danger onConfirm={() => { const c = clienteParaExcluir; setClienteParaExcluir(null); deleteClient(c.id); }} onClose={() => setClienteParaExcluir(null)} />}
       {clientModal && (
         <ClientForm data={clientModal} onSave={saveClient} onClose={() => setClientModal(null)} podeLimite={!ehFunc} limitePadrao={Number(settings.limiteFiadoPadrao) || 0} />
       )}
@@ -2029,6 +2075,7 @@ function NovixAppInner() {
           onTrocarConta={() => { setSettingsOpen(false); sairDaConta(); }}
           planoCtl={planoCtl}
           bioCtl={bioCtl}
+          onAbrirAba={(id) => { setSettingsOpen(false); irParaAba(id); }}
           recursoCtl={{ pode: podeUsar, plano: (id) => NOME_PLANO[planoMinimoDoRecurso(id)] || NOME_PLANO.avancado, abrir: (id) => abrirPlanos(id) }}
           onAtualizarFoto={(e) => {
             const file = e.target.files[0];
@@ -2073,14 +2120,15 @@ function ClientDetail({ client, sales, payments, products, onBack, onEdit, onDel
       <div style={{ background: 'var(--k-white-bg,white)', borderRadius: 14, border: '1px solid var(--k-f0eefa-line,#F0EEFA)', padding: 18, marginBottom: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14 }}>
           <Avatar nome={client.nome} foto={client.foto} size={52} />
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 800, fontSize: 17 }}>{client.nome}</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 17, overflowWrap: 'anywhere' }}>{client.nome}</div>
             <div style={{ fontSize: 12.5, color: 'var(--k-8a84a0-text,#8A84A0)', display: 'flex', alignItems: 'center', gap: 4 }}><Phone size={12} />{client.telefone}</div>
-            {client.endereco && <div style={{ fontSize: 12.5, color: 'var(--k-8a84a0-text,#8A84A0)', display: 'flex', alignItems: 'center', gap: 4 }}><MapPin size={12} />{client.endereco}</div>}
-          </div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button onClick={onEdit} style={btnGhost}>{T('Editar')}</button>
-            <button onClick={onDelete} style={{ ...btnGhost, color: 'var(--k-b0472d-text,#B0472D)', borderColor: 'var(--k-faece7-line,#FAECE7)' }}>{T('Excluir')}</button>
+            {client.endereco && <div style={{ fontSize: 12.5, color: 'var(--k-8a84a0-text,#8A84A0)', display: 'flex', alignItems: 'flex-start', gap: 4, overflowWrap: 'anywhere' }}><MapPin size={12} style={{ flexShrink: 0, marginTop: 2 }} />{client.endereco}</div>}
+            {/* Editar e Excluir: pequenos, juntos, numa linha embaixo do nome e telefone — nunca passam da borda do card */}
+            <div data-testid="cliente-acoes" style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+              <button type="button" data-testid="cliente-editar" onClick={onEdit} style={{ ...btnGhost, display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 11px', fontSize: 12.5, borderRadius: 10 }}><Edit2 size={13} />{T('Editar')}</button>
+              <button type="button" data-testid="cliente-excluir" onClick={onDelete} style={{ ...btnGhost, display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 11px', fontSize: 12.5, borderRadius: 10, color: 'var(--k-b0472d-text,#B0472D)', borderColor: 'var(--k-faece7-line,#FAECE7)' }}><Trash2 size={13} />{T('Excluir')}</button>
+            </div>
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
@@ -2315,6 +2363,7 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
 }
 
 function SaleForm({ clients, products, pixKey, pixCodigoManual, nomeLoja, pixCidade, onSave, onClose, onTap, tapAmbiente, onNovoCliente, limiteFiado }) {   // VENDA-AVULSA: clienteId '' = cliente avulso (sem cadastro)
+  const [buscaCliente, setBuscaCliente] = useState('');
   const [form, setForm] = useState({ clienteId: '', produtoId: products[0]?.id || '', quantidade: 1, desconto: 0, formaPagamento: 'Dinheiro' });   // padrão: cliente avulso, só cadastra quando precisa
   const [novoNome, setNovoNome] = useState('');
   const [novoTel, setNovoTel] = useState('');
@@ -2369,6 +2418,18 @@ function SaleForm({ clients, products, pixKey, pixCodigoManual, nomeLoja, pixCid
   return (
     <Modal title={T('Nova venda')} onClose={onClose}>
       <Field label={T('Cliente')}>
+        <div style={{ position: 'relative', marginBottom: 8 }}>
+          <Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+          <input data-testid="venda-cliente-busca" className="inova-vidro-campo" type="search" enterKeyHint="search" autoComplete="off" value={buscaCliente} onChange={e => setBuscaCliente(e.target.value)} placeholder={T('Buscar cliente')} style={{ ...inputStyle, paddingLeft: 34 }} />
+        </div>
+        {buscaCliente.trim() && (() => { const ach = clients.filter(c => casaCliente(c, buscaCliente)); return (
+          <div data-testid="venda-cliente-resultados" style={{ border: '1px solid var(--k-e4e1f0-line,#E4E1F0)', borderRadius: 12, overflow: 'hidden', marginBottom: 8, maxHeight: 220, overflowY: 'auto' }}>
+            {ach.length === 0 && <div data-testid="venda-cliente-nenhum" style={{ padding: '12px 14px', fontSize: 13, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{T('Nenhum cliente encontrado.')}</div>}
+            {ach.slice(0, 30).map(c => (
+              <button key={c.id} type="button" data-testid={'venda-cliente-item-' + c.id} onClick={() => { setForm({ ...form, clienteId: c.id }); setBuscaCliente(''); }} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, border: 'none', borderBottom: '1px solid var(--k-f0eefa-line,#F0EEFA)', background: form.clienteId === c.id ? PURPLE_SOFT : 'transparent', padding: '11px 14px', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', fontSize: 14, color: 'inherit' }}>
+                <span style={{ fontWeight: 700, minWidth: 0, overflowWrap: 'anywhere' }}>{c.nome}</span><span style={{ fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)', flexShrink: 0 }}>{c.telefone}</span>
+              </button>))}
+          </div>); })()}
         <select data-testid="venda-cliente" style={inputStyle} value={form.clienteId} onChange={e => setForm({ ...form, clienteId: e.target.value })}>
           <option value="">{T('Cliente avulso (sem cadastro)')}</option>
           {clients.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
@@ -5932,6 +5993,26 @@ const I18N_TXT = {
     "Abra o INOVA só com o seu rosto ou digital, mais rápido e seguro.": "Open INOVA with just your face or fingerprint, faster and safer.",
     "Agora não": "Not now",
     "Ativar": "Turn on",
+    "Excluir cliente": "Delete customer",
+    "{0} ainda deve {1}. Excluir mesmo assim? Essa ação não pode ser desfeita.": "{0} still owes {1}. Delete anyway? This cannot be undone.",
+    "Excluir {0}? Essa ação não pode ser desfeita.": "Delete {0}? This cannot be undone.",
+    "Não deu para confirmar o Face ID. Entre com e-mail e senha.": "Couldn't confirm Face ID. Sign in with email and password.",
+    "Entrar no INOVA": "Sign in to INOVA",
+    "Olá, {0}": "Hi, {0}",
+    "Bem-vindo de volta": "Welcome back",
+    "Entrar com Face ID": "Sign in with Face ID",
+    "Entrar com e-mail e senha": "Sign in with email and password",
+    "Quer entrar com Face ID nas próximas vezes?": "Sign in with Face ID next time?",
+    "Sem digitar e-mail e senha: é só olhar para o celular.": "No typing email and password: just look at your phone.",
+    "Sim": "Yes",
+    "Buscar cliente": "Search customer",
+    "Nenhum cliente encontrado.": "No customer found.",
+    "Buscar função (ex.: estoque, cobrança, funcionários)": "Search a feature (e.g. stock, billing, employees)",
+    "Buscar função": "Search feature",
+    "Nenhuma função encontrada.": "No feature found.",
+    "Tela": "Screen",
+    "Ajuste": "Setting",
+    "Mostrar menu": "Show menu",
     "Ocultar valores": "Hide amounts",
     "Mostrar valores": "Show amounts",
     "vs. mesmo período do mês anterior ({0})": "vs. same period last month ({0})",
@@ -7857,6 +7938,26 @@ const I18N_TXT = {
     "Abra o INOVA só com o seu rosto ou digital, mais rápido e seguro.": "Abre INOVA solo con tu rostro o huella, más rápido y seguro.",
     "Agora não": "Ahora no",
     "Ativar": "Activar",
+    "Excluir cliente": "Eliminar cliente",
+    "{0} ainda deve {1}. Excluir mesmo assim? Essa ação não pode ser desfeita.": "{0} aún debe {1}. ¿Eliminar de todos modos? Esta acción no se puede deshacer.",
+    "Excluir {0}? Essa ação não pode ser desfeita.": "¿Eliminar {0}? Esta acción no se puede deshacer.",
+    "Não deu para confirmar o Face ID. Entre com e-mail e senha.": "No se pudo confirmar Face ID. Entra con correo y contraseña.",
+    "Entrar no INOVA": "Entrar a INOVA",
+    "Olá, {0}": "Hola, {0}",
+    "Bem-vindo de volta": "Bienvenido de nuevo",
+    "Entrar com Face ID": "Entrar con Face ID",
+    "Entrar com e-mail e senha": "Entrar con correo y contraseña",
+    "Quer entrar com Face ID nas próximas vezes?": "¿Entrar con Face ID la próxima vez?",
+    "Sem digitar e-mail e senha: é só olhar para o celular.": "Sin escribir correo y contraseña: solo mira tu celular.",
+    "Sim": "Sí",
+    "Buscar cliente": "Buscar cliente",
+    "Nenhum cliente encontrado.": "Ningún cliente encontrado.",
+    "Buscar função (ex.: estoque, cobrança, funcionários)": "Buscar función (ej.: stock, cobro, empleados)",
+    "Buscar função": "Buscar función",
+    "Nenhuma função encontrada.": "Ninguna función encontrada.",
+    "Tela": "Pantalla",
+    "Ajuste": "Ajuste",
+    "Mostrar menu": "Mostrar menú",
     "Ocultar valores": "Ocultar valores",
     "Mostrar valores": "Mostrar valores",
     "vs. mesmo período do mês anterior ({0})": "vs. el mismo período del mes anterior ({0})",
@@ -9565,20 +9666,23 @@ function EstadoVazio({ icones, titulo, texto, botao, onBotao, exemplos, testid =
 
 // Barra inferior "Liquid Glass": pílula de vidro flutuante com uma BOLHA que segue o dedo (lupa), encaixa com mola e acompanha as trocas de aba (toque ou arrastar a tela).
 // Sem bibliotecas: molas próprias (rAF) animando só transform/opacity; sem animação para quem pede "menos movimento".
-const NAV_ITEM_W = 84, NAV_BOLHA_W = 76, NAV_PAD = 6;
+const NAV_ITEM_MAX = 84, NAV_ITEM_MIN = 60, NAV_PAD = 6;   // largura do item é calculada para os 4 itens + Ajustes CABEREM na tela (ex.: 390px)
 const mola = (pos, vel, alvo, k, c, dt) => { const a = -k * (pos - alvo) - c * vel; const v = vel + a * dt; return [pos + v * dt, v]; };
 function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, bloqueadas = {} }) {
-  const ref = useRef(null), bolhaRef = useRef(null), cloneRef = useRef(null);
+  const ref = useRef(null), bolhaRef = useRef(null), cloneRef = useRef(null), navCheiaRef = useRef(null);
   const primeiraVez = useRef(true);
   const [borda, setBorda] = useState({ esq: false, dir: true });
   const [sobId, setSobId] = useState(tab);               // item que está sob a bolha (ele aparece em destaque dentro da lupa)
   const [arrastando, setArrastando] = useState(false);
-  const [compacta, setCompacta] = useState(false);       // rolou a página para baixo: a barra mostra só os ícones
+  const [compacta, setCompacta] = useState(false);       // rolou a página para baixo: a barra vira UM botão redondo com o ícone da aba atual
+  useEffect(() => { const n = navCheiaRef.current; if (!n) return; if (compacta) n.setAttribute('inert', ''); else n.removeAttribute('inert'); }, [compacta]);
+  const [itemW, setItemW] = useState(72);                  // largura de cada item (medida pela largura real da barra)
   const f = useRef({ x: 0, vx: 0, s: 1, vs: 0, tx: 0, ts: 1, rodando: false, arrasto: null, bloqueiaClique: false, ids: [], tab, sob: tab, raf: 0 });
-  f.current.ids = NAV.map(n => n.id); f.current.tab = tab;
+  f.current.ids = NAV.map(n => n.id); f.current.tab = tab; f.current.W = itemW; f.current.BW = itemW - 8;
+  const W = itemW, BW = itemW - 8;
   const reduzido = () => { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } };
   const medir = () => { const el = ref.current; if (el) setBorda({ esq: el.scrollLeft > 4, dir: el.scrollLeft < el.scrollWidth - el.clientWidth - 4 }); };
-  const xDoItem = (i) => NAV_PAD + i * NAV_ITEM_W + (NAV_ITEM_W - NAV_BOLHA_W) / 2;     // borda esquerda da bolha quando ela está sobre o item i
+  const xDoItem = (i) => NAV_PAD + i * f.current.W + (f.current.W - f.current.BW) / 2;     // borda esquerda da bolha quando ela está sobre o item i
   const pinta = () => { const s = f.current; const b = bolhaRef.current, c = cloneRef.current; if (!b || !c) return; b.style.transform = 'translate3d(' + s.x + 'px,0,0) scale(' + s.s + ')'; c.style.transform = 'translate3d(' + (-s.x) + 'px,0,0)'; };
   const quadro = (t0) => {
     const s = f.current; const agora = t0 || performance.now(); const dt = Math.min(0.032, ((agora - (s.t || agora)) / 1000) || 0.016); s.t = agora;
@@ -9603,6 +9707,13 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
     if (!animar || reduzido()) { s.x = s.tx; s.vx = 0; s.s = 1; s.ts = 1; pinta(); return; }
     if (quique) { s.s = Math.max(s.s, 1.12); } s.ts = 1; iniciar();
   };
+  useLayoutEffect(() => {   // largura dos itens: os 4 principais + Ajustes sempre cabem; com mais abas, o 5º aparece pela metade (dica de que dá para rolar)
+    const el = ref.current && ref.current.parentElement; if (!el) return;
+    const mede = () => { const dentro = el.clientWidth - NAV_PAD * 2; if (dentro <= 0) return; const n = NAV.length; const w = Math.max(NAV_ITEM_MIN, Math.min(NAV_ITEM_MAX, Math.floor(n <= 4 ? dentro / Math.max(1, n) : dentro / 4.5))); setItemW(w); };
+    mede(); let ro = null; try { ro = new ResizeObserver(mede); ro.observe(el); } catch (e) { window.addEventListener('resize', mede); }
+    return () => { if (ro) ro.disconnect(); else window.removeEventListener('resize', mede); };
+  }, [NAV.length, !!(onSettings || onSair)]);
+  useLayoutEffect(() => { assentar(tab, { animar: false }); }, [itemW]);
   useLayoutEffect(() => { assentar(tab, { animar: !primeiraVez.current, quique: true }); }, [tab, NAV.length]);
   useEffect(() => {
     const refaz = () => { if (!f.current.arrasto) assentar(f.current.tab, { animar: false }); };
@@ -9610,9 +9721,15 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
     try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(refaz); } catch (e) { /* sem fontes: segue */ }
     return () => { window.removeEventListener('resize', refaz); cancelAnimationFrame(f.current.raf); };
   }, []);
-  useEffect(() => {   // rolar para baixo: só os ícones; para cima: volta ao normal
-    let ult = window.scrollY || 0;
-    const aoRolar = () => { const y = window.scrollY || 0; const d = y - ult; if (Math.abs(d) < 6) return; setCompacta(d > 0 && y > 48); ult = y; };
+  useEffect(() => {   // rolar para baixo (depois de ~10px): vira UM botão redondo; para cima (mesmo pouco) ou no topo: volta inteiro
+    let ult = window.scrollY || 0, ac = 0;
+    const aoRolar = () => {
+      const y = window.scrollY || 0, d = y - ult; ult = y; if (!d) return;
+      if ((d > 0) !== (ac > 0)) ac = 0; ac += d;
+      if (y <= 8) { ac = 0; setCompacta(false); }
+      else if (ac > 10 && y > 24) setCompacta(true);
+      else if (ac < -3) setCompacta(false);
+    };
     window.addEventListener('scroll', aoRolar, { passive: true }); return () => window.removeEventListener('scroll', aoRolar);
   }, []);
   useEffect(() => {
@@ -9626,9 +9743,9 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
   function seguirDedo() {
     const s = f.current, a = s.arrasto, el = ref.current; if (!a || !el) return;
     const r = el.getBoundingClientRect(); const cx = a.clientX - r.left + el.scrollLeft;
-    const min = xDoItem(0) + NAV_BOLHA_W / 2, max = xDoItem(Math.max(0, s.ids.length - 1)) + NAV_BOLHA_W / 2;
-    const c = Math.min(max, Math.max(min, cx)); s.x = c - NAV_BOLHA_W / 2; s.vx = 0; s.tx = s.x; s.ts = reduzido() ? 1 : 1.22;
-    const i = Math.max(0, Math.min(s.ids.length - 1, Math.round((c - min) / NAV_ITEM_W))); const id = s.ids[i];
+    const min = xDoItem(0) + s.BW / 2, max = xDoItem(Math.max(0, s.ids.length - 1)) + s.BW / 2;
+    const c = Math.min(max, Math.max(min, cx)); s.x = c - s.BW / 2; s.vx = 0; s.tx = s.x; s.ts = reduzido() ? 1 : 1.22;
+    const i = Math.max(0, Math.min(s.ids.length - 1, Math.round((c - min) / s.W))); const id = s.ids[i];
     if (id !== s.sob) { s.sob = id; setSobId(id); try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) { /* sem vibração */ } onSelect(id); }
     pinta();
   }
@@ -9657,9 +9774,13 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
     <span className="nav-rotulo">{n.label}</span>
     {alertas[n.id] && <span style={{ position: 'absolute', top: 7, right: 22, width: 7, height: 7, borderRadius: '50%', background: 'var(--k-b0472d-bg,#B0472D)' }} />}
   </>);
-  const estItem = { flex: '0 0 ' + NAV_ITEM_W + 'px', width: NAV_ITEM_W, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, border: 'none', background: 'none', padding: '9px 4px 7px', fontFamily: 'inherit', fontSize: 10.5, fontWeight: 700, position: 'relative', whiteSpace: 'nowrap', overflow: 'visible' };
+  const estItem = { flex: '0 0 ' + W + 'px', width: W, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, border: 'none', background: 'none', padding: '9px 2px 7px', fontFamily: 'inherit', fontSize: W < 70 ? 10 : 10.5, fontWeight: 700, position: 'relative', whiteSpace: 'nowrap', overflow: 'visible' };
   return (
-    <nav data-testid="menu-inferior" data-compacta={compacta ? '1' : '0'} aria-label={T('Menu principal')} className="inova-vidro-barra" style={{ position: 'fixed', left: 'max(16px, env(safe-area-inset-left, 0px))', right: 'max(16px, env(safe-area-inset-right, 0px))', bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))', margin: '0 auto', maxWidth: 560, zIndex: 40, borderRadius: 999, overflow: 'hidden', WebkitBackdropFilter: 'blur(24px) saturate(180%)', backdropFilter: 'blur(24px) saturate(180%)' }}>
+    <>
+    <button type="button" data-testid="menu-mini" data-visivel={compacta ? '1' : '0'} aria-label={T('Mostrar menu')} aria-hidden={compacta ? undefined : 'true'} tabIndex={compacta ? 0 : -1} className="inova-vidro-barra inova-nav-mini" onClick={() => setCompacta(false)}>
+      {(() => { const at = NAV.find(n => n.id === tab) || NAV[0]; return at ? <at.icon size={22} strokeWidth={1.9} /> : <Menu size={22} />; })()}
+    </button>
+    <nav ref={navCheiaRef} data-testid="menu-inferior" data-compacta={compacta ? '1' : '0'} aria-hidden={compacta ? 'true' : undefined} aria-label={T('Menu principal')} className="inova-vidro-barra inova-nav-cheia" style={{ position: 'fixed', left: 'max(16px, env(safe-area-inset-left, 0px))', right: 'max(16px, env(safe-area-inset-right, 0px))', bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))', margin: '0 auto', maxWidth: 560, zIndex: 40, borderRadius: 999, overflow: 'hidden', WebkitBackdropFilter: 'blur(24px) saturate(180%)', backdropFilter: 'blur(24px) saturate(180%)' }}>
       <svg width="0" height="0" aria-hidden="true" focusable="false" style={{ position: 'absolute' }}><defs>
         <filter id="inova-lupa" x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
           <feImage result="mapa" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" href={"data:image/svg+xml;utf8," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='100' height='56'><defs><linearGradient id='g' x1='0' x2='1' y1='0' y2='0'><stop offset='0' stop-color='#b38080'/><stop offset='.28' stop-color='#808080'/><stop offset='.72' stop-color='#808080'/><stop offset='1' stop-color='#4d8080'/></linearGradient></defs><rect width='100' height='56' fill='url(#g)'/></svg>")} />
@@ -9674,8 +9795,8 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
           </div>)}
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
         <div ref={ref} onScroll={medir} onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onClickCapture={(e) => { if (f.current.bloqueiaClique) { e.preventDefault(); e.stopPropagation(); } }} className="nav-scroll" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'relative', display: 'flex', overflowX: 'auto', padding: '4px ' + NAV_PAD + 'px', touchAction: 'pan-y', userSelect: 'none', WebkitUserSelect: 'none' }}>
-          <span ref={bolhaRef} aria-hidden="true" data-testid="nav-indicador" className="inova-bolha" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'absolute', top: 4, bottom: 4, left: 0, width: NAV_BOLHA_W, borderRadius: 999, overflow: 'hidden', pointerEvents: 'none', zIndex: 2, willChange: 'transform' }}>
-            <span ref={cloneRef} data-testid="nav-lupa" className="inova-bolha-lupa" style={{ position: 'absolute', left: 0, top: -4, bottom: -4, display: 'flex', padding: '4px ' + NAV_PAD + 'px', width: NAV_PAD * 2 + NAV.length * NAV_ITEM_W, boxSizing: 'border-box', willChange: 'transform', filter: arrastando && filtroLupa && !reduzido() ? 'url(#inova-lupa)' : 'none' }}>
+          <span ref={bolhaRef} aria-hidden="true" data-testid="nav-indicador" className="inova-bolha" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'absolute', top: 4, bottom: 4, left: 0, width: BW, borderRadius: 999, overflow: 'hidden', pointerEvents: 'none', zIndex: 2, willChange: 'transform' }}>
+            <span ref={cloneRef} data-testid="nav-lupa" className="inova-bolha-lupa" style={{ position: 'absolute', left: 0, top: -4, bottom: -4, display: 'flex', padding: '4px ' + NAV_PAD + 'px', width: NAV_PAD * 2 + NAV.length * W, boxSizing: 'border-box', willChange: 'transform', filter: arrastando && filtroLupa && !reduzido() ? 'url(#inova-lupa)' : 'none' }}>
               {NAV.map(n => (<span key={n.id} style={{ ...estItem, color: sobId === n.id ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)' }}><Conteudo n={n} /></span>))}
             </span>
           </span>
@@ -9693,6 +9814,7 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
       </div>
       </div>
     </nav>
+    </>
   );
 }
 
@@ -11995,27 +12117,30 @@ function IconeFaceId({ size = 22, strokeWidth = 1.75, color = 'currentColor' }) 
   return (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M3 8V6a3 3 0 0 1 3-3h2M16 3h2a3 3 0 0 1 3 3v2M21 16v2a3 3 0 0 1-3 3h-2M8 21H6a3 3 0 0 1-3-3v-2" /><path d="M9 9.5v1.2M15 9.5v1.2M12 9.5v3.2h-1" /><path d="M8.8 15.5c.8.9 1.9 1.4 3.2 1.4s2.4-.5 3.2-1.4" /></svg>);
 }
-function TelaBiometria({ nome, onLiberar, onSair }) {
+function TelaBiometria({ nome, disponivel, onLiberar, onSair }) {
+  // Primeira tela quando a pessoa já ativou o Face ID neste aparelho: Face ID OU e-mail e senha (um ou outro, nunca os dois).
+  // Se o Face ID falhar, for cancelado ou o aparelho não tiver biometria, cai no login normal com e-mail e senha.
   const [erro, setErro] = useState('');
   const [lendo, setLendo] = useState(false);
+  const saindo = useRef(false);
+  const irParaSenha = (aviso) => { if (saindo.current) return; saindo.current = true; if (aviso) { setErro(aviso); setTimeout(onSair, 1300); } else onSair(); };
   const pedir = async () => {
-    if (lendo) return; setLendo(true); setErro('');
+    if (lendo || saindo.current) return; setLendo(true); setErro('');
     const b = lerBiometria();
-    const ok = b ? await verificarBiometria(b) : true;
+    const ok = b ? await verificarBiometria(b) : false;
     setLendo(false);
-    if (ok) onLiberar(); else setErro(T('Não foi possível confirmar. Toque para tentar de novo.'));
+    if (ok) onLiberar(); else irParaSenha(T('Não deu para confirmar o Face ID. Entre com e-mail e senha.'));
   };
-  useEffect(() => { const i = setTimeout(pedir, 350); return () => clearTimeout(i); }, []);
+  useEffect(() => { if (disponivel === false) irParaSenha(''); }, [disponivel]);   // aparelho sem biometria: login normal
   return (
-    <div data-testid="tela-biometria" role="dialog" aria-modal="true" aria-label={T('INOVA bloqueado')} style={{ position: 'fixed', inset: 0, zIndex: 400, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, padding: '24px max(24px, env(safe-area-inset-left, 0px))', background: 'linear-gradient(160deg, #6B1FD8 0%, #3B0F8C 100%)', color: 'white', textAlign: 'center', fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
+    <div data-testid="tela-biometria" role="dialog" aria-modal="true" aria-label={T('Entrar no INOVA')} style={{ position: 'fixed', inset: 0, zIndex: 400, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, padding: '24px max(24px, env(safe-area-inset-left, 0px))', background: 'linear-gradient(160deg, #6B1FD8 0%, #3B0F8C 100%)', color: 'white', textAlign: 'center', fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
       <div style={{ width: 84, height: 84, borderRadius: 28, display: 'flex', alignItems: 'center', justifyContent: 'center' }} className="inova-vidro-sobre"><MarcaINOVA size={46} semFundo /></div>
-      <div style={{ fontWeight: 800, fontSize: 24, letterSpacing: '-0.02em' }}>{T('INOVA bloqueado')}</div>
-      <div style={{ fontSize: 14, opacity: 0.85, maxWidth: 280, lineHeight: 1.5 }}>{nome ? T('Olá, {0}. Confirme que é você para entrar.', [String(nome).split(' ')[0]]) : T('Confirme que é você para entrar.')}</div>
-      <button type="button" data-testid="biometria-desbloquear" onClick={pedir} disabled={lendo} className="inova-vidro-sobre" style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, color: 'white', borderRadius: 999, padding: '15px 26px', fontWeight: 800, fontSize: 15.5, cursor: 'pointer', fontFamily: 'inherit', opacity: lendo ? 0.7 : 1 }}>
-        <IconeFaceId size={24} /> {lendo ? T('Confirmando...') : T('Usar Face ID / digital')}
+      <div style={{ fontWeight: 800, fontSize: 24, letterSpacing: '-0.02em' }}>{nome ? T('Olá, {0}', [String(nome).split(' ')[0]]) : T('Bem-vindo de volta')}</div>
+      <button type="button" data-testid="biometria-desbloquear" onClick={pedir} disabled={lendo || !!erro} className="inova-vidro-sobre" style={{ marginTop: 14, width: 'min(100%, 320px)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, color: 'white', borderRadius: 22, padding: '20px 26px', fontWeight: 800, fontSize: 17, cursor: 'pointer', fontFamily: 'inherit', opacity: lendo ? 0.7 : 1 }}>
+        <IconeFaceId size={30} /> {lendo ? T('Confirmando...') : T('Entrar com Face ID')}
       </button>
       {erro && <div data-testid="biometria-erro" role="alert" style={{ fontSize: 13, background: 'rgba(0,0,0,.25)', borderRadius: 12, padding: '8px 14px', maxWidth: 300 }}>{erro}</div>}
-      <button type="button" data-testid="biometria-sair" onClick={onSair} style={{ marginTop: 18, border: 'none', background: 'none', color: 'white', textDecoration: 'underline', textUnderlineOffset: 3, fontWeight: 600, fontSize: 13.5, cursor: 'pointer', fontFamily: 'inherit', opacity: 0.9 }}>{T('Sair e entrar com e-mail e senha')}</button>
+      <button type="button" data-testid="biometria-sair" onClick={() => irParaSenha('')} style={{ marginTop: 10, border: 'none', background: 'none', color: 'white', textDecoration: 'underline', textUnderlineOffset: 3, fontWeight: 700, fontSize: 15, cursor: 'pointer', fontFamily: 'inherit', padding: 10 }}>{T('Entrar com e-mail e senha')}</button>
     </div>
   );
 }
@@ -12428,11 +12553,12 @@ function SairDeTodosModal({ onConfirmar, onClose }) {
   );
 }
 
-function SettingsScreen({ account, contaCtl, settings, setSettings, lang, setLang, onSalvarNegocio, onSalvarInfinitePay, protecaoCtl, acessoCtl, navAcesso, onExportar, onTrocarConta, planoCtl, bioCtl, recursoCtl, onAtualizarFoto, onRemoverFoto, onSair, onClose }) {
+function SettingsScreen({ account, contaCtl, settings, setSettings, lang, setLang, onSalvarNegocio, onSalvarInfinitePay, protecaoCtl, acessoCtl, navAcesso, onExportar, onTrocarConta, planoCtl, bioCtl, recursoCtl, onAbrirAba, onAtualizarFoto, onRemoverFoto, onSair, onClose }) {
   const { t } = useI18n();
   const [pixCopiado, setPixCopiado] = useState(false);
   const [contaModal, setContaModal] = useState(null);
   const [pagina, setPagina] = useState(null);   // null = menu; senão o id da página aberta
+  const [buscaFuncao, setBuscaFuncao] = useState('');
   const rc = recursoCtl || { pode: () => true, plano: () => '', abrir: () => {} };
   const ac = acessoAtual() || {};
   const nomePlanoAtual = ac.estado === 'teste' ? T('Teste grátis') : ac.estado === 'assinante' && NOME_PLANO[ac.plano] ? T('Plano {0}', [NOME_PLANO[ac.plano]]) : ac.estado === 'assinante' ? T('Assinante') : T('Sem plano ativo');
@@ -12451,6 +12577,27 @@ function SettingsScreen({ account, contaCtl, settings, setSettings, lang, setLan
     </button>
   );
   const Grupo = ({ titulo, children }) => (<div style={{ marginTop: 20 }}><div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--k-a39dba-text,#A39DBA)', padding: '0 4px 2px' }}>{titulo}</div>{children}</div>);
+
+  // ---- Busca de funções: telas do app + ajustes. Ignora acento/maiúscula e aceita só parte da palavra. Tocar no resultado leva direto à tela/função.
+  const SIN_ABA = { dashboard: 'inicio home resumo painel vendas de hoje faturamento total recebido', clientes: 'cliente cadastro cadastrar telefone fiado', produtos: 'produto estoque mercadoria codigo de barras etiqueta preco', orcamentos: 'orcamento proposta pedido', investimentos: 'investimento investido retorno lucro', cobranca: 'cobrar cobranca devedor devendo whatsapp lembrete fiado', financeiro: 'financeiro relatorio relatorios lucro recebido vendido semana mes', contas: 'contas a pagar boleto despesa vencimento', fornecedores: 'fornecedor compras', equipe: 'equipe funcionario funcionarios salario folha custos', cofre: 'cofre documentos arquivos senha guardar', caixa: 'caixa abrir fechar troco sangria contador dinheiro' };
+  const fecharEIr = (fn) => () => { setBuscaFuncao(''); fn(); };
+  const indiceBusca = [
+    ...(navAcesso || []).map(n => ({ id: 'aba-' + n.id, tipo: T('Tela'), rotulo: n.label, icone: n.icon, kw: SIN_ABA[n.id] || '', ir: fecharEIr(() => onAbrirAba && onAbrirAba(n.id)) })),
+    { id: 'conta', tipo: T('Ajuste'), rotulo: T('Minha conta'), icone: UserCog, kw: 'perfil nome foto senha email e-mail excluir conta', ir: fecharEIr(() => abrirPagina('conta')) },
+    { id: 'negocio', tipo: T('Ajuste'), rotulo: T('Dados do negócio e idioma'), icone: Store, kw: 'loja negocio empresa endereco idioma lingua', ir: fecharEIr(() => abrirPagina('negocio')) },
+    { id: 'pix', tipo: T('Ajuste'), rotulo: T('Pix e recebimentos'), icone: QrCode, kw: 'chave pix qr code receber recebimento', ir: fecharEIr(() => abrirPagina('pix')) },
+    { id: 'infinitepay', tipo: T('Ajuste'), rotulo: T('Conectar ao InfinitePay'), icone: CreditCard, kw: 'cartao maquininha tap to pay', ir: fecharEIr(() => abrirPagina('infinitepay', 'cartao_tap')) },
+    { id: 'lembretes', tipo: T('Ajuste'), rotulo: T('Lembretes e avisos'), icone: Bell, kw: 'lembrete aviso notificacao contas a vencer dias', ir: fecharEIr(() => abrirPagina('lembretes')) },
+    { id: 'equipe-cfg', tipo: T('Ajuste'), rotulo: T('Senha do dono e equipe'), icone: ShieldCheck, kw: 'funcionario funcionarios equipe acesso permissao protecao senha dono bloquear', ir: fecharEIr(() => abrirPagina('equipe', 'equipe')) },
+    { id: 'aparencia', tipo: T('Ajuste'), rotulo: T('Aparência'), icone: Palette, kw: 'tema escuro claro modo noturno cor', ir: fecharEIr(() => abrirPagina('aparencia')) },
+    { id: 'exportar', tipo: T('Ajuste'), rotulo: T('Exportar meus dados'), icone: Download, kw: 'exportar backup copia planilha dados baixar', ir: fecharEIr(() => onExportar && onExportar()) },
+    { id: 'meu-plano', tipo: T('Ajuste'), rotulo: T('Meu plano'), icone: Wallet, kw: 'plano assinatura assinar pagamento cobranca do app', ir: fecharEIr(() => planoCtl.abrir()) },
+    ...(planoCtl.trocar ? [{ id: 'trocar-plano', tipo: T('Ajuste'), rotulo: T('Trocar de plano'), icone: RotateCcw, kw: 'plano upgrade mudar plano assinatura', ir: fecharEIr(() => planoCtl.trocar()) }] : []),
+    ...(bioCtl && bioCtl.disponivel ? [{ id: 'biometria', tipo: T('Ajuste'), rotulo: T('Entrar com Face ID / digital'), icone: IconeFaceId, kw: 'face id digital biometria rosto desbloquear', ir: fecharEIr(() => (bioCtl.ativo ? bioCtl.desativar() : bioCtl.ativar())) }] : []),
+    { id: 'trocar-conta', tipo: T('Ajuste'), rotulo: t('settings.switch'), icone: Users, kw: 'trocar conta outra conta usuario', ir: fecharEIr(() => onTrocarConta()) },
+    { id: 'sair', tipo: T('Ajuste'), rotulo: t('settings.logout'), icone: LogOut, kw: 'sair logout encerrar sessao', ir: fecharEIr(() => onSair()) },
+  ];
+  const resultadosBusca = buscaFuncao.trim() ? indiceBusca.filter(it => casaFuncao(it, buscaFuncao)) : [];
 
   const secConta = (
     <>
@@ -12622,6 +12769,20 @@ function SettingsScreen({ account, contaCtl, settings, setSettings, lang, setLan
           <div data-testid={'config-pagina-' + pagina}>{conteudo[pagina]}</div>
         ) : (
           <div data-testid="config-hub">
+            <div style={{ position: 'relative', margin: '10px 0 4px' }}>
+              <Search size={17} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 15, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+              <input data-testid="config-busca" className="inova-vidro-campo" type="search" enterKeyHint="search" autoComplete="off" value={buscaFuncao} onChange={e => setBuscaFuncao(e.target.value)} placeholder={T('Buscar função (ex.: estoque, cobrança, funcionários)')} aria-label={T('Buscar função')} style={{ ...inputStyle, paddingLeft: 40, paddingTop: 13, paddingBottom: 13, fontSize: 15, borderRadius: 16 }} />
+            </div>
+            {buscaFuncao.trim() && (
+              <div data-testid="config-busca-resultados" role="list">
+                {resultadosBusca.length === 0 && <div data-testid="config-busca-nenhum" style={{ padding: '22px 6px', textAlign: 'center', color: 'var(--k-8a84a0-text,#8A84A0)', fontSize: 14 }}>{T('Nenhuma função encontrada.')}</div>}
+                {resultadosBusca.map(it => (
+                  <button key={it.id} type="button" role="listitem" data-testid={'config-busca-item-' + it.id} onClick={it.ir} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 14, border: 'none', borderBottom: '1px solid var(--k-f0eefa-line,#F0EEFA)', background: 'transparent', padding: '16px 4px', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', color: 'var(--k-1f1b33-text,#1F1B33)' }}>
+                    <it.icone size={22} strokeWidth={1.75} /><span style={{ flex: 1, fontSize: 16, fontWeight: 500, minWidth: 0 }}>{it.rotulo}</span>
+                    <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', color: PURPLE_TEXT, background: PURPLE_SOFT, borderRadius: 999, padding: '4px 10px' }}>{it.tipo}</span>
+                  </button>))}
+              </div>)}
+            {!buscaFuncao.trim() && <>
             <div data-testid="config-perfil" style={{ border: '1px solid var(--k-e4e1f0-line,#E4E1F0)', borderRadius: 20, padding: 18, margin: '14px 0 4px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                 <Avatar nome={account.nome || account.nomeLoja || '?'} foto={account.foto} size={56} />
@@ -12661,6 +12822,7 @@ function SettingsScreen({ account, contaCtl, settings, setSettings, lang, setLan
               <Linha id="trocar-conta" icone={Users} rotulo={t('settings.switch')} ir={onTrocarConta} />
               <Linha id="sair" icone={LogOut} rotulo={t('settings.logout')} ir={onSair} danger />
             </Grupo>
+            </>}
           </div>
         )}
       </div>

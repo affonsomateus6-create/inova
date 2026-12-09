@@ -9,7 +9,7 @@ let ok = 0, falhas = 0; const check = (c, n, extra = '') => { if (c) { ok++; con
 const servidor = criarServidor();
 const btn = (p, n) => p.getByRole('button', { name: n, exact: true }); const tid = (p, id) => p.locator(`[data-testid="${id}"]`);
 const brlTxt = (s) => String(s).replace(/\s/g, ' ');
-const nav = async (p, id) => { await p.locator(`[data-nav-id="${id}"]`).first().click(); await p.waitForTimeout(300); };
+const nav = async (p, id) => { await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(450); await p.locator(`[data-nav-id="${id}"]`).first().click(); await p.waitForTimeout(300); };
 const irParaEntrar = async (p) => { await p.getByText('Entrar no INOVA').or(p.getByText('Crie sua conta agora')).first().waitFor(); };
 async function cadastrar(p, email, senha) {
   await p.getByRole('button', { name: 'Cadastrar', exact: true }).click({ timeout: 2500 }).catch(() => {});

@@ -1,5 +1,6 @@
 import { supabase, urlDoApp, criarClienteDescartavel } from "./supabase";
 import { salvarPerfil } from "./perfilService";
+import { marcarLoginFresco } from "./biometria";
 
 // O app exige 8 caracteres ao CRIAR ou TROCAR a senha. Para o servidor fazer o mesmo, ajuste "Minimum password length" no painel do Supabase (Authentication > Sign In / Providers > Email).
 export const MIN_SENHA = 8;
@@ -41,6 +42,7 @@ export async function cadastrar({ nome, email, senha, idioma, telefone, origem }
     if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) return { ok: false, errorKey: "authErr.emailInUse" };
     // "Confirmar e-mail" ligado: a conta foi criada, mas só entra depois de clicar no link do e-mail.
     if (!data.session) return { ok: false, errorKey: "authErr.confirmEmail", precisaConfirmar: true };
+    marcarLoginFresco();   // cadastro novo = acabou de entrar: não pede Face ID em seguida
     return { ok: true, user: usuarioDe(data.user) };
   } catch (e) { return falha(e); }
 }
@@ -64,6 +66,7 @@ export async function entrar({ email, senha }) {
       return r;
     }
     gravarFalhas(email, []);
+    marcarLoginFresco();   // acabou de entrar com a senha: não pede Face ID em seguida
     return { ok: true, user: usuarioDe(data.user) };
   } catch (e) { return falha(e); }
 }

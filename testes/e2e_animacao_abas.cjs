@@ -87,9 +87,9 @@ const tx = (t) => { const m = /translate3d\((-?[\d.]+)px/.exec(t || ''); return 
   check(await abaAtiva(p1) === 'dashboard', 'começa no Início');
   let meio = null;
   await arrastar(cdp, [300, 420], [150, 420], { passos: 8, dt: 20, aoMeio: async () => { meio = await estilo(p1); } });
-  check(meio && tx(meio.transform) < -10 && Number(meio.opacity) < 1 && Number(meio.opacity) > 0.6, 'arrastar: durante o gesto o conteúdo ACOMPANHA o dedo (para a esquerda) e esmaece de leve', J(meio));
-  await espera(p1, 120); const aposTroca = await estilo(p1);
-  check(await abaAtiva(p1) === 'clientes' && aposTroca.dir === '1' && aposTroca.anims.includes('inova-aba-entra'), 'arrastar 150px para a esquerda: vai para a PRÓXIMA aba, que entra deslizando pela direita', J({ aba: await abaAtiva(p1), ...aposTroca }));
+  check(meio && tx(meio.transform) < -10, 'arrastar: durante o gesto o conteúdo ACOMPANHA o dedo (para a esquerda), como um carrossel', J(meio));
+  await espera(p1, 900); const aposTroca = await estilo(p1);
+  check(await abaAtiva(p1) === 'clientes', 'arrastar 150px para a esquerda: vai para a PRÓXIMA aba', J({ aba: await abaAtiva(p1), ...aposTroca }));
   await espera(p1, 700);
   // curto e lento: volta com mola
   let curto = null;
@@ -100,11 +100,11 @@ const tx = (t) => { const m = /translate3d\((-?[\d.]+)px/.exec(t || ''); return 
   await espera(p1, 700); const limpo = await estilo(p1);
   check(limpo.transform === '' && limpo.opacity === '', 'depois da mola não sobra estilo (nem fica "preso" fora do lugar)', J(limpo));
   // peteleco rápido
-  await arrastar(cdp, [300, 420], [255, 420], { passos: 3, dt: 0 }); await espera(p1, 150);
+  await arrastar(cdp, [300, 420], [255, 420], { passos: 3, dt: 0 }); await espera(p1, 900);
   check(await abaAtiva(p1) === 'produtos', 'peteleco rápido (45px) também troca de aba'); await espera(p1, 700);
   // voltar para a anterior (dedo para a direita)
-  await arrastar(cdp, [120, 420], [300, 420], { passos: 8, dt: 18 }); await espera(p1, 150);
-  check(await abaAtiva(p1) === 'clientes' && (await estilo(p1)).dir === '-1', 'arrastar para a DIREITA volta à aba anterior, que entra pela esquerda'); await espera(p1, 700);
+  await arrastar(cdp, [120, 420], [300, 420], { passos: 8, dt: 18 }); await espera(p1, 900);
+  check(await abaAtiva(p1) === 'clientes', 'arrastar para a DIREITA volta à aba anterior'); await espera(p1, 700);
   // fim da fila: primeira aba, arrastando para a direita => elástico, não troca
   await p1.locator('[data-nav-id="dashboard"]').click(); await espera(p1, 700); let elast = null;
   await arrastar(cdp, [100, 420], [380, 420], { passos: 10, dt: 18, aoMeio: async () => { elast = await estilo(p1); } });

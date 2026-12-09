@@ -55,3 +55,10 @@ export async function verificarBiometria(bio) {
     return !!r;
   } catch (e) { return false; }
 }
+
+// "Login fresco": a pessoa ACABOU de entrar com e-mail e senha (ou de se cadastrar). Ela já provou quem é, então o app NÃO pede Face ID em seguida.
+// Face ID ou senha — um OU outro, nunca os dois. A marca vale 2 minutos (cobre o recarregamento do app logo após entrar).
+const CHAVE_FRESCO = 'inova-login-fresco';
+export const marcarLoginFresco = () => { try { localStorage.setItem(CHAVE_FRESCO, String(Date.now())); } catch (e) { /* sem armazenamento */ } };
+export const loginFrescoRecente = (agora = Date.now(), ttl = 120000) => { try { const v = Number(localStorage.getItem(CHAVE_FRESCO) || 0); return v > 0 && agora - v >= 0 && agora - v < ttl; } catch (e) { return false; } };
+export const limparLoginFresco = () => { try { localStorage.removeItem(CHAVE_FRESCO); } catch (e) { /* segue */ } };

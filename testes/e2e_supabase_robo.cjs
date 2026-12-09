@@ -11,8 +11,8 @@ const irParaEntrar = async (p) => { await p.getByText('Entrar no INOVA').or(p.ge
 async function cadastrar(p, email, senha) { await p.getByRole('button', { name: 'Cadastrar', exact: true }).click({ timeout: 2500 }).catch(() => {}); await p.getByTestId('cad-nome').fill('Teste da Silva'); await p.getByTestId('auth-email').fill(email); await p.getByTestId('cad-senha').fill(senha); await p.getByTestId('cad-confirmar').fill(senha); await btn(p, 'Criar conta').click(); }
 async function entrar(p, e, s) { await p.locator('input[type="email"]').fill(e); await p.locator('input[type="password"]').fill(s); await btn(p, 'Entrar').last().click(); }
 async function esperarApp(p) { await p.locator('.nav-scroll').or(p.getByText('Pular por enquanto')).first().waitFor({ timeout: 9000 }); if (!(await p.locator('.nav-scroll').count())) { await btn(p, 'Pular por enquanto').click(); await p.waitForSelector('.nav-scroll'); } }
-const nav = async (p, id) => { await p.locator(`[data-nav-id="${id}"]`).first().click(); await p.waitForTimeout(250); };
-async function sair(p) { await p.locator('button:has([data-icon="Menu"])').click(); await p.getByText('Sair da conta').click(); await p.locator('[data-testid="onboarding"]').or(p.getByText('Entrar no INOVA')).first().waitFor(); }
+const nav = async (p, id) => { await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(450); await p.locator(`[data-nav-id="${id}"]`).first().click(); await p.waitForTimeout(250); };
+async function sair(p) { await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(450); await p.locator('button:has([data-icon="Menu"])').click(); await p.getByText('Sair da conta').click(); await p.locator('[data-testid="onboarding"]').or(p.getByText('Entrar no INOVA')).first().waitFor(); }
 const espera = (p, ms = 2000) => p.waitForTimeout(ms);
 (async () => {
   const browser = await chromium.launch(); const A = 'ana@loja.com', B = 'beto@loja.com';

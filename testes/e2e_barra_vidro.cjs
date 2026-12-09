@@ -48,7 +48,7 @@ const centroItem = (p, id) => p.evaluate((id) => { const b = document.querySelec
   check(est.esq >= 15.5 && est.dir >= 15.5 && est.base >= 15.5, 'barra: flutuante, afastada ~16px das bordas e do fundo', J(est));
   const b0 = await bolha(p1); check(Math.abs(b0.cx - await centroItem(p1, 'dashboard')) < 2 && b0.s === 1, 'bolha: começa sobre a aba ativa, no tamanho normal', J(b0));
   // ---- toque simples: a bolha vai até a aba com mola
-  await p1.locator('[data-nav-id="produtos"]').tap(); await espera(p1, 1000); const b1 = await bolha(p1);
+  await p1.evaluate(() => window.scrollTo(0, 0)); await p1.waitForTimeout(450); await p1.locator('[data-nav-id="produtos"]').tap(); await espera(p1, 1000); const b1 = await bolha(p1);
   check(await abaAtiva(p1) === 'produtos' && Math.abs(b1.cx - await centroItem(p1, 'produtos')) < 2 && b1.s === 1, 'toque simples: a bolha encaixa na aba tocada', J(b1));
   const FV = process.env.FOTOS_VIDRO || ''; const fv = async (n) => { if (FV) { await espera(p1, 500); await p1.screenshot({ path: FV + '/' + n + '.png' }); } };
   if (FV) { await p1.evaluate(() => { document.documentElement.setAttribute('data-tema', 'escuro'); window.scrollTo(0, 99999); }); await fv('vazio-produtos-escuro'); await p1.evaluate(() => document.documentElement.removeAttribute('data-tema')); }
@@ -62,10 +62,10 @@ const centroItem = (p, id) => p.evaluate((id) => { const b = document.querySelec
   await tid(p1, 'vazio-produtos-botao').click(); await p1.getByText('Salvar').first().waitFor().catch(() => {}); check(await p1.locator('.inova-modal').count() > 0 || await p1.locator('[role="dialog"]').count() > 0 || /Nome/.test(await corpo(p1)), 'PRODUTOS vazio: o botão abre o cadastro de produto', '');
   await p1.keyboard.press('Escape'); await p1.locator('.inova-modal-fundo').last().click({ position: { x: 3, y: 3 } }).catch(() => {}); await espera(p1, 400);
   await p1.evaluate(() => document.documentElement.setAttribute('data-tema', 'claro')); await fv('vazio-produtos-claro');
-  await p1.locator('[data-nav-id="clientes"]').tap(); await tid(p1, 'vazio-clientes').waitFor(); await fv('vazio-clientes-claro'); check(/Seus clientes aparecem aqui/.test(await tid(p1, 'vazio-clientes').innerText()) && (await tid(p1, 'vazio-clientes-botao').count()) === 1, 'CLIENTES vazio: "Seus clientes aparecem aqui" com botão de cadastrar');
-  await p1.locator('[data-nav-id="produtos"]').tap(); await espera(p1, 600);
+  await p1.evaluate(() => window.scrollTo(0, 0)); await p1.waitForTimeout(450); await p1.locator('[data-nav-id="clientes"]').tap(); await tid(p1, 'vazio-clientes').waitFor(); await fv('vazio-clientes-claro'); check(/Seus clientes aparecem aqui/.test(await tid(p1, 'vazio-clientes').innerText()) && (await tid(p1, 'vazio-clientes-botao').count()) === 1, 'CLIENTES vazio: "Seus clientes aparecem aqui" com botão de cadastrar');
+  await p1.evaluate(() => window.scrollTo(0, 0)); await p1.waitForTimeout(450); await p1.locator('[data-nav-id="produtos"]').tap(); await espera(p1, 600);
   // ---- arrastar a bolha com o dedo
-  await p1.locator('[data-nav-id="dashboard"]').tap(); await espera(p1, 900); await p1.evaluate(() => { window.__vib = []; });
+  await p1.evaluate(() => window.scrollTo(0, 0)); await p1.waitForTimeout(450); await p1.locator('[data-nav-id="dashboard"]').tap(); await espera(p1, 900); await p1.evaluate(() => { window.__vib = []; });
   const ini = await centroItem(p1, 'dashboard'), y = await p1.evaluate(() => { const r = document.querySelector('[data-testid="menu-inferior"]').getBoundingClientRect(); return r.top + r.height / 2; });
   const fim = await centroItem(p1, 'clientes') + 6; let meio = null, visitadas = [];
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: ini, y }] });
@@ -101,10 +101,10 @@ const centroItem = (p, id) => p.evaluate((id) => { const b = document.querySelec
   // ---- rolar: encolhe (só ícones) e volta
   await p1.evaluate(() => { const e = document.createElement('div'); e.id = 'zz-alto'; e.style.height = '2400px'; document.querySelector('[data-testid="area-principal"]').appendChild(e); });
   await p1.mouse.wheel(0, 500); await espera(p1, 500); await p1.mouse.wheel(0, 500); await espera(p1, 600);
-  const enc = await p1.evaluate(() => ({ c: document.querySelector('[data-testid="menu-inferior"]').getAttribute('data-compacta'), op: getComputedStyle(document.querySelector('.nav-rotulo')).opacity, y: window.scrollY }));
-  check(enc.c === '1' && Number(enc.op) < 0.1, 'rolar para baixo: a barra encolhe e mostra só os ícones', J(enc));
+  const enc = await p1.evaluate(() => ({ c: document.querySelector('[data-testid="menu-inferior"]').getAttribute('data-compacta'), op: getComputedStyle(document.querySelector('[data-testid="menu-inferior"]')).opacity, mini: getComputedStyle(document.querySelector('[data-testid="menu-mini"]')).opacity, y: window.scrollY }));
+  check(enc.c === '1' && Number(enc.op) < 0.05 && Number(enc.mini) > 0.95, 'rolar para baixo: a barra encolhe num botão redondo só com o ícone da aba', J(enc));
   await p1.mouse.wheel(0, -400); await espera(p1, 700);
-  const volta = await p1.evaluate(() => ({ c: document.querySelector('[data-testid="menu-inferior"]').getAttribute('data-compacta'), op: getComputedStyle(document.querySelector('.nav-rotulo')).opacity }));
+  const volta = await p1.evaluate(() => ({ c: document.querySelector('[data-testid="menu-inferior"]').getAttribute('data-compacta'), op: getComputedStyle(document.querySelector('[data-testid="menu-inferior"]')).opacity }));
   check(volta.c === '0' && Number(volta.op) > 0.9, 'rolar para cima: a barra volta ao normal', J(volta));
   // ---- tema escuro: vidro translúcido
   await p1.evaluate(() => window.scrollTo(0, 0)); await p1.evaluate(() => document.documentElement.setAttribute('data-tema', 'escuro')); await espera(p1, 400);

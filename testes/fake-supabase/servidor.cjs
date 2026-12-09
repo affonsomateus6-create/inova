@@ -61,6 +61,7 @@ function criarServidor() {
         return { data: { user: userObj(u), session: sessaoDe(u) }, error: null };
       }
       case 'signOut': { const uid = uidDoToken(p.token); const esc = p.escopo || (p.todos ? 'global' : 'local'); if (esc === 'global' && uid) { for (const [t, u] of [...S.sessoes]) if (u === uid) S.sessoes.delete(t); } else if (esc === 'others' && uid) { for (const [t, u] of [...S.sessoes]) if (u === uid && t !== p.token) S.sessoes.delete(t); } else S.sessoes.delete(p.token); return { error: null }; }   // global (padrão do Supabase) derruba todos os aparelhos
+      case 'verifyOtp': { const id = PK.tokens.get(p.token_hash); if (!id) return erroAuth(403, 'otp_expired', 'Token has expired or is invalid'); PK.tokens.delete(p.token_hash); return { data: { user: userObj(S.usuarios.get(id)), session: sessaoDe(S.usuarios.get(id)) }, error: null }; }
       case 'getUser': { const uid = uidDoToken(p.token); return uid ? { data: { user: userObj(S.usuarios.get(uid)) }, error: null } : erroAuth(401, 'bad_jwt', 'invalid JWT'); }
       case 'reset': {
         S.contagemEmails += 1; if (S.config.limiteEmails && S.contagemEmails > S.config.limiteEmails) return erroAuth(429, 'over_email_send_rate_limit', 'email rate limit exceeded');
@@ -192,7 +193,33 @@ function criarServidor() {
     if (/\/messages$/.test(url)) { if (WA.modo.mensagem) return res(400, WA.modo.mensagem); return res(200, { messages: [{ id: 'wamid.' + WA.meta.length }] }); }
     return res(200, { display_phone_number: '+55 11 90000-1111', verified_name: 'Mercadinho Bom Preço' });
   }
-  async function funcao(token, nome, body) {
+  // ---- Edge Function "passkey": roda o CÓDIGO REAL (supabase/functions/passkey/logica.mjs + webauthn.mjs) com um banco em memória. A assinatura é conferida de verdade.
+  const PK = { desafios: new Map(), creds: new Map(), tokens: new Map(), seq: 0, chamadas: [] };
+  async function passkeyFn(token, body, origem) {
+    if (S.config.offline) throw rede();
+    const L = await import(require('url').pathToFileURL(require('path').join(__dirname, '..', '..', 'supabase', 'functions', 'passkey', 'logica.mjs')).href);
+    const uid = uidDoToken(token); const u = uid && S.usuarios.get(uid);
+    const usuario = u ? { id: u.id, email: u.email, nome: (u.meta && u.meta.nome) || '' } : null;
+    const nomeFn = L.rotear(body && body.acao); PK.chamadas.push({ acao: body && body.acao, origem });
+    if (!nomeFn) return { data: { ok: false, erro: 'acao' }, error: null };
+    if (!['entrar-opcoes', 'entrar-verificar'].includes(body.acao) && !usuario) return { data: null, error: { message: 'Unauthorized', status: 401 } };
+    const repo = {
+      async limparExpirados(iso) { for (const [k, d] of PK.desafios) if (d.expira_em < iso) PK.desafios.delete(k); },
+      async criarDesafio(row) { const id = '00000000-0000-4000-9000-' + String(++PK.seq).padStart(12, '0'); PK.desafios.set(id, { id, ...row }); return id; },
+      async consumirDesafio(id, tipo) { const d = PK.desafios.get(id); if (!d || d.tipo !== tipo) return null; PK.desafios.delete(id); return d; },
+      async buscarCredencial(id) { return PK.creds.get(id) || null; },
+      async contarCredenciais(uidx) { return [...PK.creds.values()].filter((c) => c.user_id === uidx).length; },
+      async salvarCredencial(r) { PK.creds.set(r.credential_id, { ...r }); },
+      async registrarUso(id, n) { const c = PK.creds.get(id); if (c) c.sign_count = n; },
+      async removerCredencial(uidx, id) { const c = PK.creds.get(id); if (c && c.user_id === uidx) PK.creds.delete(id); },
+      async usuario(uidx) { const x = S.usuarios.get(uidx); return x ? { id: x.id, email: x.email, banido: !!x.banido } : null; },
+      async gerarToken(email) { const id = S.porEmail.get(String(email).toLowerCase()); if (!id) return null; const h = 'ph_' + Math.random().toString(36).slice(2) + Date.now().toString(36); PK.tokens.set(h, id); return h; },
+    };
+    const permitidas = S.config.passkeyOrigens || [origem];
+    return { data: await L[nomeFn]({ repo, usuario, origem, origensPermitidas: permitidas, agora: Date.now(), p: body, id: body.id }), error: null };
+  }
+  async function funcao(token, nome, body, origem) {
+    if (nome === 'passkey') return passkeyFn(token, body, origem);
     if (S.config.offline) throw rede();
     const uid = uidDoToken(token); if (!uid) return { data: null, error: { message: 'Invalid JWT', status: 401 } };
     if (nome === 'assinatura-acoes' && S.mundo) { if (S.config.funcaoFora) return { data: null, error: { message: 'Function not found', status: 404 } }; return { data: await S.mundo.funcao(uid, body || {}), error: null }; }
@@ -207,8 +234,8 @@ function criarServidor() {
   return {
     S, async iniciar() { S.mundo = await require('./assinaturas.cjs').criar(S, { perfilDe, agoraMs, uidDoToken }); return S.mundo; }, get cakto() { return S.mundo; },
     // chamada vinda da página (page.exposeFunction)
-    rpc(op, p) { S.chamadas.push({ op, token: p && p.token, dono: uidDoToken(p && p.token), req: p && p.req }); if (op.startsWith('auth.')) return auth(op.slice(5), p); if (op === 'db') return db(p.token, p.req); if (op === 'rpc') return rpc(p.token, p.nome, p.args); if (op === 'functions') return funcao(p.token, p.nome, p.body); throw new Error('op desconhecida ' + op); },
-    whatsapp: WA, TOKEN_WA,
+    rpc(op, p) { S.chamadas.push({ op, token: p && p.token, dono: uidDoToken(p && p.token), req: p && p.req }); if (op.startsWith('auth.')) return auth(op.slice(5), p); if (op === 'db') return db(p.token, p.req); if (op === 'rpc') return rpc(p.token, p.nome, p.args); if (op === 'functions') return funcao(p.token, p.nome, p.body, p.origem); throw new Error('op desconhecida ' + op); },
+    whatsapp: WA, TOKEN_WA, passkeys: PK,
     // utilitários dos testes
     linhas: (t, uid) => S.tabelas[t].filter(r => !uid || r.user_id === uid), uidPorEmail: (e) => S.porEmail.get(String(e).toLowerCase()), configurar: (o) => Object.assign(S.config, o),
     ultimoEmail: (tipo, para) => [...S.emails].reverse().find(e => e.tipo === tipo && (!para || e.para === para.toLowerCase())), tabelas: TABELAS,

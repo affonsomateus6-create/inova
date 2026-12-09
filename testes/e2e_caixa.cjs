@@ -24,7 +24,7 @@ const hm = () => { const d = new Date(); return String(d.getHours()).padStart(2,
   servidor.configurar({ testeGratis: true });
   const browser = await chromium.launch(); const ctx = await browser.newContext({ locale: 'pt-BR', viewport: { width: 420, height: 1100 } }); const p = await ctx.newPage(); p.setDefaultTimeout(8000);
   const erros = []; p.on('pageerror', (e) => { erros.push(e.message); if (process.env.DEBUG_E2E) console.log('PAGEERROR', e.message); });
-  await p.exposeFunction('__sb', (op, q) => servidor.rpc(op, q)); await p.goto('file://' + HTML);
+  await p.exposeFunction('__sb', (op, q) => servidor.rpc(op, q)); await p.addInitScript(require('./auxiliar_conta_salva.cjs')); await p.goto('file://' + HTML);
   await irParaEntrar(p); await cadastrar(p, 'dono@teste.com', 'senhaA123'); await esperarApp(p); const uid = servidor.uidPorEmail('dono@teste.com');
   const caixasDb = () => servidor.linhas('caixas', uid).map((r) => ({ id: r.id, ...r.dados }));
 

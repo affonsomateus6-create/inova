@@ -13,7 +13,7 @@ const btn = (p, n) => p.getByRole('button', { name: n, exact: true }); const cor
 const campo = (p, rotulo) => p.locator(`div:has(> label:text-is("${rotulo}")) > input`).first();
 async function aparelho(browser, { relogio = false } = {}) {
   const ctx = await browser.newContext({ locale: 'pt-BR', viewport: { width: 420, height: 950 } }); const page = await ctx.newPage(); page.setDefaultTimeout(7000); page.__erros = []; page.on('pageerror', (e) => page.__erros.push(e.message));
-  await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p));
+  await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); await page.addInitScript(require('./auxiliar_conta_salva.cjs'));
   if (relogio) await page.clock.install({ time: new Date() });
   await page.goto('file://' + HTML); return { ctx, page };
 }

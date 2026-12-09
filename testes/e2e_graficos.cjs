@@ -9,7 +9,7 @@ const servidor = criarServidor(); const tid = (p, id) => p.getByTestId(id); cons
 (async () => {
   await servidor.iniciar(); const browser = await chromium.launch(); const ctx = await browser.newContext({ locale: 'pt-BR', viewport: { width: 420, height: 950 } }); const p = await ctx.newPage(); p.setDefaultTimeout(8000);
   const erros = []; p.on('pageerror', (e) => erros.push(e.message));
-  await p.exposeFunction('__sb', (op, q) => servidor.rpc(op, q)); await p.goto('file://' + HTML);
+  await p.exposeFunction('__sb', (op, q) => servidor.rpc(op, q)); await p.addInitScript(require('./auxiliar_conta_salva.cjs')); await p.goto('file://' + HTML);
   await p.getByText('Entrar no INOVA').or(p.getByText('Crie sua conta agora')).first().waitFor();
   await p.getByRole('button', { name: 'Cadastrar', exact: true }).click({ timeout: 2500 }).catch(() => {});
 

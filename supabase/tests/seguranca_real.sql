@@ -51,7 +51,7 @@ begin
     begin execute format('select count(*) from %s', x); ok:=true; exception when others then ok:=false; end;
     r := r || jsonb_build_object('t','senhas','teste','usuario logado NAO le '||x||' (hash de senha, sessoes, tokens)','pass',not ok);
   end loop;
-  foreach x in array array['admins','assinatura_config','cakto_eventos','cancelamentos_solicitados','checkouts','dominios_descartaveis','login_tentativas','seguranca_eventos','testes_gratis','whatsapp_contas','whatsapp_envios'] loop
+  foreach x in array array['admins','assinatura_config','cakto_eventos','cancelamentos_solicitados','checkouts','dominios_descartaveis','login_tentativas','passkeys','passkey_desafios','seguranca_eventos','testes_gratis','whatsapp_contas','whatsapp_envios'] loop
     ok:=false;
     begin execute format('select count(*) from public.%I', x); ok:=true; exception when others then null; end;
     begin execute format('insert into public.%I default values', x); ok:=true; exception when others then null; end;

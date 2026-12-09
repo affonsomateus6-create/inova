@@ -12,6 +12,10 @@ import { salvarOnboarding, carregarOnboarding } from "./onboardingService";
 import { dados } from "./dadosAtivo";
 import { supabaseConfigurado } from "./supabase";
 import * as store from "./storage-shim";
+import Splash from "./Splash.jsx";
+import TelaContaSalva from "./TelaContaSalva.jsx";
+import { lerContaSalva, lembrarConta, removerContaSalva, desativarPasskey } from "./passkey";
+import { loginFrescoRecente } from "./biometria";
 
 const nuvem = { salvarPerfil, carregarPerfil, salvarOnboarding, carregarOnboarding };
 const PAUSA_VERIFICAR_MS = 60000;   // enquanto o app está aberto, confere o prazo a cada 1 min (o teste pode acabar com o app aberto)
@@ -61,6 +65,17 @@ export default function AuthHost() {
   const atual = useRef({ chave: "", pronto: false });
   const recuperando = useRef(false);
   const ultimaVerificacao = useRef(Date.now());
+  // ---- Abertura animada + CONTA SALVA neste aparelho (nome, e-mail, iniciais e id da credencial do Face ID; nunca a senha)
+  const [splashFeito, setSplashFeito] = useState(false);
+  const [conta, setConta] = useState(() => lerContaSalva());
+  useEffect(() => { const reler = () => setConta(lerContaSalva()); window.addEventListener("inova-conta-salva", reler); return () => window.removeEventListener("inova-conta-salva", reler); }, []);
+  const [desbloqueado, setDesbloqueado] = useState(false);     // já passou pela tela da conta salva (Face ID ou senha) nesta abertura
+  const [outraConta, setOutraConta] = useState(false);         // "Entrar com outra conta": mostra o login normal
+  const [sucesso, setSucesso] = useState(false);               // Face ID/senha deu certo: espera o app abrir por baixo e some com fade
+  const [saindoTela, setSaindoTela] = useState(false);
+  const trocandoConta = useRef(false);
+  const viaFace = useRef(false);
+  const saiuEm = useRef(0);
 
   useEffect(() => {
     let vivo = true;
@@ -101,12 +116,25 @@ export default function AuthHost() {
       if (evento === "PASSWORD_RECOVERY") { recuperando.current = true; setEstado({ fase: "recuperacao", uid: null }); return; }
       if (recuperando.current) return;                                       // durante a troca de senha o app NÃO abre
       const chave = user ? user.uid : "visitante";
+      if (user) { setConta(lembrarConta({ uid: user.uid, nome: user.displayName, email: user.email })); setOutraConta(false); }
+      else if (!trocandoConta.current) { setDesbloqueado(false); setSucesso(false); setSaindoTela(false); setOutraConta(false); viaFace.current = false; }
+      if (!user) trocandoConta.current = false;
       if (user) { try { localStorage.setItem("inova-ja-entrou", "1"); } catch (e) { /* sem armazenamento: só perde o atalho */ } }   // quem sair da conta volta para o LOGIN (não para o cadastro de visitante novo), mesmo se parou na tela do teste grátis
       if (atual.current.chave === chave && atual.current.pronto) return;     // aviso repetido do mesmo estado
       await entrarNoApp(user);
     });
     window.__inovaConcluirRecuperacao = () => { recuperando.current = false; atual.current = { chave: "", pronto: false }; window.history.replaceState({}, "", window.location.pathname); window.location.reload(); };
     return () => { vivo = false; parar(); };
+  }, []);
+
+  useEffect(() => { if (!desbloqueado && estado.uid && loginFrescoRecente()) setDesbloqueado(true); }, [estado.fase, estado.uid]);   // acabou de entrar com e-mail e senha: não pede de novo
+  useEffect(() => {   // terminou de entrar pela tela da conta salva: quando o app já está pronto por baixo, ela some com fade
+    if (!sucesso || !["pronto", "acesso"].includes(estado.fase) || !estado.uid) return undefined;
+    setSaindoTela(true); const i = setTimeout(() => { setDesbloqueado(true); setSucesso(false); setSaindoTela(false); }, 330); return () => clearTimeout(i);
+  }, [sucesso, estado.fase, estado.uid]);
+  useEffect(() => {   // entrou com Face ID e ficou 30 s em segundo plano: pede de novo ao voltar (quem entrou com a senha não é trancado de novo)
+    const h = () => { if (document.hidden) saiuEm.current = Date.now(); else if (viaFace.current && saiuEm.current && Date.now() - saiuEm.current > 30000) { saiuEm.current = 0; setDesbloqueado(false); } };
+    document.addEventListener("visibilitychange", h); return () => document.removeEventListener("visibilitychange", h);
   }, []);
 
   // O prazo é conferido com o banco a cada 1 min e ao voltar para o app: se o teste acabou com o app aberto, a tela de assinatura assume.
@@ -140,10 +168,25 @@ export default function AuthHost() {
     return () => { aoMudar(); document.removeEventListener("visibilitychange", verificar); window.removeEventListener("online", verificar); };
   }, []);
 
+  const querCadastro = typeof location !== "undefined" && /[?&]cadastro=/.test(location.search || "");
+  const sessaoMesmaConta = !!(estado.uid && conta && conta.uid === estado.uid);
+  // A tela da conta salva é a primeira tela a partir do 2º acesso. Sem sessão (saiu da conta): sempre. Com sessão aberta: só se o Face ID estiver ativo (o app abre trancado).
+  const gate = supabaseConfigurado && !!conta && !desbloqueado && !outraConta && !querCadastro && ["pronto", "acesso"].includes(estado.fase)
+    && (estado.uid ? sessaoMesmaConta && !!conta.credId && !loginFrescoRecente() : true);
+  const aoLiberar = ({ atalho, via }) => {
+    if (atalho) { try { sessionStorage.setItem("inova-atalho", JSON.stringify({ a: atalho, em: Date.now() })); } catch (e) { /* sem atalho */ } }
+    viaFace.current = via === "face"; setSucesso(true);
+  };
+  const sairAgora = async () => { try { if (window.NOVIX_AUTH) await window.NOVIX_AUTH.signOut(); else await sairDaConta(); } catch (e) { await sairDaConta().catch(() => {}); } };
+  const telaConta = gate ? <TelaContaSalva conta={conta} sessaoAtiva={!!estado.uid} saindo={saindoTela} bloqueado={sucesso} onSucesso={aoLiberar}
+    onOutraConta={async () => { setOutraConta(true); if (estado.uid) { trocandoConta.current = true; await sairAgora(); } }}
+    onRemover={async () => { if (estado.uid) { await desativarPasskey().catch(() => {}); trocandoConta.current = true; } removerContaSalva(); setConta(null); if (estado.uid) await sairAgora(); }} /> : null;
+  const splash = splashFeito ? null : <Splash onFim={() => setSplashFeito(true)} />;
+  const corpo = (() => {
   if (estado.fase === "recuperacao") return <NovaSenha onConcluir={() => window.__inovaConcluirRecuperacao && window.__inovaConcluirRecuperacao()} />;
   if (estado.fase === "carregando") {
     return (
-      <div role="status" aria-live="polite" style={{ ...ESTILO, background: "#FFFFFF", color: "#6B6580", fontSize: 14 }}>
+      <div role="status" aria-live="polite" style={{ ...ESTILO, background: "#000", color: "#8A7FA8", fontSize: 14 }}>
         <span data-testid="carregando-dados">{TEXTOS.pt.carregando}</span>
       </div>
     );
@@ -161,4 +204,6 @@ export default function AuthHost() {
     onVerificar={async () => { const a = await obterAcesso(estado.uid); if (a.estado === "assinante") { setVerPlanos(false); setEstado((e) => ({ ...e, acesso: a })); } return a; }} onVoltar={() => setVerPlanos(false)} onSair={() => { setVerPlanos(false); window.NOVIX_AUTH && window.NOVIX_AUTH.signOut(); }} />;
   const faixa = estado.acesso && estado.acesso.estado === "teste" && !estado.acesso.offline ? <FaixaTeste ate={estado.acesso.ate} agora={Date.now() + (estado.acesso.desvioMs || 0)} onVer={() => setVerPlanos(true)} /> : null;
   return <>{faixa}<App key={(estado.uid || "visitante") + ":" + versao} /></>;
+  })();
+  return <>{splash}{corpo}{telaConta}</>;
 }

@@ -17,7 +17,7 @@ async function esperarApp(p) { await p.locator('.nav-scroll').or(p.getByText('Pu
 async function aparelho(browser, { largura = 420, camera = false } = {}) {
   const ctx = await browser.newContext({ locale: 'pt-BR', viewport: { width: largura, height: 950 }, permissions: camera ? ['camera'] : [] });
   const page = await ctx.newPage(); page.setDefaultTimeout(9000); page.__erros = []; page.on('pageerror', (e) => { page.__erros.push(e.message); if (process.env.DEBUG_E2E) console.log('PAGEERROR', e.message); });
-  await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); await page.goto('file://' + HTML); return { ctx, page };
+  await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); await page.addInitScript(require('./auxiliar_conta_salva.cjs')); await page.goto('file://' + HTML); return { ctx, page };
 }
 const semRolagem = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 

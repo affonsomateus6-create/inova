@@ -13,7 +13,7 @@ const servidor = criarServidor(); const tid = (p, id) => p.getByTestId(id); cons
   const violacoes = []; const erros = [];
   await p.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' | ' + e.blockedURI + ' | ' + (e.sample || ''))); });
   p.on('pageerror', (e) => erros.push(e.message)); p.on('console', (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) violacoes.push(m.text()); });
-  await p.exposeFunction('__sb', (op, q) => servidor.rpc(op, q)); await p.goto('file://' + HTML);
+  await p.exposeFunction('__sb', (op, q) => servidor.rpc(op, q)); await p.addInitScript(require('./auxiliar_conta_salva.cjs')); await p.goto('file://' + HTML);
   await p.getByText('Entrar no INOVA').or(p.getByText('Crie sua conta agora')).first().waitFor(); check(true, 'tela de entrada abre sob a CSP');
   await p.getByRole('button', { name: 'Cadastrar', exact: true }).click({ timeout: 2500 }).catch(() => {});
   await tid(p, 'cad-nome').fill('Teste CSP'); await tid(p, 'cad-loja').fill('Loja CSP'); await tid(p, 'cad-ramo').selectOption('Alimentação'); await tid(p, 'auth-email').fill('csp@loja.com'); await tid(p, 'cad-senha').fill('senhaCSP1234'); await tid(p, 'cad-confirmar').fill('senhaCSP1234');

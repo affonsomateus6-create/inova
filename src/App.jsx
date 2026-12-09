@@ -6,7 +6,8 @@ import * as GL from './gestaoLoja.js';
 import { limparEmpresa as O_limparEmpresa } from './orcamentos.js';
 import * as ZAP from './whatsappDireto.js';
 import { PALAVRA_VIEWBOX, PALAVRA_LETRAS } from './marcaPalavra.js';
-import { lerBiometria, salvarBiometria, loginFrescoRecente, marcarLoginFresco, travaAtiva, biometriaDisponivel, registrarBiometria, verificarBiometria, SEGUNDOS_PARA_TRAVAR } from './biometria.js';
+import { biometriaDisponivel } from './biometria.js';
+import { lerContaSalva, ativarPasskey, desativarPasskey } from './passkey.js';
 import { vizinhaDaAba, eHorizontal, alvoPodeArrastar, LIMITE_FLICK, VELOCIDADE_FLICK } from './gestoAbas.js';
 import { usarKitGestao, BuscaProduto, CampoCategoria, FornecedoresDoProduto, CamposMinMax, minMaxValido, limparMinMax, SeloEstoque, CategoriasView, GiroView, HistoricoVendasView, RetiradasSection, EntradasSection, PagamentoDividido, divisaoInicial, partesDaDivisao } from './GestaoUI.jsx';
 import { usarKitCustos, CustosProducaoView, DespesasFuncionario, ResumoDespesasEquipe, RecebiDeVendas, DespesasEquipeFinanceiro } from './CustosEquipeUI.jsx';
@@ -312,7 +313,7 @@ const APP_CSS = `
         .inova-bolha[data-arrastando="1"] { box-shadow: inset 0 1.5px 0 #fff, 0 10px 28px rgba(31,27,51,.26); }
         .inova-bolha-lupa { transform-origin: 0 50%; }
         html[data-tema="escuro"] .inova-vidro-barra { --nav-fade: rgba(20,20,20,.5); --nav-sep: rgba(255,255,255,.12); background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.1); box-shadow: none; }
-        html[data-tema="escuro"] .inova-bolha { background: linear-gradient(180deg, rgba(88,88,94,.94), rgba(50,50,55,.94)); border-color: rgba(255,255,255,.2); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.3), 0 6px 18px rgba(0,0,0,.5); }
+        html[data-tema="escuro"] .inova-bolha { background: linear-gradient(180deg, rgba(139,92,246,.42), rgba(109,40,217,.34)); border-color: rgba(167,139,250,.45); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.22), 0 6px 18px rgba(76,29,149,.45); }
         .nav-rotulo { display: block; max-height: 14px; overflow: hidden; text-overflow: ellipsis; max-width: 76px; transition: opacity .2s ease, max-height .25s ease; }
         /* rolou para baixo: a barra encolhe para o cantinho e vira UM botão redondo com o ícone da aba atual (só transform/opacity) */
         /* faixa da barra de status do iPhone: cobre o que rola por baixo dela (antes o botão "Por dia" e outros itens apareciam "flutuando" ali) */
@@ -327,6 +328,7 @@ const APP_CSS = `
         .inova-vidro-barra [data-nav-id][aria-current="page"] svg { animation: none; }
         html.inova-nav-arrasto .tab-content { animation-duration: .18s; }
         html.inova-nav-arrasto { -webkit-user-select: none; user-select: none; }
+        html.inova-nav-arrasto, html.inova-nav-arrasto body { overscroll-behavior: none; }   /* só enquanto o dedo arrasta a barra: a página não "puxa" nem rola por trás */
         @media (prefers-reduced-motion: reduce) { .nav-rotulo, .inova-nav-cheia, .inova-nav-mini { transition: none; } html.inova-nav-arrasto .tab-content { animation: none; } }
         html[data-tema="escuro"] .inova-modal { background: #1C1C1C !important; box-shadow: none !important; border: 1px solid rgba(255,255,255,.08); }
         html[data-tema="escuro"] .inova-modal-fundo { background: rgba(0,0,0,.72) !important; }
@@ -367,11 +369,6 @@ const APP_CSS = `
 
 function NovixAppInner() {
   const { t, lang, setLang, langLoaded } = useI18n();
-  const [showSplash, setShowSplash] = useState(true);
-  useEffect(() => {
-    const t = setTimeout(() => setShowSplash(false), 1200);
-    return () => clearTimeout(t);
-  }, []);
 
   const [clients, setClients, clientsLoaded] = useStore('novix-clients', SAMPLE_CLIENTS);
   const [products, setProducts, productsLoaded] = useStore('novix-products', SAMPLE_PRODUCTS);
@@ -393,24 +390,26 @@ function NovixAppInner() {
   const [pedirSenha, setPedirSenha] = useState(null);
   const [recuperando, setRecuperando] = useState(false);
   const atividadeRef = useRef(Date.now());
-  // ---- Face ID / digital: trava de tela deste aparelho (ver biometria.js). Abre travado; volta a travar depois de ~30 s em segundo plano.
-  const [bio, setBio] = useState(() => lerBiometria());
-  const [bioLiberado, setBioLiberado] = useState(() => loginFrescoRecente());   // acabou de entrar com a senha => NÃO pede Face ID (um OU outro)
-  const bioFresco = useRef(loginFrescoRecente());                                // entrou com senha nesta sessão: não trava de novo ao voltar do segundo plano
+  // ---- Face ID / digital (passkey, conferida no servidor): a conta salva no aparelho guarda o id da credencial (ver passkey.js). A tela de entrada com a conta salva é do AuthHost.
+  const [contaSalva, setContaSalva] = useState(() => lerContaSalva());
   const [bioDisponivel, setBioDisponivel] = useState(null);                      // null = ainda verificando
   const [bioOferta, setBioOferta] = useState(false);
   const [clienteParaExcluir, setClienteParaExcluir] = useState(null);   // Excluir cliente SEMPRE pede confirmação
-  const bioSaiuEm = useRef(0);
-  useEffect(() => {   // oferta única, logo depois de entrar: "Ativar Face ID?" (só onde o aparelho tem biometria)
-    let visto = false; try { visto = localStorage.getItem('inova-bio-oferta') === '1'; } catch (e) { /* sem armazenamento */ }
-    if (!bioDisponivel || bio || !account.loggedIn || visto) return;
+  const emailConta = String(account.email || '').trim().toLowerCase();
+  const bioAtivo = !!(contaSalva && contaSalva.credId && emailConta && contaSalva.email === emailConta);
+  const chaveOferta = 'inova-bio-oferta:' + emailConta;
+  useEffect(() => {   // oferta única, logo depois de entrar: "Usar Face ID para entrar mais rápido?" (só onde o aparelho tem biometria e há conta de verdade)
+    let visto = false; try { visto = localStorage.getItem(chaveOferta) === '1'; } catch (e) { /* sem armazenamento */ }
+    if (!bioDisponivel || bioAtivo || !account.loggedIn || !emailConta || visto || !authNuvem()) return;
     const i = setTimeout(() => setBioOferta(true), 900); return () => clearTimeout(i);
-  }, [bioDisponivel, bio, account.loggedIn]);
+  }, [bioDisponivel, bioAtivo, account.loggedIn, emailConta]);
   useEffect(() => { let vivo = true; biometriaDisponivel().then(v => { if (vivo) setBioDisponivel(v); }); return () => { vivo = false; }; }, []);
-  useEffect(() => {
-    const h = () => { if (document.hidden) { bioSaiuEm.current = Date.now(); } else if (!bioFresco.current && bioSaiuEm.current && Date.now() - bioSaiuEm.current > SEGUNDOS_PARA_TRAVAR * 1000) { setBioLiberado(false); bioSaiuEm.current = 0; } };
-    document.addEventListener('visibilitychange', h); return () => document.removeEventListener('visibilitychange', h);
-  }, []);
+  useEffect(() => {   // atalho escolhido na tela da conta salva (Vendas, Clientes, Cobranças, Estoque): abre direto naquela tela, uma vez
+    if (!account.loggedIn) return;
+    let a = null; try { const v = JSON.parse(sessionStorage.getItem('inova-atalho') || 'null'); sessionStorage.removeItem('inova-atalho'); if (v && Date.now() - v.em < 120000) a = v.a; } catch (e) { /* sem atalho */ }
+    if (!a) return;
+    if (a === 'vendas') { setTab('dashboard'); setSaleModal(true); } else setTab(a === 'estoque' ? 'produtos' : a === 'cobrancas' ? 'cobranca' : a);
+  }, [account.loggedIn]);
   const protecao = useMemo(() => configProtecaoSegura(protecaoRaw), [protecaoRaw]);
   const protAtiva = protecaoAtiva(protecao);
   const trancado = protAtiva && desbloqueadoEm === 0;            // há senha e ela ainda não foi digitada
@@ -1130,8 +1129,8 @@ function NovixAppInner() {
   useEffect(() => { const h = document.documentElement; h.classList.add('inova-trocando'); const i = setTimeout(() => h.classList.remove('inova-trocando'), 640); return () => clearTimeout(i); }, [tab, selectedClientId]);
   useEffect(() => () => document.documentElement.classList.remove('inova-trocando'), []);
 
-  if (showSplash || !acessosLoaded) {
-    return <SplashScreen />;
+  if (!acessosLoaded) {
+    return <div data-testid="app-preparando" style={{ minHeight: '100vh', background: '#000' }} />;   // a abertura animada (Splash) é do AuthHost; aqui é só um instante em preto
   }
 
   // ---------- Onboarding / entrada ----------
@@ -1252,7 +1251,6 @@ function NovixAppInner() {
             const onboarding = comLojaDigitada(onboardingDoRascunho(), nomeLoja);
             const perfil = { nomeLoja, nome, ramoAtividade, pais, whatsapp, criadoEm: todayISO(), assinaturaAtiva: false, ...(onboarding ? { onboarding } : {}) };
             const rSign = await nuvemAuth.signUp({ email, senha, perfil, iniciais: { 'novix-settings': { pixNome: nomeLoja } }, limpar: ['novix-onb-draft'], idioma: CURRENT_LANG });
-            if (rSign && rSign.ok) { bioFresco.current = true; setBioLiberado(true); }
             return rSign;
           }
           if (users.some(u => u.email.toLowerCase() === email.toLowerCase())) return { errorKey: 'auth.errExists' };
@@ -1270,7 +1268,7 @@ function NovixAppInner() {
         }}
         onLoginEmail={async ({ email, senha }) => {
           const nuvemAuth = authNuvem();
-          if (nuvemAuth) { const rIn = await nuvemAuth.signIn({ email, senha, limpar: ['novix-onb-draft'], idioma: CURRENT_LANG }); if (rIn && rIn.ok) { marcarLoginFresco(); bioFresco.current = true; setBioLiberado(true); } return rIn; } // quem entra numa conta existente nunca herda rascunho alheio
+          if (nuvemAuth) { const rIn = await nuvemAuth.signIn({ email, senha, limpar: ['novix-onb-draft'], idioma: CURRENT_LANG }); return rIn; } // quem entra numa conta existente nunca herda rascunho alheio
           const u = users.find(u => u.email.toLowerCase() === email.toLowerCase() && u.senha === senha);
           if (!u) return { errorKey: 'auth.errBad' };
           setAccount({
@@ -1336,14 +1334,10 @@ function NovixAppInner() {
   ordemAbasRef.current = NAVVis.map(n => n.id);
   { const i = ordemAbasRef.current.indexOf(tab); const pos = (i < 0 ? 0 : i) * 2 + (selectedClient ? 1 : 0); if (abaPos.current.pos !== pos) abaPos.current = { pos, dir: pos > abaPos.current.pos ? 1 : -1 }; }
 
-  const bioTrava = travaAtiva(bio, account.email, !!account.loggedIn);
-  if (bioTrava && !bioLiberado) {
-    return (<><style>{APP_CSS}</style><TelaBiometria nome={account.nome} disponivel={bioDisponivel} onLiberar={() => { bioFresco.current = false; setBioLiberado(true); }} onSair={() => { setBioLiberado(true); sairDaConta(); }} /></>);
-  }
   const bioCtl = {
-    disponivel: bioDisponivel, ativo: travaAtiva(bio, account.email, !!account.loggedIn),
-    ativar: async () => { const r = await registrarBiometria({ email: account.email, nome: account.nome }); if (r.ok) { setBio(r.bio); setBioLiberado(true); showToast(T('Face ID / digital ativado.')); } else if (r.motivo !== 'cancelado') showToast(T('Não foi possível ativar a biometria neste aparelho.')); return r.ok; },
-    desativar: async () => { const ok = bio ? await verificarBiometria(bio) : true; if (ok) { salvarBiometria(null); setBio(null); showToast(T('Face ID / digital desativado.')); } return ok; },
+    disponivel: bioDisponivel && !!authNuvem(), ativo: bioAtivo,
+    ativar: async () => { const r = await ativarPasskey(); setContaSalva(lerContaSalva()); if (r.ok) showToast(T('Face ID / digital ativado.')); else if (r.motivo !== 'cancelado') showToast(T('Não foi possível ativar a biometria neste aparelho.')); return r.ok; },
+    desativar: async () => { const r = await desativarPasskey(); setContaSalva(lerContaSalva()); if (r.ok) showToast(T('Face ID / digital desativado.')); return r.ok; },
   };
   if (!sessaoOk) {
     return (
@@ -1362,15 +1356,15 @@ function NovixAppInner() {
     <div data-testid="app-shell" data-layout={desktop ? 'desktop' : 'celular'} style={{ fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif", background: 'var(--k-f6f5fc-bg,#F6F5FC)', minHeight: '100vh', color: 'var(--k-1f1b33-text,#1F1B33)', display: desktop ? 'flex' : 'block' }}>
       <style>{APP_CSS}</style>
 
-      {bioOferta && !bio && (
+      {bioOferta && !bioAtivo && (
         <div data-testid="biometria-oferta" role="dialog" aria-label={T('Ativar Face ID / digital')} className="inova-vidro-barra" style={{ position: 'fixed', left: 'max(16px, env(safe-area-inset-left, 0px))', right: 'max(16px, env(safe-area-inset-right, 0px))', top: 'calc(14px + env(safe-area-inset-top, 0px))', margin: '0 auto', maxWidth: 480, zIndex: 90, borderRadius: 22, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12, WebkitBackdropFilter: 'blur(24px) saturate(180%)', backdropFilter: 'blur(24px) saturate(180%)' }}>
           <span style={{ color: PURPLE_TEXT, display: 'flex' }}><IconeFaceId size={30} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: 14.5 }}>{T('Quer entrar com Face ID nas próximas vezes?')}</div>
-            <div style={{ fontSize: 12.5, color: 'var(--k-6b6580-text,#6B6580)', lineHeight: 1.4 }}>{T('Sem digitar e-mail e senha: é só olhar para o celular.')}</div>
+            <div style={{ fontWeight: 800, fontSize: 14.5 }}>{T('Usar Face ID para entrar mais rápido?')}</div>
+            <div style={{ fontSize: 12.5, color: 'var(--k-6b6580-text,#6B6580)', lineHeight: 1.4 }}>{T('Na próxima vez é só olhar para o celular. Sua senha nunca fica salva no aparelho.')}</div>
           </div>
-          <button type="button" data-testid="biometria-oferta-agora-nao" onClick={() => { try { localStorage.setItem('inova-bio-oferta', '1'); } catch (e) { /* segue */ } setBioOferta(false); }} style={{ border: 'none', background: 'none', color: 'var(--k-6b6580-text,#6B6580)', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', padding: '8px 6px' }}>{T('Agora não')}</button>
-          <button type="button" data-testid="biometria-oferta-ativar" onClick={async () => { try { localStorage.setItem('inova-bio-oferta', '1'); } catch (e) { /* segue */ } setBioOferta(false); await bioCtl.ativar(); }} style={{ ...btnPrimary, padding: '9px 14px', fontSize: 13 }}>{T('Sim')}</button>
+          <button type="button" data-testid="biometria-oferta-agora-nao" onClick={() => { try { localStorage.setItem(chaveOferta, '1'); } catch (e) { /* segue */ } setBioOferta(false); }} style={{ border: 'none', background: 'none', color: 'var(--k-6b6580-text,#6B6580)', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', padding: '8px 6px' }}>{T('Agora não')}</button>
+          <button type="button" data-testid="biometria-oferta-ativar" onClick={async () => { try { localStorage.setItem(chaveOferta, '1'); } catch (e) { /* segue */ } setBioOferta(false); await bioCtl.ativar(); }} style={{ ...btnPrimary, padding: '9px 14px', fontSize: 13 }}>{T('Ativar')}</button>
         </div>
       )}
       {toast && (
@@ -6012,6 +6006,8 @@ const I18N_TXT = {
     "Nenhuma função encontrada.": "No feature found.",
     "Tela": "Screen",
     "Ajuste": "Setting",
+    "Usar Face ID para entrar mais rápido?": "Use Face ID to sign in faster?",
+    "Na próxima vez é só olhar para o celular. Sua senha nunca fica salva no aparelho.": "Next time just look at your phone. Your password is never saved on the device.",
     "Mostrar menu": "Show menu",
     "Ocultar valores": "Hide amounts",
     "Mostrar valores": "Show amounts",
@@ -7957,6 +7953,8 @@ const I18N_TXT = {
     "Nenhuma função encontrada.": "Ninguna función encontrada.",
     "Tela": "Pantalla",
     "Ajuste": "Ajuste",
+    "Usar Face ID para entrar mais rápido?": "¿Usar Face ID para entrar más rápido?",
+    "Na próxima vez é só olhar para o celular. Sua senha nunca fica salva no aparelho.": "La próxima vez solo mira tu celular. Tu contraseña nunca se guarda en el dispositivo.",
     "Mostrar menu": "Mostrar menú",
     "Ocultar valores": "Ocultar valores",
     "Mostrar valores": "Mostrar valores",
@@ -9794,7 +9792,7 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
             </button>
           </div>)}
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-        <div ref={ref} onScroll={medir} onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onClickCapture={(e) => { if (f.current.bloqueiaClique) { e.preventDefault(); e.stopPropagation(); } }} className="nav-scroll" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'relative', display: 'flex', overflowX: 'auto', padding: '4px ' + NAV_PAD + 'px', touchAction: 'pan-y', userSelect: 'none', WebkitUserSelect: 'none' }}>
+        <div ref={ref} onScroll={medir} onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onClickCapture={(e) => { if (f.current.bloqueiaClique) { e.preventDefault(); e.stopPropagation(); } }} className="nav-scroll" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'relative', display: 'flex', overflowX: 'auto', padding: '4px ' + NAV_PAD + 'px', touchAction: 'none', overscrollBehavior: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}>
           <span ref={bolhaRef} aria-hidden="true" data-testid="nav-indicador" className="inova-bolha" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'absolute', top: 4, bottom: 4, left: 0, width: BW, borderRadius: 999, overflow: 'hidden', pointerEvents: 'none', zIndex: 2, willChange: 'transform' }}>
             <span ref={cloneRef} data-testid="nav-lupa" className="inova-bolha-lupa" style={{ position: 'absolute', left: 0, top: -4, bottom: -4, display: 'flex', padding: '4px ' + NAV_PAD + 'px', width: NAV_PAD * 2 + NAV.length * W, boxSizing: 'border-box', willChange: 'transform', filter: arrastando && filtroLupa && !reduzido() ? 'url(#inova-lupa)' : 'none' }}>
               {NAV.map(n => (<span key={n.id} style={{ ...estItem, color: sobId === n.id ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)' }}><Conteudo n={n} /></span>))}
@@ -12117,63 +12115,6 @@ function IconeFaceId({ size = 22, strokeWidth = 1.75, color = 'currentColor' }) 
   return (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M3 8V6a3 3 0 0 1 3-3h2M16 3h2a3 3 0 0 1 3 3v2M21 16v2a3 3 0 0 1-3 3h-2M8 21H6a3 3 0 0 1-3-3v-2" /><path d="M9 9.5v1.2M15 9.5v1.2M12 9.5v3.2h-1" /><path d="M8.8 15.5c.8.9 1.9 1.4 3.2 1.4s2.4-.5 3.2-1.4" /></svg>);
 }
-function TelaBiometria({ nome, disponivel, onLiberar, onSair }) {
-  // Primeira tela quando a pessoa já ativou o Face ID neste aparelho: Face ID OU e-mail e senha (um ou outro, nunca os dois).
-  // Se o Face ID falhar, for cancelado ou o aparelho não tiver biometria, cai no login normal com e-mail e senha.
-  const [erro, setErro] = useState('');
-  const [lendo, setLendo] = useState(false);
-  const saindo = useRef(false);
-  const irParaSenha = (aviso) => { if (saindo.current) return; saindo.current = true; if (aviso) { setErro(aviso); setTimeout(onSair, 1300); } else onSair(); };
-  const pedir = async () => {
-    if (lendo || saindo.current) return; setLendo(true); setErro('');
-    const b = lerBiometria();
-    const ok = b ? await verificarBiometria(b) : false;
-    setLendo(false);
-    if (ok) onLiberar(); else irParaSenha(T('Não deu para confirmar o Face ID. Entre com e-mail e senha.'));
-  };
-  useEffect(() => { if (disponivel === false) irParaSenha(''); }, [disponivel]);   // aparelho sem biometria: login normal
-  return (
-    <div data-testid="tela-biometria" role="dialog" aria-modal="true" aria-label={T('Entrar no INOVA')} style={{ position: 'fixed', inset: 0, zIndex: 400, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, padding: '24px max(24px, env(safe-area-inset-left, 0px))', background: 'linear-gradient(160deg, #6B1FD8 0%, #3B0F8C 100%)', color: 'white', textAlign: 'center', fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
-      <div style={{ width: 84, height: 84, borderRadius: 28, display: 'flex', alignItems: 'center', justifyContent: 'center' }} className="inova-vidro-sobre"><MarcaINOVA size={46} semFundo /></div>
-      <div style={{ fontWeight: 800, fontSize: 24, letterSpacing: '-0.02em' }}>{nome ? T('Olá, {0}', [String(nome).split(' ')[0]]) : T('Bem-vindo de volta')}</div>
-      <button type="button" data-testid="biometria-desbloquear" onClick={pedir} disabled={lendo || !!erro} className="inova-vidro-sobre" style={{ marginTop: 14, width: 'min(100%, 320px)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, color: 'white', borderRadius: 22, padding: '20px 26px', fontWeight: 800, fontSize: 17, cursor: 'pointer', fontFamily: 'inherit', opacity: lendo ? 0.7 : 1 }}>
-        <IconeFaceId size={30} /> {lendo ? T('Confirmando...') : T('Entrar com Face ID')}
-      </button>
-      {erro && <div data-testid="biometria-erro" role="alert" style={{ fontSize: 13, background: 'rgba(0,0,0,.25)', borderRadius: 12, padding: '8px 14px', maxWidth: 300 }}>{erro}</div>}
-      <button type="button" data-testid="biometria-sair" onClick={() => irParaSenha('')} style={{ marginTop: 10, border: 'none', background: 'none', color: 'white', textDecoration: 'underline', textUnderlineOffset: 3, fontWeight: 700, fontSize: 15, cursor: 'pointer', fontFamily: 'inherit', padding: 10 }}>{T('Entrar com e-mail e senha')}</button>
-    </div>
-  );
-}
-
-function SplashScreen() {
-  const { t } = useI18n();
-  return (
-    <FundoInicio simples>
-      <style>{`
-        @keyframes novixSplashIn {
-          0% { opacity: 0; transform: scale(0.6) rotate(-6deg); }
-          55% { opacity: 1; transform: scale(1.08) rotate(1deg); }
-          80% { transform: scale(0.98) rotate(0deg); }
-          100% { opacity: 1; transform: scale(1) rotate(0deg); }
-        }
-        @keyframes novixTagIn {
-          from { opacity: 0; letter-spacing: 0.5em; }
-          to { opacity: 1; letter-spacing: 0.18em; }
-        }
-        .novix-splash-logo { animation: novixSplashIn 0.5s cubic-bezier(.34,1.56,.64,1) both; }
-        .novix-splash-tag { animation: novixTagIn 0.7s ease 0.35s both; }
-      `}</style>
-      <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <div className="novix-splash-logo" style={{ marginBottom: 16 }}><MarcaINOVA size={112} style={{ filter: 'drop-shadow(0 14px 22px rgba(109,40,217,.35))' }} /></div>
-        <div className="novix-splash-logo" data-testid="splash-marca" style={{ fontSize: 64, fontWeight: 900, letterSpacing: '0.08em', color: PURPLE, lineHeight: 1.1 }}>{BRAND}</div>
-        <div className="novix-splash-tag" style={{ marginTop: 22, fontSize: 11, fontWeight: 700, color: PURPLE_TEXT, textTransform: 'uppercase', letterSpacing: '0.18em', textAlign: 'center' }}>
-          {t('splash.tagline')}
-        </div>
-      </div>
-    </FundoInicio>
-  );
-}
-
 function PixPaymentFlow({ valor, clienteId, itens, pixKey, pixCodigoManual, nomeLoja, pixCidade, onConfirmado, onCancel }) {
   const [status, setStatus] = useState('criando'); // criando | aguardando | aprovado | erro
   const [chargeId, setChargeId] = useState(null);
@@ -13343,3 +13284,6 @@ export default function NovixApp() {
   if (!temaLoaded) return <style>{TEMA_CSS}</style>; // espera o tema salvo para não piscar claro antes do escuro
   return <TemaContext.Provider value={temaValue}><style>{TEMA_CSS}</style><I18nContext.Provider value={value}><NovixAppInner /></I18nContext.Provider></TemaContext.Provider>;
 }
+
+// Usados pela abertura animada e pela tela da conta salva (AuthHost), para a marca ser sempre a mesma.
+export { MarcaINOVA, MARCA_ESTRELA, MARCA_ESTRELA_PEQ, IconeFaceId };

@@ -1,4 +1,4 @@
-// PEDIDO DO IPHONE (tela de 390px): menu que encolhe e cabe, deslize em carrossel, Editar/Excluir do cliente, Face ID OU senha, buscas, faixa da barra de status.
+// PEDIDO DO IPHONE (tela de 390px): menu que encolhe e cabe, deslize em carrossel, Editar/Excluir do cliente, Face ID (ver e2e_conta_salva), buscas, faixa da barra de status.
 // (cabeçalho herdado) AJUSTES VISUAIS/SEGURANÇA: deslize que segue o dedo, Trocar plano em Configurações, vidro transparente, ocultar valores, Face ID/digital.
 // (cabeçalho herdado) BARRA INFERIOR DE VIDRO: bolha que segue o dedo (lupa), vibração por aba, mola ao soltar, toque simples, barra que encolhe ao rolar e reduzir movimento.
 // (cabeçalho herdado do teste de animações)
@@ -17,7 +17,7 @@ const espera = (p, ms) => p.waitForTimeout(ms);
 async function aparelho(browser, { reduzir = false } = {}) {
   const ctx = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: reduzir ? 'reduce' : 'no-preference' });
   const page = await ctx.newPage(); page.setDefaultTimeout(8000); page.__erros = []; page.on('pageerror', (e) => { page.__erros.push(e.message); if (process.env.DEBUG_E2E) console.log('PAGEERROR', e.message); });
-  await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); await page.goto('http://localhost:' + srv.address().port + '/');
+  await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); await page.addInitScript(require('./auxiliar_conta_salva.cjs')); await page.goto('http://localhost:' + srv.address().port + '/');
   const cdp = await ctx.newCDPSession(page); return { ctx, page, cdp };
 }
 async function cadastrar(p, email, senha) {
@@ -157,32 +157,7 @@ const centroItem = (p, id) => p.evaluate((id) => { const b = document.querySelec
   await achar('funcionarios'); await tid(p1, 'config-busca-item-equipe-cfg').click(); await espera(p1, 600);
   check((await tid(p1, 'config-pagina-equipe').count()) === 1, 'Ajustes: tocar em "Senha do dono e equipe" abre essa página de ajustes'); await tid(p1, 'config-voltar').click(); await espera(p1, 300); await tid(p1, 'config-fechar').click(); await espera(p1, 400);
 
-  // ============ 4) FACE ID OU senha
-  await nav(p1, 'dashboard');
-  await cdp.send('WebAuthn.enable'); const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
-  await p1.reload(); await tid(p1, 'menu-inferior').waitFor(); await espera(p1, 1800);
-  check((await tid(p1, 'tela-biometria').count()) === 0, 'Face ID: acabou de entrar com e-mail e senha => NÃO aparece a tela de Face ID depois (um OU outro)');
-  await tid(p1, 'biometria-oferta').waitFor(); check(/Quer entrar com Face ID nas próximas vezes\?/.test(await tid(p1, 'biometria-oferta').innerText()) && (await tid(p1, 'biometria-oferta-agora-nao').count()) === 1 && /Sim/.test(await tid(p1, 'biometria-oferta-ativar').innerText()), 'Face ID: depois do primeiro acesso o app pergunta UMA vez "Quer entrar com Face ID nas próximas vezes?" (Sim / Agora não)');
-  await tid(p1, 'biometria-oferta-ativar').click(); await espera(p1, 900); check((await tid(p1, 'biometria-oferta').count()) === 0, 'Face ID: "Sim" ativa (pede o Face ID do aparelho) e fecha a pergunta');
-  await p1.reload(); await tid(p1, 'menu-inferior').waitFor(); await espera(p1, 600); check((await tid(p1, 'tela-biometria').count()) === 0, 'Face ID: recarregar logo depois de entrar com a senha também não bloqueia');
-  await p1.evaluate(() => localStorage.removeItem('inova-login-fresco'));   // simula "fechou o app e abriu de novo mais tarde"
-  await p1.reload(); await tid(p1, 'tela-biometria').waitFor();
-  const tela = await tid(p1, 'tela-biometria').innerText(); const grande = await tid(p1, 'biometria-desbloquear').boundingBox();
-  check(/Entrar com Face ID/.test(tela) && /Entrar com e-mail e senha/.test(tela) && grande.height >= 56 && grande.width >= 250, 'Face ID: nas próximas vezes a primeira tela mostra o botão GRANDE "Entrar com Face ID" e embaixo "Entrar com e-mail e senha"', J(grande));
-  check((await tid(p1, 'menu-inferior').count()) === 0, 'Face ID: enquanto não confirmar, o app não aparece');
-  await tid(p1, 'biometria-desbloquear').click(); await tid(p1, 'menu-inferior').waitFor({ timeout: 6000 }); check((await tid(p1, 'tela-biometria').count()) === 0 && !(await p1.getByTestId('auth-senha').count()), 'Face ID: se passar, entra direto no app, sem pedir senha');
-  // falhou
-  await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false }); await p1.evaluate(() => localStorage.removeItem('inova-login-fresco')); await p1.reload(); await tid(p1, 'tela-biometria').waitFor(); await tid(p1, 'biometria-desbloquear').click();
-  await tid(p1, 'biometria-erro').waitFor({ timeout: 6000 }); await irParaEntrar(p1); check((await tid(p1, 'menu-inferior').count()) === 0 && (await tid(p1, 'auth-senha').count()) === 1, 'Face ID: se FALHAR ou for cancelado, mostra o login normal com e-mail e senha');
-  await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: true });
-  await tid(p1, 'auth-email').fill(A); await tid(p1, 'auth-senha').fill('senhaVidro123'); await btn(p1, 'Entrar').last().click();
-  await tid(p1, 'menu-inferior').waitFor({ timeout: 12000 }); await espera(p1, 1200);
-  check((await tid(p1, 'tela-biometria').count()) === 0, 'Face ID: quem entrou com e-mail e senha NÃO vê a tela de bloqueio depois');
-  await p1.evaluate(() => { const o = document.querySelector('[data-testid="biometria-oferta"]'); }); await tid(p1, 'botao-config').click(); await tid(p1, 'config-item-biometria').waitFor(); check(/Ativado/.test(await tid(p1, 'biometria-estado').innerText()) && !/Desativado/.test(await tid(p1, 'biometria-estado').innerText()), 'Face ID: em Ajustes dá para ligar/desligar (aqui aparece Ativado)');
-  await tid(p1, 'config-fechar').click(); await espera(p1, 300);
-  // aparelho sem biometria
-  await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId }); await p1.evaluate(() => localStorage.removeItem('inova-login-fresco')); await p1.reload(); await irParaEntrar(p1);
-  check((await tid(p1, 'auth-senha').count()) === 1 && (await tid(p1, 'menu-inferior').count()) === 0, 'Face ID: aparelho SEM biometria => mostra o login com e-mail e senha normalmente');
+  // ============ 4) FACE ID / conta salva: coberto por testes/e2e_conta_salva.cjs (tela da conta salva, passkeys validadas no servidor).
   check(p1.__erros.length === 0, 'nenhum erro de JavaScript durante os testes', J(p1.__erros));
   console.log('\n' + ok + ' OK, ' + falhas + ' falharam'); await browser.close(); srv.close(); process.exit(falhas ? 1 : 0);
 })();

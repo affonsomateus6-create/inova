@@ -12,7 +12,7 @@ const espera = (p, ms) => p.waitForTimeout(ms);
 async function aparelho(browser, { reduzir = false } = {}) {
   const ctx = await browser.newContext({ locale: 'pt-BR', viewport: { width: 420, height: 900 }, hasTouch: true, reducedMotion: reduzir ? 'reduce' : 'no-preference' });
   const page = await ctx.newPage(); page.setDefaultTimeout(8000); page.__erros = []; page.on('pageerror', (e) => { page.__erros.push(e.message); if (process.env.DEBUG_E2E) console.log('PAGEERROR', e.message); });
-  await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); await page.goto('file://' + HTML);
+  await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); await page.addInitScript(require('./auxiliar_conta_salva.cjs')); await page.goto('file://' + HTML);
   const cdp = await ctx.newCDPSession(page); return { ctx, page, cdp };
 }
 async function cadastrar(p, email, senha) {

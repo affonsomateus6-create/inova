@@ -70,6 +70,14 @@ export async function entrar({ email, senha }) {
     return { ok: true, user: usuarioDe(data.user) };
   } catch (e) { return falha(e); }
 }
+// Entrar com Face ID / digital (passkey): o servidor conferiu a assinatura do aparelho e devolveu um token de uso único; aqui ele vira a sessão.
+export async function entrarComTokenPasskey(tokenHash) {
+  try {
+    const { data, error } = await supabase.auth.verifyOtp({ token_hash: String(tokenHash || ""), type: "magiclink" });
+    if (error || !data || !data.session) return falha(error || new Error("sem sessão"));
+    return { ok: true, user: usuarioDe(data.session.user) };
+  } catch (e) { return falha(e); }
+}
 // Resposta igual exista ou não a conta (não revela quais e-mails estão cadastrados). O e-mail leva a um link que volta ao app.
 export async function recuperarSenha({ email }) {
   try { const { error } = await supabase.auth.resetPasswordForEmail(String(email).trim(), { redirectTo: urlDoApp() }); return error ? falha(error) : { ok: true }; } catch (e) { return falha(e); }

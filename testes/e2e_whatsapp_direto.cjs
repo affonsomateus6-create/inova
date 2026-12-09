@@ -14,7 +14,7 @@ const FAKE_DETECTOR = () => { window.__lidos = []; window.BarcodeDetector = clas
 async function aparelho(browser, { largura = 420, camera = false, detector = false, nome = 'a' } = {}) {
   const ctx = await browser.newContext({ locale: 'pt-BR', viewport: { width: largura, height: 950 }, permissions: camera ? ['camera'] : [] });
   const page = await ctx.newPage(); page.setDefaultTimeout(8000); page.__erros = []; page.on('pageerror', (e) => { page.__erros.push(e.message); if (process.env.DEBUG_E2E) console.log('PAGEERROR', e.message); });
-  await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); if (detector) await page.addInitScript(FAKE_DETECTOR);
+  await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); await page.addInitScript(require('./auxiliar_conta_salva.cjs')); if (detector) await page.addInitScript(FAKE_DETECTOR);
   await page.goto('file://' + HTML); return { ctx, page };
 }
 const irParaEntrar = async (p) => { await p.getByText('Entrar no INOVA').or(p.getByText('Crie sua conta agora')).first().waitFor(); if (await p.getByText('Crie sua conta agora').count()) { await p.getByRole('button', { name: 'Entrar', exact: true }).first().click(); await p.waitForSelector('text=Entrar no INOVA'); } };

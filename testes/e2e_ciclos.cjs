@@ -16,7 +16,7 @@ async function aparelho(browser, { query = '', jaEntrou = false } = {}) {
   await ctx.route('https://pay.cakto.com.br/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>checkout simulado</body></html>' }));
   ctx.on('page', (pg) => page.__popups.push(pg));
   page.on('pageerror', (e) => { page.__erros.push(e.message); if (process.env.DEBUG_E2E) console.log('PAGEERROR', e.message); });
-  await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); await page.goto('file://' + HTML + query); return { ctx, page };
+  await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); await page.addInitScript(require('./auxiliar_conta_salva.cjs')); await page.goto('file://' + HTML + query); return { ctx, page };
 }
 async function esperarApp(p) { await p.locator('.nav-scroll').or(p.getByText('Pular por enquanto')).first().waitFor({ timeout: 16000 }); if (!(await p.locator('.nav-scroll').count())) { await btn(p, 'Pular por enquanto').click(); await p.waitForSelector('.nav-scroll'); } }
 async function cadastrar(p, { nome, tel, email, senha = 'senha123' }) {

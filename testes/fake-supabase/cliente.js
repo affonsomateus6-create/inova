@@ -14,6 +14,7 @@ export function createClient(url, chave, opcoes) {
   const auth = {
     async signUp({ email, password, options }) { const r = await chamarAuth('signUp', { email, password, options: options && { data: options.data } }); if (!r.error && r.data.session) { gravarSessao(r.data.session); emitir('SIGNED_IN', r.data.session); } return r; },
     async signInWithPassword({ email, password }) { const r = await chamarAuth('signIn', { email, password }); if (!r.error) { gravarSessao(r.data.session); emitir('SIGNED_IN', r.data.session); } return r; },
+    async verifyOtp({ token_hash, type }) { const r = await chamarAuth('verifyOtp', { token_hash, type }); if (!r.error) { gravarSessao(r.data.session); emitir('SIGNED_IN', r.data.session); } return r; },
     async signOut(o) { const t = token(); const escopo = (o && o.scope) || 'global'; await chamarAuth('signOut', { token: t, escopo }); if (escopo === 'others') return { error: null }; gravarSessao(null); emitir('SIGNED_OUT', null); return { error: null }; },   // como o real: sem 'scope' = global
     async resetPasswordForEmail(email, o) { return chamarAuth('reset', { email, redirectTo: o && o.redirectTo }); },
     async updateUser({ password, email }, o) { return chamarAuth('updateUser', { token: token(), password, email }); },
@@ -39,5 +40,5 @@ export function createClient(url, chave, opcoes) {
     maybeSingle() { this.req.single = true; return this; }
     then(res, rej) { return (async () => { try { return await rpc('db', { token: token(), req: this.req }); } catch (e) { return { data: null, error: { message: 'TypeError: Failed to fetch' } }; } })().then(res, rej); }
   }
-  return { auth, from: (t) => new Consulta(t), functions: { invoke: async (nome, o) => { try { return await rpc('functions', { token: token(), nome, body: o && o.body }); } catch (e) { return { data: null, error: { message: 'Failed to send a request to the Edge Function' } }; } } }, rpc: async (nome, args) => { try { return await rpc('rpc', { token: token(), nome, args }); } catch (e) { return { data: null, error: { message: 'TypeError: Failed to fetch' } }; } } };
+  return { auth, from: (t) => new Consulta(t), functions: { invoke: async (nome, o) => { try { return await rpc('functions', { token: token(), nome, body: o && o.body, origem: location.origin }); } catch (e) { return { data: null, error: { message: 'Failed to send a request to the Edge Function' } }; } } }, rpc: async (nome, args) => { try { return await rpc('rpc', { token: token(), nome, args }); } catch (e) { return { data: null, error: { message: 'TypeError: Failed to fetch' } }; } } };
 }

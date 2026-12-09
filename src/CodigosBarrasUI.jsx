@@ -661,8 +661,8 @@ export function CodigosModulo({ inicial = 'escanear', onClose, ...ctx }) {
   const abrir = (id) => { if (id === 'etiquetas') irEtiquetas(selEtiquetas); else if ((id === 'escanear' || id === 'vender') && !recursoLiberado('scanner')) pedirPlano('scanner'); else setAba(id); };   // leitor de código de barras = plano Médio ou maior
   return (
     <K.Modal title={t('Código de barras e etiquetas')} onClose={onClose} wide>
-      <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
-        {AREAS_CODIGOS.map(a => <button key={a.id} role="tab" aria-selected={aba === a.id} data-testid={`aba-${a.id}`} onClick={() => abrir(a.id)} style={{ ...(aba === a.id ? K.btnPrimary : K.btnGhost), padding: '8px 12px', fontSize: 12.5, whiteSpace: 'nowrap' }}>{t(a.nome)}</button>)}
+      <div role="tablist" className="inova-seg" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+        {AREAS_CODIGOS.map(a => <button key={a.id} role="tab" className="inova-seg-item" data-sel={aba === a.id ? '1' : '0'} aria-selected={aba === a.id} data-testid={`aba-${a.id}`} onClick={() => abrir(a.id)} style={{ ...(aba === a.id ? K.btnPrimary : K.btnGhost), padding: '8px 12px', fontSize: 12.5, whiteSpace: 'nowrap' }}>{t(a.nome)}</button>)}
       </div>
       {aba === 'escanear' && <EscanearView products={ctx.products} onEntrada={ctx.onEntrada} onCadastrar={ctx.onCadastrar} onEditar={ctx.onEditar} codigoInicial={ctx.codigoInicial} />}
       {aba === 'vender' && <CaixaLeitorCorpo products={ctx.products} clients={ctx.clients || []} onFinalizar={ctx.onFinalizarCaixa} limiteFiado={ctx.limiteFiado} pix={ctx.pix} autoIniciar />}

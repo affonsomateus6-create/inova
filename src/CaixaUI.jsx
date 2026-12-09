@@ -49,8 +49,8 @@ function useEstreito(limite = 600) {
 // Abas do Caixa: 2×2 no celular (com o nome inteiro) e uma linha só nas telas largas.
 function Abas({ value, onChange, items }) {
   return (
-    <div role="tablist" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 4, background: 'var(--k-f0eefa-bg,#F0EEFA)', borderRadius: 12, padding: 4, marginBottom: 16 }}>
-      {items.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={value === id} onClick={() => onChange(id)} style={{ border: 'none', borderRadius: 9, padding: '10px 8px', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit', background: value === id ? 'var(--k-white-bg,white)' : 'transparent', color: value === id ? K.PURPLE_TEXT : MUDO, boxShadow: value === id ? '0 1px 4px rgba(0,0,0,0.08)' : 'none' }}>{label}</button>)}
+    <div role="tablist" className="inova-seg" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 4, background: 'var(--k-f0eefa-bg,#F0EEFA)', borderRadius: 12, padding: 4, marginBottom: 16 }}>
+      {items.map(([id, label]) => <button key={id} type="button" role="tab" className="inova-seg-item" data-sel={value === id ? '1' : '0'} aria-selected={value === id} onClick={() => onChange(id)} style={{ border: 'none', borderRadius: 9, padding: '10px 8px', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit', background: value === id ? 'var(--k-white-bg,white)' : 'transparent', color: value === id ? K.PURPLE_TEXT : MUDO, boxShadow: value === id ? '0 1px 4px rgba(0,0,0,0.08)' : 'none' }}>{label}</button>)}
     </div>
   );
 }

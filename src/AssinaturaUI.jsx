@@ -154,8 +154,8 @@ export function AdminAssinaturas({ onClose }) {
   return (
     <Modal title={t('Clientes e Assinaturas')} onClose={onClose} wide>
       <div data-testid="admin-ass" style={{ minWidth: 0 }}>
-        <div role="tablist" style={{ display: 'flex', gap: 6, marginBottom: 14, overflowX: 'auto' }}>
-          {abas.map(([id, rot]) => <button key={id} type="button" role="tab" aria-selected={aba === id} data-testid={'admin-aba-' + id} onClick={() => setAba(id)} style={{ ...mini(aba === id ? 'white' : K.PURPLE_TEXT, aba === id ? K.PURPLE : K.PURPLE_SOFT), whiteSpace: 'nowrap' }}>{rot}</button>)}
+        <div role="tablist" className="inova-seg" style={{ display: 'flex', gap: 6, marginBottom: 14, overflowX: 'auto' }}>
+          {abas.map(([id, rot]) => <button key={id} type="button" role="tab" className="inova-seg-item" data-sel={aba === id ? '1' : '0'} aria-selected={aba === id} data-testid={'admin-aba-' + id} onClick={() => setAba(id)} style={{ ...mini(aba === id ? 'white' : K.PURPLE_TEXT, aba === id ? K.PURPLE : K.PURPLE_SOFT), whiteSpace: 'nowrap' }}>{rot}</button>)}
         </div>
         {erro && <Aviso data-testid="admin-erro">{erro}</Aviso>}
         {aba === 'resumo' && <AbaResumo onErro={setErro} />}

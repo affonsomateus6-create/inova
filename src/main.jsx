@@ -1,4 +1,5 @@
 import './storage-shim'; // precisa vir ANTES do App: cria o window.storage
+import './selecaoBolha'; // bolha transparente nas abas e filtros
 
 import React from 'react';
 import ReactDOM from 'react-dom/client';

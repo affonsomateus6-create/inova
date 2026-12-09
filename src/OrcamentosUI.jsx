@@ -110,8 +110,8 @@ export function OrcamentosModule({ orcamentos, setOrcamentos, pedidos, setPedido
       </div>
       {!empresa.nome && !empresa.logo && <div data-testid="orc-dica-empresa" style={{ marginBottom: 12 }}><Aviso tipo="aviso">{t('Para o PDF sair com sua logo e seus dados, preencha "Dados da empresa".')}</Aviso></div>}
 
-      <div role="tablist" style={{ display: 'flex', background: 'var(--k-f0eefa-bg,#F0EEFA)', borderRadius: 12, padding: 3, marginBottom: 14, gap: 2 }}>
-        {abas.map(([id, rot, n]) => <button key={id} type="button" role="tab" aria-selected={aba === id} data-testid={`orc-aba-${id}`} onClick={() => { setAba(id); setBusca(''); }} style={{ flex: 1, border: 'none', borderRadius: 9, padding: '10px 8px', fontWeight: 800, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', background: aba === id ? 'var(--k-white-bg,white)' : 'transparent', color: aba === id ? K.PURPLE_TEXT : MUDO, boxShadow: aba === id ? '0 1px 4px rgba(0,0,0,0.08)' : 'none' }}>{rot} <span style={{ fontWeight: 600, opacity: 0.8 }}>({n})</span></button>)}
+      <div role="tablist" className="inova-seg" style={{ display: 'flex', background: 'var(--k-f0eefa-bg,#F0EEFA)', borderRadius: 12, padding: 3, marginBottom: 14, gap: 2 }}>
+        {abas.map(([id, rot, n]) => <button key={id} type="button" role="tab" className="inova-seg-item" data-sel={aba === id ? '1' : '0'} aria-selected={aba === id} data-testid={`orc-aba-${id}`} onClick={() => { setAba(id); setBusca(''); }} style={{ flex: 1, border: 'none', borderRadius: 9, padding: '10px 8px', fontWeight: 800, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', background: aba === id ? 'var(--k-white-bg,white)' : 'transparent', color: aba === id ? K.PURPLE_TEXT : MUDO, boxShadow: aba === id ? '0 1px 4px rgba(0,0,0,0.08)' : 'none' }}>{rot} <span style={{ fontWeight: 600, opacity: 0.8 }}>({n})</span></button>)}
       </div>
 
       <input data-testid="orc-pesquisa" style={{ ...K.inputStyle, marginBottom: 10 }} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={t('Buscar por cliente, produto ou número...')} />

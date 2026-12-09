@@ -1524,9 +1524,9 @@ function NovixAppInner() {
 
               {rankingAberto && (
                 <div style={{ marginTop: 14 }}>
-                  <div style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}>
+                  <div className="inova-seg" style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}>
                     {[['dia', T('Hoje')], ['semana', T('7 dias')], ['mes', T('30 dias')], ['personalizado', T('Personalizado')]].map(([id, label]) => (
-                      <button key={id} onClick={() => setRankingPeriodo(id)} style={{
+                      <button key={id} className="inova-seg-item" data-sel={rankingPeriodo === id ? '1' : '0'} onClick={() => setRankingPeriodo(id)} style={{
                         border: 'none', borderRadius: 99, padding: '6px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer',
                         background: rankingPeriodo === id ? PURPLE_SOFT : 'var(--k-f6f5fc-bg,#F6F5FC)', color: rankingPeriodo === id ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)',
                       }}>
@@ -2149,9 +2149,9 @@ function ClientDetail({ client, sales, payments, products, onBack, onEdit, onDel
         )}
       </div>
 
-      <div style={{ display: 'flex', gap: 4, marginBottom: 10 }}>
+      <div className="inova-seg" style={{ display: 'flex', gap: 4, marginBottom: 10 }}>
         {[['historico', T('Histórico')], ['pagamentos', T('Pagamentos')]].map(([id, label]) => (
-          <button key={id} onClick={() => setSubTab(id)} style={{ border: 'none', background: subTab === id ? PURPLE_SOFT : 'transparent', color: subTab === id ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)', fontWeight: 600, fontSize: 13, padding: '7px 14px', borderRadius: 8, cursor: 'pointer' }}>{label}</button>
+          <button key={id} className="inova-seg-item" data-sel={subTab === id ? '1' : '0'} onClick={() => setSubTab(id)} style={{ border: 'none', background: subTab === id ? PURPLE_SOFT : 'transparent', color: subTab === id ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)', fontWeight: 600, fontSize: 13, padding: '7px 14px', borderRadius: 8, cursor: 'pointer' }}>{label}</button>
         ))}
       </div>
 
@@ -2809,9 +2809,9 @@ function Chip({ s }) {
 
 function SegTabs({ value, onChange, items, compacto }) {
   return (
-    <div style={{ display: 'flex', background: 'var(--k-f0eefa-bg,#F0EEFA)', borderRadius: 12, padding: 3, marginBottom: 16, gap: 2, overflowX: 'auto' }}>
+    <div className="inova-seg" style={{ display: 'flex', background: 'var(--k-f0eefa-bg,#F0EEFA)', borderRadius: 12, padding: 3, marginBottom: 16, gap: 2, overflowX: 'auto' }}>
       {items.map(([id, label]) => (
-        <button key={id} onClick={() => onChange(id)} style={{ flex: 1, whiteSpace: 'nowrap', border: 'none', borderRadius: 9, padding: compacto ? '9px 4px' : '9px 12px', fontWeight: 700, fontSize: compacto ? 11.5 : 12.5, cursor: 'pointer', background: value === id ? 'var(--k-white-bg,white)' : 'transparent', color: value === id ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)', boxShadow: value === id ? '0 1px 4px rgba(0,0,0,0.08)' : 'none' }}>
+        <button key={id} className="inova-seg-item" data-sel={value === id ? '1' : '0'} onClick={() => onChange(id)} style={{ flex: 1, whiteSpace: 'nowrap', border: 'none', borderRadius: 9, padding: compacto ? '9px 4px' : '9px 12px', fontWeight: 700, fontSize: compacto ? 11.5 : 12.5, cursor: 'pointer', background: value === id ? 'var(--k-white-bg,white)' : 'transparent', color: value === id ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)', boxShadow: value === id ? '0 1px 4px rgba(0,0,0,0.08)' : 'none' }}>
           {label}
         </button>
       ))}
@@ -4921,6 +4921,11 @@ const I18N_TXT = {
     "Estoque a preço de custo": "Stock at cost price",
     "Estoque a preço de venda": "Stock at sale price",
     "Produtos para repor": "Products to restock",
+    "Produtos na loja": "Products in store",
+    "unidade": "unit",
+    "unidades": "units",
+    "produto cadastrado": "registered product",
+    "produtos cadastrados": "registered products",
     "Estoque por categoria": "Stock by category",
     "Valor do estoque a preço de custo, por categoria.": "Stock value at cost price, by category.",
     "Cadastre produtos para ver o estoque por categoria.": "Add products to see stock by category.",
@@ -6892,6 +6897,11 @@ const I18N_TXT = {
     "Estoque a preço de custo": "Stock a precio de costo",
     "Estoque a preço de venda": "Stock a precio de venta",
     "Produtos para repor": "Productos por reponer",
+    "Produtos na loja": "Productos en la tienda",
+    "unidade": "unidad",
+    "unidades": "unidades",
+    "produto cadastrado": "producto registrado",
+    "produtos cadastrados": "productos registrados",
     "Estoque por categoria": "Stock por categoría",
     "Valor do estoque a preço de custo, por categoria.": "Valor del stock a precio de costo, por categoría.",
     "Cadastre produtos para ver o estoque por categoria.": "Registra productos para ver el stock por categoría.",
@@ -10875,8 +10885,8 @@ function AdminPlanosModal({ bridge, onClose }) {
   const abas = [['clientes', 'Clientes'], ['planos', 'Planos e preços'], ['config', 'Configuração'], ['alertas', 'Alertas']];
   return (
     <Modal title="Administração de planos" onClose={onClose} wide>
-      <div role="tablist" style={{ display: 'flex', gap: 4, marginBottom: 14, flexWrap: 'wrap' }}>
-        {abas.map(([id, rot]) => <button key={id} role="tab" aria-selected={aba === id} data-testid={'admin-aba-' + id} type="button" onClick={() => setAba(id)} style={{ border: 'none', borderRadius: 999, padding: '7px 14px', fontWeight: 700, fontSize: 13, cursor: 'pointer', background: aba === id ? PURPLE : PC.fundo, color: aba === id ? 'white' : PC.mut2 }}>{rot}</button>)}
+      <div role="tablist" className="inova-seg" style={{ display: 'flex', gap: 4, marginBottom: 14, flexWrap: 'wrap' }}>
+        {abas.map(([id, rot]) => <button key={id} role="tab" className="inova-seg-item" data-sel={aba === id ? '1' : '0'} aria-selected={aba === id} data-testid={'admin-aba-' + id} type="button" onClick={() => setAba(id)} style={{ border: 'none', borderRadius: 999, padding: '7px 14px', fontWeight: 700, fontSize: 13, cursor: 'pointer', background: aba === id ? PURPLE : PC.fundo, color: aba === id ? 'white' : PC.mut2 }}>{rot}</button>)}
       </div>
       {aba === 'clientes' && <AdminClientes bridge={bridge} />}
       {aba === 'planos' && <AdminPlanos bridge={bridge} />}
@@ -11627,14 +11637,15 @@ function EstoqueGraficos({ products }) {
   const totalCusto = lista.reduce((a, p) => a + Math.max(0, Number(p.estoque) || 0) * (Number(p.valorCompra) || 0), 0);
   const totalVenda = lista.reduce((a, p) => a + Math.max(0, Number(p.estoque) || 0) * (Number(p.valorVenda) || 0), 0);
   const aRepor = lista.filter((p) => { const n = GL.nivelEstoque(p); return n === 'zerado' || n === 'baixo'; }).length;
+  const totalUnidades = lista.reduce((a, p) => a + Math.max(0, Number(p.estoque) || 0), 0);   // quantos itens existem na loja, somando todos os produtos
   const caixa = { background: 'var(--k-white-bg,white)', borderRadius: 14, border: '1px solid var(--k-f0eefa-line,#F0EEFA)', padding: 18, marginBottom: 16 };
   const tip = { fontSize: 12, borderRadius: 8, border: '1px solid var(--k-eee-line,#EEE)', background: 'var(--k-white-bg,white)' };
   const vazio = (txt) => <div data-testid="grafico-vazio" style={{ textAlign: 'center', padding: '26px 10px', color: 'var(--k-a39dba-text,#A39DBA)', fontSize: 13 }}>{txt}</div>;
-  const mini = (id, rot, val) => <div data-testid={id} style={{ flex: '1 1 120px', background: 'var(--k-f6f5fc-bg,#F6F5FC)', borderRadius: 12, padding: '10px 12px' }}><div style={{ fontSize: 11, fontWeight: 700, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{rot}</div><div style={{ fontSize: 16, fontWeight: 800, color: 'var(--k-1f1b33-text,#1F1B33)', marginTop: 2 }}>{val}</div></div>;
+  const mini = (id, rot, val, sub) => <div data-testid={id} style={{ flex: '1 1 120px', background: 'var(--k-f6f5fc-bg,#F6F5FC)', borderRadius: 12, padding: '10px 12px' }}><div style={{ fontSize: 11, fontWeight: 700, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{rot}</div><div style={{ fontSize: 16, fontWeight: 800, color: 'var(--k-1f1b33-text,#1F1B33)', marginTop: 2 }}>{val}</div>{sub && <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 2 }}>{sub}</div>}</div>;
   return (
     <div data-testid="estoque-graficos">
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-        {mini('est-total-custo', T('Estoque a preço de custo'), brl(totalCusto))}{mini('est-total-venda', T('Estoque a preço de venda'), brl(totalVenda))}{mini('est-a-repor', T('Produtos para repor'), String(aRepor))}
+        {mini('est-total-unidades', T('Produtos na loja'), totalUnidades.toLocaleString('pt-BR') + ' ' + (totalUnidades === 1 ? T('unidade') : T('unidades')), lista.length + ' ' + (lista.length === 1 ? T('produto cadastrado') : T('produtos cadastrados')))}{mini('est-total-custo', T('Estoque a preço de custo'), brl(totalCusto))}{mini('est-total-venda', T('Estoque a preço de venda'), brl(totalVenda))}{mini('est-a-repor', T('Produtos para repor'), String(aRepor))}
       </div>
       <div data-testid="grafico-estoque-categoria" style={caixa}>
         <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 4, color: 'var(--k-1f1b33-text,#1F1B33)' }}>{T('Estoque por categoria')}</div>
@@ -13102,9 +13113,9 @@ function LoginScreen({ onSignup, onLoginEmail, onRecuperarSenha, prefillEmail, c
         )}
 
         {!prefillEmail && mode !== 'recuperar' && !cadastro && (
-          <div style={{ display: 'flex', background: 'var(--k-f6f5fc-bg,#F6F5FC)', borderRadius: 10, padding: 3, marginBottom: 20 }}>
+          <div className="inova-seg" style={{ display: 'flex', background: 'var(--k-f6f5fc-bg,#F6F5FC)', borderRadius: 10, padding: 3, marginBottom: 20 }}>
             {[['entrar', t('auth.tabLogin')], ['cadastrar', t('auth.tabSignup')]].map(([id, label]) => (
-              <button key={id} onClick={() => { setMode(id); setError(''); setInfo(''); }} style={{ flex: 1, border: 'none', borderRadius: 8, padding: '8px 0', fontWeight: 700, fontSize: 13, cursor: 'pointer', background: mode === id ? 'var(--k-white-bg,white)' : 'transparent', color: mode === id ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)', boxShadow: mode === id ? '0 1px 4px rgba(0,0,0,0.08)' : 'none' }}>
+              <button key={id} className="inova-seg-item" data-sel={mode === id ? '1' : '0'} onClick={() => { setMode(id); setError(''); setInfo(''); }} style={{ flex: 1, border: 'none', borderRadius: 8, padding: '8px 0', fontWeight: 700, fontSize: 13, cursor: 'pointer', background: mode === id ? 'var(--k-white-bg,white)' : 'transparent', color: mode === id ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)', boxShadow: mode === id ? '0 1px 4px rgba(0,0,0,0.08)' : 'none' }}>
                 {label}
               </button>
             ))}

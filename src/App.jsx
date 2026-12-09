@@ -230,6 +230,23 @@ usarKitGestao({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputSty
 usarKitCaixa({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, SegTabs, EmptyState, fmtData: (d) => fmtData(d), uid: () => uid() });
 usarKitCustos({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, SegTabs, EmptyState, ConfirmDialog, fmtData: (d) => fmtData(d), hojeLocal: () => hojeLocal(), rotuloMes: (m) => eqRotuloMes(m) });
 
+// Bloco que sobe e desce: o cabeçalho "Métricas" com a setinha recolhe os cartões para não ocupar espaço; a escolha fica guardada por tela (começa aberto).
+function MetricasRecolhiveis({ id, children }) {
+  const chave = 'inova-metricas-' + id;
+  const [aberto, setAberto] = useState(() => { try { return localStorage.getItem(chave) !== '0'; } catch (e) { return true; } });
+  const alternar = () => setAberto((v) => { const n = !v; try { localStorage.setItem(chave, n ? '1' : '0'); } catch (e) { /* sem armazenamento: vale só agora */ } return n; });
+  return (
+    <div data-testid={'metricas-' + id} data-aberto={aberto ? '1' : '0'} style={{ marginBottom: aberto ? 20 : 12 }}>
+      <button type="button" data-testid={'metricas-' + id + '-alternar'} aria-expanded={aberto} aria-label={aberto ? T('Ocultar métricas') : T('Mostrar métricas')} onClick={alternar} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', border: 'none', background: 'none', padding: '4px 2px 8px', cursor: 'pointer', fontFamily: 'inherit', color: 'var(--k-8a84a0-text,#8A84A0)', fontSize: 11, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+        <span>{T('Métricas')}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transform: aberto ? 'rotate(180deg)' : 'none', transition: 'transform .25s ease' }}><polyline points="6 9 12 15 18 9" /></svg>
+      </button>
+      <div className="inova-recolhe" style={{ display: 'grid', gridTemplateRows: aberto ? '1fr' : '0fr', transition: 'grid-template-rows .28s ease' }} {...(aberto ? {} : { inert: '' })}>
+        <div style={{ overflow: 'hidden', minHeight: 0, opacity: aberto ? 1 : 0, transition: 'opacity .2s ease' }}>{children}</div>
+      </div>
+    </div>
+  );
+}
 function MetricCard({ label, value, sub, icon: Icon }) {
   return (
     <div className="inova-card-hover" style={{ background: 'var(--k-white-bg,white)', borderRadius: 16, padding: '16px 18px 15px', border: '1px solid var(--k-f0eefa-line,#F0EEFA)' }}>
@@ -1487,19 +1504,19 @@ function NovixAppInner() {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 12, marginBottom: 20 }}>
+            <MetricasRecolhiveis id="inicio"><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 12 }}>
               <MetricCard label={T('Vendas de hoje')} value={mv(brl(totalVendidoHoje))} icon={ShoppingCart} />
               <MetricCard label={T('Recebimentos')} value={mv(brl(totalRecebidoHoje))} icon={Wallet} />
               <MetricCard label={T('Clientes')} value={clients.length} sub={T('{0} devendo', [clientesDevendo.length])} icon={Users} />
               <MetricCard label={T('Contas a receber')} value={mv(brl(valorTotalAReceber))} icon={TrendingUp} />
-            </div>
+            </div></MetricasRecolhiveis>
 
             <UltimasVendas sales={sales} clients={clients} products={products} ocultar={ocultarValores} onAbrirCliente={(id) => { setTab('clientes'); setSelectedClientId(id); }} onVincular={(id) => setVincularId(id)} />
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12, marginBottom: 20 }}>
+            <MetricasRecolhiveis id="inicio-investido"><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
               <MetricCard label={T('Investido no total')} value={mv(brl(totalInvestido))} sub={ocultarValores ? undefined : T('soma de tudo que você aplicou em produtos')} />
               <MetricCard label={T('Retornou pra você')} value={mv(brl(totalRetornado))} sub={ocultarValores ? undefined : totalInvestido ? T('{0}% do que foi investido', [Math.round((totalRetornado / totalInvestido) * 100)]) : undefined} />
-            </div>
+            </div></MetricasRecolhiveis>
           </>
         )}
 
@@ -1734,11 +1751,11 @@ function NovixAppInner() {
               <CustosProducaoView custos={custosProducao} onSalvar={salvarCustoApp} onExcluir={excluirCustoApp} />
             ) : (
           <>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12, marginBottom: 20 }}>
+            <MetricasRecolhiveis id="investimentos"><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
               <MetricCard label={T('Investido no total')} value={brl(totalInvestido)} />
               <MetricCard label={T('Retornou pra você')} value={brl(totalRetornado)} />
               <MetricCard label={T('Lucro sobre investido')} value={brl(totalRetornado - totalInvestido)} />
-            </div>
+            </div></MetricasRecolhiveis>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
               <button style={btnPrimary} onClick={() => setInvestmentModal({})}><Plus size={15} style={{ verticalAlign: -3, marginRight: 4 }} />{T('Novo investimento')}</button>
@@ -1906,7 +1923,7 @@ function NovixAppInner() {
 
         {tabRender === 'financeiro' && (
           <>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 12, marginBottom: 20 }}>
+            <MetricasRecolhiveis id="financeiro"><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 12 }}>
               <MetricCard label={T('Recebido hoje')} value={brl(sumRecebido(d => d === todayISO()))} />
               <MetricCard label={T('Recebido na semana')} value={brl(sumRecebido(inWeek))} />
               <MetricCard label={T('Recebido no mês')} value={brl(sumRecebido(inMonth))} />
@@ -1916,7 +1933,7 @@ function NovixAppInner() {
               <MetricCard label={T('Vendido no mês')} value={brl(sumSales(inMonth))} />
               <MetricCard label={T('Clientes devendo')} value={clientesDevendo.length} />
               <MetricCard label={T('Total a receber')} value={brl(valorTotalAReceber)} />
-            </div>
+            </div></MetricasRecolhiveis>
             <RecebiDeVendas sales={sales} payments={payments} hoje={todayISO()} inicioSemana={weekStart} mesAtual={monthStart} />
             <DespesasEquipeFinanceiro despesas={despesasEquipe} mes={monthStart} lucroVendasMes={lucroVendasMes} />
             <EntradasSection entradas={entradasCaixa} retiradas={retiradas} sales={sales} payments={payments} onAdicionar={adicionarEntrada} onExcluir={excluirEntrada} />
@@ -6012,6 +6029,9 @@ const I18N_TXT = {
     "Ajuste": "Setting",
     "Usar Face ID para entrar mais rápido?": "Use Face ID to sign in faster?",
     "Na próxima vez é só olhar para o celular. Sua senha nunca fica salva no aparelho.": "Next time just look at your phone. Your password is never saved on the device.",
+    "Métricas": "Metrics",
+    "Ocultar métricas": "Hide metrics",
+    "Mostrar métricas": "Show metrics",
     "Mostrar menu": "Show menu",
     "Ocultar valores": "Hide amounts",
     "Mostrar valores": "Show amounts",
@@ -7964,6 +7984,9 @@ const I18N_TXT = {
     "Ajuste": "Ajuste",
     "Usar Face ID para entrar mais rápido?": "¿Usar Face ID para entrar más rápido?",
     "Na próxima vez é só olhar para o celular. Sua senha nunca fica salva no aparelho.": "La próxima vez solo mira tu celular. Tu contraseña nunca se guarda en el dispositivo.",
+    "Métricas": "Métricas",
+    "Ocultar métricas": "Ocultar métricas",
+    "Mostrar métricas": "Mostrar métricas",
     "Mostrar menu": "Mostrar menú",
     "Ocultar valores": "Ocultar valores",
     "Mostrar valores": "Mostrar valores",
@@ -9690,7 +9713,7 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
   const reduzido = () => { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } };
   const medir = () => { const el = ref.current; if (el) setBorda({ esq: el.scrollLeft > 4, dir: el.scrollLeft < el.scrollWidth - el.clientWidth - 4 }); };
   const xDoItem = (i) => NAV_PAD + i * f.current.W + (f.current.W - f.current.BW) / 2;     // borda esquerda da bolha quando ela está sobre o item i
-  const pinta = () => { const s = f.current; const b = bolhaRef.current, c = cloneRef.current; if (!b || !c) return; b.style.transform = 'translate3d(' + s.x + 'px,0,0) scale(' + s.s + ')'; c.style.transform = 'translate3d(' + (-s.x) + 'px,0,0)'; };
+  const pinta = () => { const s = f.current; const b = bolhaRef.current, c = cloneRef.current; if (!b || !c) return; const d = (window.devicePixelRatio || 1), nx = Math.round(s.x * d) / d; b.style.transform = 'translate3d(' + nx + 'px,0,0) scale(' + s.s + ')'; c.style.transform = 'translate3d(' + (-nx) + 'px,0,0)'; };
   const quadro = (t0) => {
     const s = f.current; const agora = t0 || performance.now(); const dt = Math.min(0.032, ((agora - (s.t || agora)) / 1000) || 0.016); s.t = agora;
     if (s.arrasto) {   // chegou na ponta da barra com o dedo: rola a barra junto
@@ -9796,8 +9819,8 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
           </div>)}
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
         <div ref={ref} onScroll={medir} onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onClickCapture={(e) => { if (f.current.bloqueiaClique) { e.preventDefault(); e.stopPropagation(); } }} className="nav-scroll" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'relative', display: 'flex', overflowX: 'auto', padding: '4px ' + NAV_PAD + 'px', touchAction: 'none', overscrollBehavior: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}>
-          <span ref={bolhaRef} aria-hidden="true" data-testid="nav-indicador" className="inova-bolha" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'absolute', top: 4, bottom: 4, left: 0, width: BW, borderRadius: 999, overflow: 'hidden', pointerEvents: 'none', zIndex: 2, willChange: 'transform' }}>
-            <span ref={cloneRef} data-testid="nav-lupa" className="inova-bolha-lupa" style={{ position: 'absolute', left: 0, top: -4, bottom: -4, display: 'flex', padding: '4px ' + NAV_PAD + 'px', width: NAV_PAD * 2 + NAV.length * W, boxSizing: 'border-box', willChange: 'transform' }}>
+          <span ref={bolhaRef} aria-hidden="true" data-testid="nav-indicador" className="inova-bolha" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'absolute', top: 4, bottom: 0, left: 0, width: BW, borderRadius: 999, overflow: 'hidden', pointerEvents: 'none', zIndex: 2, willChange: 'transform' }}>
+            <span ref={cloneRef} data-testid="nav-lupa" className="inova-bolha-lupa" style={{ position: 'absolute', left: 0, top: -4, bottom: 0, display: 'flex', padding: '4px ' + NAV_PAD + 'px', width: NAV_PAD * 2 + NAV.length * W, boxSizing: 'border-box', willChange: 'transform' }}>
               {NAV.map(n => (<span key={n.id} style={{ ...estItem, color: sobId === n.id ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)' }}><Conteudo n={n} /></span>))}
             </span>
           </span>

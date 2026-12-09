@@ -8,7 +8,7 @@ const jwt = (role) => 'eyJhbGciOiJIUzI1NiJ9.' + Buffer.from(JSON.stringify({ rol
     const saida = `/tmp/sb/bundle_${deveConectar ? 'ok' : 'bloq'}_${nome.length}.js`; execFileSync('node', [__dirname + '/construir-supabase.mjs', saida], { env: { ...process.env, CHAVE_TESTE: chave }, stdio: 'pipe' });
     const html = `/tmp/sb/idx_chave.html`; fs.writeFileSync(html, `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div><script src="${saida}"></script></body></html>`);
     const ctx = await browser.newContext({ locale: 'pt-BR', viewport: { width: 420, height: 900 } }); const page = await ctx.newPage(); const erros = []; let chamadasAoBanco = 0;
-    page.on('console', (m) => { if (m.type() === 'error') erros.push(m.text()); }); await page.exposeFunction('__sb', (op, p) => { chamadasAoBanco += 1; return servidor.rpc(op, p); await page.addInitScript(require('./auxiliar_conta_salva.cjs')); });
+    page.on('console', (m) => { if (m.type() === 'error') erros.push(m.text()); }); await page.addInitScript(require('./auxiliar_conta_salva.cjs')); await page.exposeFunction('__sb', (op, p) => { chamadasAoBanco += 1; return servidor.rpc(op, p); });
     await page.goto('file://' + html); await page.waitForTimeout(2500);
     const auth = await page.evaluate(() => !!(window.NOVIX_AUTH && window.NOVIX_AUTH.ativo)); const sync = await page.evaluate(() => !!window.NOVIX_ONBOARDING_SYNC);
     if (deveConectar) check(auth && sync, `${nome}: o app conecta normalmente`);

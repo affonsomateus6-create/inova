@@ -48,6 +48,16 @@ const centroItem = (p, id) => p.evaluate((id) => { const b = document.querySelec
   check(est.esq >= 15.5 && est.dir >= 15.5 && est.base >= 15.5, 'barra: flutuante, afastada ~16px das bordas e do fundo', J(est));
   const folgas = await p1.evaluate(() => { const r = [...document.querySelectorAll('[data-testid="menu-inferior"] [data-nav-id] .nav-rotulo')].map((e) => { const b = e.getBoundingClientRect(); const t = document.createRange(); t.selectNodeContents(e); const c = t.getBoundingClientRect(); return { l: c.left, r: c.right }; }); return r.slice(1).map((x, i) => Math.round(x.l - r[i].r)); });
   check(folgas.length >= 3 && folgas.every((g) => g >= 8), 'barra: os nomes das abas (ex.: Orçamentos / Investimentos) têm pelo menos 8px de espaço entre si, sem grudar', J(folgas));
+  const cobre = await p1.evaluate(() => { const b = document.querySelector('[data-testid="nav-indicador"]').getBoundingClientRect(); const it = document.querySelector('[data-nav-id][aria-current="page"]'); const r = it.querySelector('.nav-rotulo'); const c = document.createRange(); c.selectNodeContents(r); const t = c.getBoundingClientRect(); const ic = it.querySelector('svg').getBoundingClientRect(); return { folgaBaixo: Math.round(b.bottom - t.bottom), folgaCima: Math.round(ic.top - b.top), folgaLados: Math.round(Math.min(t.left - b.left, b.right - t.right)) }; });
+  check(cobre.folgaBaixo >= 8 && cobre.folgaCima >= 4 && cobre.folgaLados >= 0, 'bolha: cobre o ícone e o nome da aba INTEIROS (sobra espaço embaixo, em cima e dos lados)', J(cobre));
+  const m0 = await p1.evaluate(() => { const e = document.querySelector('[data-testid="metricas-inicio"]'); return e ? e.getBoundingClientRect().height : -1; });
+  check(m0 > 120, 'métricas: o bloco "Métricas" do Início começa aberto', String(m0));
+  await tid(p1, 'metricas-inicio-alternar').click(); await p1.waitForTimeout(500);
+  const m1 = await p1.evaluate(() => { const e = document.querySelector('[data-testid="metricas-inicio"]'); let ls = null; try { ls = localStorage.getItem('inova-metricas-inicio'); } catch (er) { /* ok */ } return { h: e.getBoundingClientRect().height, a: e.getAttribute('data-aberto'), ls, vis: [...e.querySelectorAll('div')].some((d) => /Vendas de hoje/.test(d.textContent) && d.offsetHeight > 0 && d.getBoundingClientRect().height > 5 && getComputedStyle(d.parentElement).gridTemplateRows !== '0px') }; });
+  check(m1.a === '0' && m1.h < 60 && m1.ls === '0', 'métricas: tocar em "Métricas" RECOLHE os cartões (sobra só o cabeçalho) e a escolha fica guardada', J(m1));
+  await tid(p1, 'metricas-inicio-alternar').click(); await p1.waitForTimeout(500);
+  const m2 = await p1.evaluate(() => document.querySelector('[data-testid="metricas-inicio"]').getBoundingClientRect().height);
+  check(m2 > 120, 'métricas: tocar de novo ABRE e mostra os cartões', String(m2));
   const b0 = await bolha(p1); check(Math.abs(b0.cx - await centroItem(p1, 'dashboard')) < 2 && b0.s === 1, 'bolha: começa sobre a aba ativa, no tamanho normal', J(b0));
   // ---- toque simples: a bolha vai até a aba com mola
   await p1.evaluate(() => window.scrollTo(0, 0)); await p1.waitForTimeout(450); await p1.locator('[data-nav-id="produtos"]').tap(); await espera(p1, 1000); const b1 = await bolha(p1);

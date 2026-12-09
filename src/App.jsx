@@ -309,8 +309,7 @@ const APP_CSS = `
         html[data-tema="escuro"] .inova-vidro-acao { background: rgba(139,47,245,.28) !important; color: #D9C2FF !important; border-color: rgba(167,112,255,.4) !important; text-shadow: none; box-shadow: none !important; }
         @media (prefers-reduced-transparency: reduce) { .inova-vidro-campo, .inova-vidro-acao, .inova-vidro-sobre, .inova-vidro-grupo > button, .inova-vidro-grupo > div > button { -webkit-backdrop-filter: none; backdrop-filter: none; } }
         .inova-vidro-barra { --nav-fade: rgba(255,255,255,.55); --nav-sep: rgba(31,27,51,.1); background: rgba(255,255,255,.7); border: 1px solid rgba(255,255,255,.5); box-shadow: 0 14px 36px -10px rgba(31,27,51,.3), 0 2px 8px rgba(31,27,51,.08); transition: box-shadow .3s ease; }
-        .inova-bolha { background: linear-gradient(180deg, rgba(255,255,255,.96), rgba(244,238,255,.92)); border: 1px solid rgba(255,255,255,.95); box-shadow: inset 0 1.5px 0 #fff, inset 0 -1px 0 rgba(109,40,217,.08), 0 4px 14px rgba(31,27,51,.14); }
-        .inova-bolha[data-arrastando="1"] { box-shadow: inset 0 1.5px 0 #fff, 0 10px 28px rgba(31,27,51,.26); }
+        .inova-bolha { background: rgba(31,27,51,.06); border: 1px solid rgba(31,27,51,.12); box-shadow: none; }
         .inova-bolha-lupa { transform-origin: 0 50%; }
         html[data-tema="escuro"] .inova-vidro-barra { --nav-fade: rgba(20,20,20,.5); --nav-sep: rgba(255,255,255,.12); background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.1); box-shadow: none; }
         html[data-tema="escuro"] .inova-bolha { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.16); box-shadow: none; }
@@ -9703,11 +9702,11 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
     const s = f.current; if (s.arrasto) return;      // com o dedo na barra quem manda é o dedo (a troca de aba que ele mesmo causou não pode puxar a bolha de volta)
     const i = Math.max(0, s.ids.indexOf(id)); s.tx = xDoItem(i); s.sob = id; setSobId(id);
     if (!animar || reduzido()) { s.x = s.tx; s.vx = 0; s.s = 1; s.ts = 1; pinta(); return; }
-    if (quique) { s.s = Math.max(s.s, 1.12); } s.ts = 1; iniciar();
+    s.ts = 1; iniciar();
   };
   useLayoutEffect(() => {   // largura dos itens: os 4 principais + Ajustes sempre cabem; com mais abas, o 5º aparece pela metade (dica de que dá para rolar)
     const el = ref.current && ref.current.parentElement; if (!el) return;
-    const mede = () => { const dentro = el.clientWidth - NAV_PAD * 2; if (dentro <= 0) return; const n = NAV.length; const w = Math.max(NAV_ITEM_MIN, Math.min(NAV_ITEM_MAX, Math.floor(n <= 4 ? dentro / Math.max(1, n) : dentro / 4.5))); setItemW(w); };
+    const mede = () => { const dentro = el.clientWidth - NAV_PAD * 2; if (dentro <= 0) return; const n = NAV.length; const w = (n <= 4 ? Math.max(NAV_ITEM_MIN, Math.min(NAV_ITEM_MAX, Math.floor(dentro / Math.max(1, n)))) : Math.max(NAV_ITEM_MIN, Math.min(NAV_ITEM_MAX, Math.floor(dentro / 4)))); setItemW(w); };
     mede(); let ro = null; try { ro = new ResizeObserver(mede); ro.observe(el); } catch (e) { window.addEventListener('resize', mede); }
     return () => { if (ro) ro.disconnect(); else window.removeEventListener('resize', mede); };
   }, [NAV.length, !!(onSettings || onSair)]);
@@ -9742,7 +9741,7 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
     const s = f.current, a = s.arrasto, el = ref.current; if (!a || !el) return;
     const r = el.getBoundingClientRect(); const cx = a.clientX - r.left + el.scrollLeft;
     const min = xDoItem(0) + s.BW / 2, max = xDoItem(Math.max(0, s.ids.length - 1)) + s.BW / 2;
-    const c = Math.min(max, Math.max(min, cx)); s.x = c - s.BW / 2; s.vx = 0; s.tx = s.x; s.ts = reduzido() ? 1 : 1.22;
+    const c = Math.min(max, Math.max(min, cx)); s.x = c - s.BW / 2; s.vx = 0; s.tx = s.x; s.ts = 1;
     const i = Math.max(0, Math.min(s.ids.length - 1, Math.round((c - min) / s.W))); const id = s.ids[i];
     if (id !== s.sob) { s.sob = id; setSobId(id); try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) { /* sem vibração */ } onSelect(id); }
     pinta();
@@ -9764,7 +9763,6 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
     try { document.documentElement.classList.remove('inova-nav-arrasto'); } catch (er) { /* sem DOM */ }
     assentar(s.sob, { animar: true }); medir();
   };
-  const filtroLupa = useMemo(() => { try { const ua = navigator.userAgent || ''; return /Chrome\//.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua); } catch (e) { return false; } }, []);
   const fade = (lado) => ({ position: 'absolute', top: 0, bottom: 0, [lado]: 0, width: 22, zIndex: 3, pointerEvents: 'none', background: 'linear-gradient(' + (lado === 'left' ? '90deg' : '270deg') + ', var(--nav-fade, rgba(255,255,255,.7)), rgba(255,255,255,0))' });
   const Conteudo = ({ n }) => (<>
     <n.icon size={21} strokeWidth={1.75} />
@@ -9772,29 +9770,24 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
     <span className="nav-rotulo">{n.label}</span>
     {alertas[n.id] && <span style={{ position: 'absolute', top: 7, right: 22, width: 7, height: 7, borderRadius: '50%', background: 'var(--k-b0472d-bg,#B0472D)' }} />}
   </>);
-  const estItem = { flex: '0 0 ' + W + 'px', width: W, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, border: 'none', background: 'none', padding: '9px 2px 7px', fontFamily: 'inherit', fontSize: W < 70 ? 10 : 10.5, fontWeight: 700, position: 'relative', whiteSpace: 'nowrap', overflow: 'visible' };
+  const estItem = { flex: '0 0 ' + W + 'px', width: W, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, border: 'none', background: 'none', padding: '9px 2px 7px', fontFamily: 'inherit', fontSize: W < 76 ? 10 : 10.5, fontWeight: 700, position: 'relative', whiteSpace: 'nowrap', overflow: 'visible' };
   return (
     <>
     <button type="button" data-testid="menu-mini" data-visivel={compacta ? '1' : '0'} aria-label={T('Mostrar menu')} aria-hidden={compacta ? undefined : 'true'} tabIndex={compacta ? 0 : -1} className="inova-vidro-barra inova-nav-mini" onClick={() => setCompacta(false)}>
       {(() => { const at = NAV.find(n => n.id === tab) || NAV[0]; return at ? <at.icon size={22} strokeWidth={1.9} /> : <Menu size={22} />; })()}
     </button>
     <nav ref={navCheiaRef} data-testid="menu-inferior" data-compacta={compacta ? '1' : '0'} aria-hidden={compacta ? 'true' : undefined} aria-label={T('Menu principal')} className="inova-vidro-barra inova-nav-cheia" style={{ position: 'fixed', left: 'max(16px, env(safe-area-inset-left, 0px))', right: 'max(16px, env(safe-area-inset-right, 0px))', bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))', margin: '0 auto', maxWidth: 560, zIndex: 40, borderRadius: 999, overflow: 'hidden', WebkitBackdropFilter: 'blur(24px) saturate(180%)', backdropFilter: 'blur(24px) saturate(180%)' }}>
-      <svg width="0" height="0" aria-hidden="true" focusable="false" style={{ position: 'absolute' }}><defs>
-        <filter id="inova-lupa" x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
-          <feImage result="mapa" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" href={"data:image/svg+xml;utf8," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='100' height='56'><defs><linearGradient id='g' x1='0' x2='1' y1='0' y2='0'><stop offset='0' stop-color='#b38080'/><stop offset='.28' stop-color='#808080'/><stop offset='.72' stop-color='#808080'/><stop offset='1' stop-color='#4d8080'/></linearGradient></defs><rect width='100' height='56' fill='url(#g)'/></svg>")} />
-          <feDisplacementMap in="SourceGraphic" in2="mapa" scale="9" xChannelSelector="R" yChannelSelector="G" />
-        </filter></defs></svg>
       <div style={{ display: 'flex', alignItems: 'stretch' }}>
 {(onSettings || onSair) && (
           <div style={{ flex: '0 0 auto', display: 'flex', alignItems: 'center', padding: '4px 2px 4px 6px', borderRight: '1px solid var(--nav-sep, rgba(31,27,51,.1))' }}>
-            <button type="button" data-testid={modoFunc ? 'botao-sair-acesso' : 'botao-config'} aria-label={modoFunc ? T('Sair') : T('Configurações')} onClick={modoFunc ? onSair : onSettings} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, border: 'none', background: 'none', padding: '9px 10px 7px', cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5, fontWeight: 700, color: 'var(--k-8a84a0-text,#8A84A0)', minWidth: 56 }}>
+            <button type="button" data-testid={modoFunc ? 'botao-sair-acesso' : 'botao-config'} aria-label={modoFunc ? T('Sair') : T('Configurações')} onClick={modoFunc ? onSair : onSettings} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, border: 'none', background: 'none', padding: '9px 8px 7px', cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5, fontWeight: 700, color: 'var(--k-8a84a0-text,#8A84A0)', minWidth: 52 }}>
               {modoFunc ? <LogOut size={21} /> : <Menu size={22} data-testid="icone-menu" />}<span>{modoFunc ? T('Sair') : T('Ajustes')}</span>
             </button>
           </div>)}
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
         <div ref={ref} onScroll={medir} onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onClickCapture={(e) => { if (f.current.bloqueiaClique) { e.preventDefault(); e.stopPropagation(); } }} className="nav-scroll" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'relative', display: 'flex', overflowX: 'auto', padding: '4px ' + NAV_PAD + 'px', touchAction: 'none', overscrollBehavior: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}>
           <span ref={bolhaRef} aria-hidden="true" data-testid="nav-indicador" className="inova-bolha" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'absolute', top: 4, bottom: 4, left: 0, width: BW, borderRadius: 999, overflow: 'hidden', pointerEvents: 'none', zIndex: 2, willChange: 'transform' }}>
-            <span ref={cloneRef} data-testid="nav-lupa" className="inova-bolha-lupa" style={{ position: 'absolute', left: 0, top: -4, bottom: -4, display: 'flex', padding: '4px ' + NAV_PAD + 'px', width: NAV_PAD * 2 + NAV.length * W, boxSizing: 'border-box', willChange: 'transform', filter: arrastando && filtroLupa && !reduzido() ? 'url(#inova-lupa)' : 'none' }}>
+            <span ref={cloneRef} data-testid="nav-lupa" className="inova-bolha-lupa" style={{ position: 'absolute', left: 0, top: -4, bottom: -4, display: 'flex', padding: '4px ' + NAV_PAD + 'px', width: NAV_PAD * 2 + NAV.length * W, boxSizing: 'border-box', willChange: 'transform' }}>
               {NAV.map(n => (<span key={n.id} style={{ ...estItem, color: sobId === n.id ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)' }}><Conteudo n={n} /></span>))}
             </span>
           </span>

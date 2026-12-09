@@ -46,6 +46,8 @@ const centroItem = (p, id) => p.evaluate((id) => { const b = document.querySelec
   const est = await p1.evaluate(() => { const n = document.querySelector('[data-testid="menu-inferior"]'); const c = getComputedStyle(n); const r = n.getBoundingClientRect(); return { raio: c.borderTopLeftRadius, blur: c.backdropFilter || c.webkitBackdropFilter, esq: r.left, dir: window.innerWidth - r.right, base: window.innerHeight - r.bottom, bg: c.backgroundColor }; });
   check(parseFloat(est.raio) >= 30 && /blur\(24px\)/.test(est.blur) && /saturate\(1\.8\)|saturate\(180%\)/.test(est.blur), 'barra: pílula de vidro (blur 24px + saturate 180%)', J(est));
   check(est.esq >= 15.5 && est.dir >= 15.5 && est.base >= 15.5, 'barra: flutuante, afastada ~16px das bordas e do fundo', J(est));
+  const folgas = await p1.evaluate(() => { const r = [...document.querySelectorAll('[data-testid="menu-inferior"] [data-nav-id] .nav-rotulo')].map((e) => { const b = e.getBoundingClientRect(); const t = document.createRange(); t.selectNodeContents(e); const c = t.getBoundingClientRect(); return { l: c.left, r: c.right }; }); return r.slice(1).map((x, i) => Math.round(x.l - r[i].r)); });
+  check(folgas.length >= 3 && folgas.every((g) => g >= 8), 'barra: os nomes das abas (ex.: Orçamentos / Investimentos) têm pelo menos 8px de espaço entre si, sem grudar', J(folgas));
   const b0 = await bolha(p1); check(Math.abs(b0.cx - await centroItem(p1, 'dashboard')) < 2 && b0.s === 1, 'bolha: começa sobre a aba ativa, no tamanho normal', J(b0));
   // ---- toque simples: a bolha vai até a aba com mola
   await p1.evaluate(() => window.scrollTo(0, 0)); await p1.waitForTimeout(450); await p1.locator('[data-nav-id="produtos"]').tap(); await espera(p1, 1000); const b1 = await bolha(p1);
@@ -71,13 +73,13 @@ const centroItem = (p, id) => p.evaluate((id) => { const b = document.querySelec
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: ini, y }] });
   for (let i = 1; i <= 14; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: ini + (fim - ini) * i / 14, y }] }); await pausa(30); const a = await abaAtiva(p1); if (visitadas[visitadas.length - 1] !== a) visitadas.push(a); if (i === 7) { meio = await bolha(p1); await p1.screenshot({ path: SAIDA + '/vidro-arrastando.png' }); } }
   await espera(p1, 500); const noFim = await bolha(p1);
-  check(noFim.s > 1.15 && noFim.s < 1.3, 'arrastar: com o dedo parado a bolha continua ampliada (a troca de aba não a desmancha)', J(noFim));
-  check(meio && meio.arrastando === '1' && meio.s > 1.15 && meio.s < 1.3, 'arrastar: a bolha CRESCE (lupa ~1.2x) enquanto o dedo está na tela', J(meio));
+  check(noFim.s === 1, 'arrastar: com o dedo parado a bolha continua no tamanho normal (a troca de aba não a desmancha)', J(noFim));
+  check(meio && meio.arrastando === '1' && meio.s === 1, 'arrastar: a bolha NÃO cresce nem distorce (texto nítido, sem borrão) enquanto o dedo está na tela', J(meio));
   check(Math.abs(noFim.cx - fim) < 3, 'arrastar: a bolha acompanha o dedo em tempo real (sem atraso)', J({ bolha: noFim.cx, dedo: fim }));
   check(visitadas.join() === 'dashboard,clientes', 'arrastar: a tela troca para a aba sob a bolha (Início → Clientes)', J(visitadas));
   const vib = await p1.evaluate(() => window.__vib.slice());
   check(vib.filter((v) => v === 8).length === 1, 'arrastar: vibração leve (8 ms) a cada aba que passa', J(vib));
-  check(/url\(/.test(meio.filtro) || !/Chrome\//.test(await p1.evaluate(() => navigator.userAgent)), 'arrastar: efeito de vidro (distorção da lupa) ligado durante o gesto', J(meio.filtro));
+  check(!/url\(/.test(meio.filtro || ''), 'arrastar: sem filtro de distorção (nada de texto embaraçado)', J(meio.filtro));
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await espera(p1, 1100);
   const solta = await bolha(p1);
   check(solta.s === 1 && solta.arrastando === '0' && Math.abs(solta.cx - await centroItem(p1, 'clientes')) < 2, 'soltar: a bolha encaixa na aba mais próxima e volta ao tamanho normal (mola)', J(solta));

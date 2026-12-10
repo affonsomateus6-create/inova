@@ -313,18 +313,14 @@ const APP_CSS = `
         .inova-vazio-ic[data-estado="espera"] { opacity: 0; transform: translate3d(0,22px,0) rotate(-16deg) scale(.7); }
         @media (prefers-reduced-motion: reduce) { .inova-vazio-ic { transition: opacity .2s ease; } .inova-vazio-ic[data-estado="saiu"], .inova-vazio-ic[data-estado="espera"] { transform: none; } }
         /* ===== Barra inferior de vidro (Liquid Glass) ===== */
-        /* ---- VIDRO TRANSPARENTE nos controles que flutuam (busca, notificação, Buscar do leitor, lanterna): mesmo efeito da barra de baixo ---- */
-        .inova-vidro-campo { background: rgba(255,255,255,.55) !important; -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%); border: 1px solid rgba(255,255,255,.7) !important; box-shadow: 0 6px 18px -8px rgba(31,27,51,.22), inset 0 1px 0 rgba(255,255,255,.6); transition: box-shadow .25s ease, border-color .25s ease, background .25s ease; }
-        .inova-vidro-campo:focus { background: rgba(255,255,255,.78) !important; border-color: rgba(139,47,245,.55) !important; box-shadow: 0 8px 22px -8px rgba(139,47,245,.35), inset 0 1px 0 rgba(255,255,255,.7); }
+        /* ---- VIDRO TRANSPARENTE nos controles que flutuam (botões do topo, Buscar do leitor, lanterna, menu de baixo) — campos de busca NÃO têm vidro: mesmo efeito da barra de baixo ---- */
         .inova-vidro-acao { background-image: none !important; background: rgba(139,47,245,.2) !important; color: var(--k-6b1fd8-text, #6B1FD8) !important; -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%); border: 1px solid rgba(139,47,245,.35) !important; box-shadow: 0 6px 18px -8px rgba(139,47,245,.45), inset 0 1px 0 rgba(255,255,255,.55) !important; text-shadow: 0 1px 0 rgba(255,255,255,.5); }
         .inova-vidro-acao:active { transform: scale(.97); }
         .inova-vidro-sobre { background: rgba(255,255,255,.2) !important; -webkit-backdrop-filter: blur(14px) saturate(180%); backdrop-filter: blur(14px) saturate(180%); border: 1px solid rgba(255,255,255,.4) !important; box-shadow: 0 4px 14px rgba(0,0,0,.25); text-shadow: 0 1px 2px rgba(0,0,0,.45); }
         .inova-vidro-grupo > button, .inova-vidro-grupo > div > button { background: rgba(255,255,255,.16) !important; -webkit-backdrop-filter: blur(14px) saturate(180%); backdrop-filter: blur(14px) saturate(180%); border: 1px solid rgba(255,255,255,.3) !important; box-shadow: 0 4px 14px rgba(0,0,0,.14), inset 0 1px 0 rgba(255,255,255,.35); }
         .inova-vidro-grupo svg { filter: drop-shadow(0 1px 2px rgba(0,0,0,.28)); }
-        html[data-tema="escuro"] .inova-vidro-campo { background: rgba(255,255,255,.07) !important; border-color: rgba(255,255,255,.1) !important; box-shadow: none; }
-        html[data-tema="escuro"] .inova-vidro-campo:focus { background: rgba(255,255,255,.11) !important; border-color: rgba(167,112,255,.6) !important; box-shadow: 0 0 0 3px rgba(139,47,245,.2); }
         html[data-tema="escuro"] .inova-vidro-acao { background: rgba(139,47,245,.28) !important; color: #D9C2FF !important; border-color: rgba(167,112,255,.4) !important; text-shadow: none; box-shadow: none !important; }
-        @media (prefers-reduced-transparency: reduce) { .inova-vidro-campo, .inova-vidro-acao, .inova-vidro-sobre, .inova-vidro-grupo > button, .inova-vidro-grupo > div > button { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+        @media (prefers-reduced-transparency: reduce) { .inova-vidro-acao, .inova-vidro-sobre, .inova-vidro-grupo > button, .inova-vidro-grupo > div > button { -webkit-backdrop-filter: none; backdrop-filter: none; } }
         .inova-vidro-barra { --nav-fade: rgba(255,255,255,.55); --nav-sep: rgba(31,27,51,.1); background: rgba(255,255,255,.7); border: 1px solid rgba(255,255,255,.5); box-shadow: 0 14px 36px -10px rgba(31,27,51,.3), 0 2px 8px rgba(31,27,51,.08); transition: box-shadow .3s ease; }
         .inova-bolha { background: rgba(31,27,51,.06); border: 1px solid rgba(31,27,51,.12); box-shadow: none; }
         .inova-bolha-lupa { transform-origin: 0 50%; }
@@ -1525,7 +1521,7 @@ function NovixAppInner() {
             <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
               <div style={{ flex: '1 1 220px', position: 'relative' }}>
                 <Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-                <input data-testid="clientes-busca" className="inova-vidro-campo" type="search" enterKeyHint="search" autoComplete="off" value={search} onChange={e => setSearch(e.target.value)} placeholder={T('Buscar por nome ou telefone...')} style={{ ...inputStyle, paddingLeft: 34 }} />
+                <input data-testid="clientes-busca" type="search" enterKeyHint="search" autoComplete="off" value={search} onChange={e => setSearch(e.target.value)} placeholder={T('Buscar por nome ou telefone...')} style={{ ...inputStyle, paddingLeft: 34 }} />
               </div>
               {!ehFunc && <button data-testid="limite-padrao-abrir" style={btnGhost} onClick={() => setLimitePadraoModal(true)}>{T('Limite de fiado')}{Number(settings.limiteFiadoPadrao) > 0 ? ` · ${brl(Number(settings.limiteFiadoPadrao))}` : ''}</button>}
               <button style={btnPrimary} onClick={() => setClientModal({})}><Plus size={15} style={{ verticalAlign: -3, marginRight: 4 }} />{T('Cliente')}</button>
@@ -1701,7 +1697,7 @@ function NovixAppInner() {
             <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
               <div style={{ flex: '1 1 220px', position: 'relative' }}>
                 <Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-                <input className="inova-vidro-campo" value={productSearch} onChange={e => setProductSearch(e.target.value)} placeholder={T('Buscar por nome, código, categoria, marca ou local...')} data-testid="produto-busca" style={{ ...inputStyle, paddingLeft: 34 }} />
+                <input value={productSearch} onChange={e => setProductSearch(e.target.value)} placeholder={T('Buscar por nome, código, categoria, marca ou local...')} data-testid="produto-busca" style={{ ...inputStyle, paddingLeft: 34 }} />
               </div>
               <button style={btnGhost} onClick={() => usarRecurso('etiquetas', () => setCodigosView({ aba: 'etiquetas', n: Date.now() }))} disabled={products.length === 0}><Tag size={15} style={{ verticalAlign: -3, marginRight: 4 }} />{T('Etiquetas')}</button>
               <button style={btnPrimary} onClick={() => setProductModal({})}><Plus size={15} style={{ verticalAlign: -3, marginRight: 4 }} />{T('Produto')}</button>
@@ -2430,7 +2426,7 @@ function SaleForm({ clients, products, pixKey, pixCodigoManual, nomeLoja, pixCid
       <Field label={T('Cliente')}>
         <div style={{ position: 'relative', marginBottom: 8 }}>
           <Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-          <input data-testid="venda-cliente-busca" className="inova-vidro-campo" type="search" enterKeyHint="search" autoComplete="off" value={buscaCliente} onChange={e => setBuscaCliente(e.target.value)} placeholder={T('Buscar cliente')} style={{ ...inputStyle, paddingLeft: 34 }} />
+          <input data-testid="venda-cliente-busca" type="search" enterKeyHint="search" autoComplete="off" value={buscaCliente} onChange={e => setBuscaCliente(e.target.value)} placeholder={T('Buscar cliente')} style={{ ...inputStyle, paddingLeft: 34 }} />
         </div>
         {buscaCliente.trim() && (() => { const ach = clients.filter(c => casaCliente(c, buscaCliente)); return (
           <div data-testid="venda-cliente-resultados" style={{ border: '1px solid var(--k-e4e1f0-line,#E4E1F0)', borderRadius: 12, overflow: 'hidden', marginBottom: 8, maxHeight: 220, overflowY: 'auto' }}>
@@ -3163,7 +3159,7 @@ function ContasModule({ contasPagar, setContasPagar, recebiveis, setRecebiveis, 
     <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
       <div style={{ flex: 1, minWidth: 160, position: 'relative' }}>
         <Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-        <input className="inova-vidro-campo" value={busca} onChange={e => { setBusca(e.target.value); setLimite(15); }} placeholder={T('Buscar...')} style={{ ...inputStyle, paddingLeft: 34 }} />
+        <input value={busca} onChange={e => { setBusca(e.target.value); setLimite(15); }} placeholder={T('Buscar...')} style={{ ...inputStyle, paddingLeft: 34 }} />
       </div>
       <select style={{ ...inputStyle, width: 'auto', background: 'var(--k-white-bg,white)' }} value={fStatus} onChange={e => { setFStatus(e.target.value); setLimite(15); }}>{opcoes.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
       {comCat && <select style={{ ...inputStyle, width: 'auto', background: 'var(--k-white-bg,white)' }} value={fCat} onChange={e => { setFCat(e.target.value); setLimite(15); }}><option value="todas">{T('Todas as categorias')}</option>{CATEGORIAS_DESPESA.map(c => <option key={c} value={c}>{T(c)}</option>)}</select>}
@@ -3536,7 +3532,7 @@ function FornecedoresModule({ fornecedores, setFornecedores, pedidos, setPedidos
           <button style={{ ...btnPrimary, width: '100%', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }} disabled={fornecedores.length === 0} onClick={() => setModal({ tipo: 'pedido' })}><Plus size={16} /> {T('Novo pedido')}</button>
           {fornecedores.length === 0 && <div style={{ fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)', marginBottom: 12 }}>{T('Cadastre ao menos um fornecedor para criar pedidos.')}</div>}
           <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 150, position: 'relative' }}><Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} /><input className="inova-vidro-campo" value={busca} onChange={e => { setBusca(e.target.value); setLimite(15); }} placeholder={T('Buscar fornecedor ou produto...')} style={{ ...inputStyle, paddingLeft: 34 }} /></div>
+            <div style={{ flex: 1, minWidth: 150, position: 'relative' }}><Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} /><input value={busca} onChange={e => { setBusca(e.target.value); setLimite(15); }} placeholder={T('Buscar fornecedor ou produto...')} style={{ ...inputStyle, paddingLeft: 34 }} /></div>
             <select style={{ ...inputStyle, width: 'auto', background: 'var(--k-white-bg,white)' }} value={fStatus} onChange={e => { setFStatus(e.target.value); setLimite(15); }}>
               {[['todos', T('Todos')], ['abertos', T('Em aberto')], ['hoje', T('Entrega hoje')], ['atrasado', T('Atrasados')], ['parcial', T('Parciais')], ['entregue', T('Entregues')], ['cancelado', T('Cancelados')]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
@@ -3581,7 +3577,7 @@ function FornecedoresModule({ fornecedores, setFornecedores, pedidos, setPedidos
       {sub === 'fornecedores' && (
         <>
           <button style={{ ...btnPrimary, width: '100%', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }} onClick={() => setModal({ tipo: 'forn', data: {} })}><Plus size={16} /> {T('Novo fornecedor')}</button>
-          <div style={{ position: 'relative', marginBottom: 12 }}><Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} /><input className="inova-vidro-campo" value={busca} onChange={e => setBusca(e.target.value)} placeholder={T('Buscar fornecedor...')} style={{ ...inputStyle, paddingLeft: 34 }} /></div>
+          <div style={{ position: 'relative', marginBottom: 12 }}><Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} /><input value={busca} onChange={e => setBusca(e.target.value)} placeholder={T('Buscar fornecedor...')} style={{ ...inputStyle, paddingLeft: 34 }} /></div>
           {listaForn.length === 0 ? <EmptyState titulo={fornecedores.length === 0 ? T('Nenhum fornecedor cadastrado') : T('Nada encontrado')} texto={T('Cadastre seus fornecedores para registrar pedidos, entregas e acompanhar quanto você deve a cada um.')} acao={fornecedores.length === 0 ? T('Cadastrar fornecedor') : null} onAcao={() => setModal({ tipo: 'forn', data: {} })} /> : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {listaForn.map(f => {
@@ -10772,7 +10768,7 @@ function AdminClientes({ bridge }) {
   return (
     <div data-testid="admin-clientes">
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-        <input className="inova-vidro-campo" data-testid="admin-busca" style={{ ...inputStyle, flex: '2 1 160px' }} placeholder="Buscar por e-mail ou código" value={busca} onChange={e => setBusca(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') recarregar(); }} />
+        <input data-testid="admin-busca" style={{ ...inputStyle, flex: '2 1 160px' }} placeholder="Buscar por e-mail ou código" value={busca} onChange={e => setBusca(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') recarregar(); }} />
         <select data-testid="admin-filtro-status" style={{ ...inputStyle, flex: '1 1 120px' }} value={status} onChange={e => setStatus(e.target.value)}><option value="">Todos os status</option>{['ativa', 'em_atraso', 'cancelada', 'pausada', 'encerrada', 'sem_assinatura'].map(s => <option key={s} value={s}>{s}</option>)}</select>
         <button type="button" data-testid="admin-buscar" style={btnPrimary} onClick={recarregar}>Buscar</button>
       </div>
@@ -11307,7 +11303,7 @@ function CofreModule({ escopo, vinculos, senhaAtiva, onProteger, notify }) {
         <button type="button" data-testid="cofre-nova-pasta" style={{ ...cofreMini, borderRadius: 999, whiteSpace: 'nowrap' }} onClick={() => setPastaModal({})}>+ {T('Nova pasta')}</button>
       </div>
       {pastaAtual && !pastaAtual.padrao && <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}><button type="button" data-testid="cofre-renomear-pasta" style={cofreMini} onClick={() => setPastaModal(pastaAtual)}>{T('Renomear pasta')}</button><button type="button" data-testid="cofre-excluir-pasta" style={{ ...cofreMini, color: PC.erro }} onClick={() => apagarPasta(pastaAtual)}>{T('Excluir pasta')}</button></div>}
-      <div style={{ position: 'relative', marginBottom: 10 }}><Search size={15} style={{ position: 'absolute', left: 11, top: 12, color: PC.mut }} /><input className="inova-vidro-campo" data-testid="cofre-busca" style={{ ...inputStyle, paddingLeft: 34 }} placeholder={T('Buscar por nome, observação ou valor')} value={busca} onChange={e => setBusca(e.target.value)} /></div>
+      <div style={{ position: 'relative', marginBottom: 10 }}><Search size={15} style={{ position: 'absolute', left: 11, top: 12, color: PC.mut }} /><input data-testid="cofre-busca" style={{ ...inputStyle, paddingLeft: 34 }} placeholder={T('Buscar por nome, observação ou valor')} value={busca} onChange={e => setBusca(e.target.value)} /></div>
       {lista.length === 0 && <div data-testid="cofre-vazio" style={{ textAlign: 'center', color: PC.mut, padding: '30px 10px', fontSize: 13.5 }}>{busca ? T('Nenhum documento encontrado.') : pastaId === 'lixeira' ? T('A lixeira está vazia.') : T('Nenhum documento aqui ainda. Toque em "Adicionar documento".')}</div>}
       {lista.map((d, idx) => { const v = cofreVence(d, hoje); const pasta = pastas.find(p => p.id === d.pastaId); return (
         <div key={d.id} data-testid="cofre-doc" data-nome={d.nome} className="inova-surgir inova-card-hover" style={{ '--i': Math.min(idx, 8), border: '1px solid ' + PC.linha, borderRadius: 12, padding: '10px 12px', marginBottom: 8, background: PC.surf }}>
@@ -11845,7 +11841,7 @@ function RoboForm({ data, clients, sales, payments, settings, account, onSave, o
         </select>
       </Field>
       {f.quem === 'escolher' && <div style={{ marginBottom: 14 }}>
-        <input className="inova-vidro-campo" data-testid="robo-f-busca" style={{ ...inputStyle, marginBottom: 8 }} placeholder={T('Buscar cliente')} value={busca} onChange={e => setBusca(e.target.value)} />
+        <input data-testid="robo-f-busca" style={{ ...inputStyle, marginBottom: 8 }} placeholder={T('Buscar cliente')} value={busca} onChange={e => setBusca(e.target.value)} />
         <div style={{ maxHeight: 170, overflowY: 'auto', border: '1px solid ' + PC.linha, borderRadius: 12, padding: '4px 10px' }}>
           {lista.length === 0 && <div style={{ fontSize: 12.5, color: PC.mut, padding: '8px 0' }}>{T('Nenhum cliente encontrado.')}</div>}
           {lista.map(c => <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 0', fontSize: 13.5, color: PC.txt, cursor: 'pointer' }}>
@@ -12739,7 +12735,7 @@ function SettingsScreen({ account, contaCtl, settings, setSettings, lang, setLan
           <div data-testid="config-hub">
             <div style={{ position: 'relative', margin: '10px 0 4px' }}>
               <Search size={17} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 15, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-              <input data-testid="config-busca" className="inova-vidro-campo" type="search" enterKeyHint="search" autoComplete="off" value={buscaFuncao} onChange={e => setBuscaFuncao(e.target.value)} placeholder={T('Buscar função (ex.: estoque, cobrança, funcionários)')} aria-label={T('Buscar função')} style={{ ...inputStyle, paddingLeft: 40, paddingTop: 13, paddingBottom: 13, fontSize: 15, borderRadius: 16 }} />
+              <input data-testid="config-busca" type="search" enterKeyHint="search" autoComplete="off" value={buscaFuncao} onChange={e => setBuscaFuncao(e.target.value)} placeholder={T('Buscar função (ex.: estoque, cobrança, funcionários)')} aria-label={T('Buscar função')} style={{ ...inputStyle, paddingLeft: 40, paddingTop: 13, paddingBottom: 13, fontSize: 15, borderRadius: 16 }} />
             </div>
             {buscaFuncao.trim() && (
               <div data-testid="config-busca-resultados" role="list">
@@ -12946,7 +12942,7 @@ function GlobalSearch({ clients, products, onAbrirCliente, onAbrirProduto, onClo
     <Modal title={T('Buscar')} onClose={onClose} wide>
       <div style={{ position: 'relative', marginBottom: 16 }}>
         <Search size={15} color="var(--k-a39dba-text,#A39DBA)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-        <input className="inova-vidro-campo" autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={T('Buscar cliente, telefone, produto ou código...')} style={{ ...inputStyle, paddingLeft: 34 }} />
+        <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={T('Buscar cliente, telefone, produto ou código...')} style={{ ...inputStyle, paddingLeft: 34 }} />
       </div>
 
       {!termo && <div style={{ textAlign: 'center', padding: 30, color: 'var(--k-a39dba-text,#A39DBA)', fontSize: 13 }}>{T('Comece a digitar para buscar em clientes e produtos.')}</div>}

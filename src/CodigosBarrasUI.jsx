@@ -146,7 +146,7 @@ export function CapturaCodigo({ onLido, ativo = true, compacto = false, autoInic
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button type="button" data-testid="captura-camera" className="inova-vidro-acao" onClick={() => { setErroCam(''); setCam(c => !c); }} style={{ ...(cam ? K.btnGhost : K.btnPrimary), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, flex: '1 1 100%', padding: '13px 14px', fontSize: 14.5 }}><IconeCamera size={18} />{cam ? t('Parar câmera') : t('Escanear com a câmera')}</button>
         {!semCampo && <>
-        <input className="inova-vidro-campo" data-testid="captura-campo" inputMode="text" autoComplete="off" autoCapitalize="off" spellCheck={false} value={texto} onChange={e => setTexto(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Tab') { if (texto) { e.preventDefault(); entrar(); } } }}
+        <input data-testid="captura-campo" inputMode="text" autoComplete="off" autoCapitalize="off" spellCheck={false} value={texto} onChange={e => setTexto(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Tab') { if (texto) { e.preventDefault(); entrar(); } } }}
           placeholder={t('Aponte o leitor ou digite o código e aperte Enter')} style={{ ...K.inputStyle, flex: '1 1 200px', fontFamily: 'ui-monospace, Menlo, Consolas, monospace' }} />
         <button type="button" data-testid="captura-buscar" className="inova-vidro-acao" onClick={entrar} disabled={!texto.trim()} style={{ ...K.btnPrimary, opacity: texto.trim() ? 1 : 0.5 }}>{t('Buscar')}</button>
         </>}
@@ -324,7 +324,7 @@ export function GerarView({ products, onGerar, onGerarLote, onImprimir }) {
       )}
       {erro && <Aviso data-testid="gerar-erro">{erro}</Aviso>}
       <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-        <div style={{ flex: '1 1 180px', position: 'relative' }}><span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: MUDO, display: 'flex' }}><IconeLupa size={15} /></span><input className="inova-vidro-campo" data-testid="gerar-busca" value={busca} onChange={e => setBusca(e.target.value)} placeholder={t('Buscar produto')} style={{ ...K.inputStyle, paddingLeft: 34 }} /></div>
+        <div style={{ flex: '1 1 180px', position: 'relative' }}><span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: MUDO, display: 'flex' }}><IconeLupa size={15} /></span><input data-testid="gerar-busca" value={busca} onChange={e => setBusca(e.target.value)} placeholder={t('Buscar produto')} style={{ ...K.inputStyle, paddingLeft: 34 }} /></div>
         <div style={{ display: 'flex', gap: 6 }}>
           {[['sem', t('Sem código ({0})', [semCodigo.length])], ['com', t('Todos')]].map(([id, nome]) => <button key={id} data-testid={`gerar-filtro-${id}`} onClick={() => setFiltro(id)} style={{ ...(filtro === id ? K.btnPrimary : K.btnGhost), padding: '10px 14px', fontSize: 13 }}>{nome}</button>)}
         </div>
@@ -512,7 +512,7 @@ export function EtiquetasView({ products, nomeEmpresa, preSelecionados, onGerarC
         <div data-testid="etq-salvo-aviso" style={{ fontSize: 11.5, color: MUDO, marginTop: 8 }}>{t('Suas escolhas ficam salvas nesta conta e valem para as próximas impressões.')}</div>
       </div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <div style={{ flex: '1 1 160px', position: 'relative' }}><span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: MUDO, display: 'flex' }}><IconeLupa size={15} /></span><input className="inova-vidro-campo" data-testid="etq-busca" value={busca} onChange={e => setBusca(e.target.value)} placeholder={t('Buscar produto')} style={{ ...K.inputStyle, paddingLeft: 34 }} /></div>
+        <div style={{ flex: '1 1 160px', position: 'relative' }}><span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: MUDO, display: 'flex' }}><IconeLupa size={15} /></span><input data-testid="etq-busca" value={busca} onChange={e => setBusca(e.target.value)} placeholder={t('Buscar produto')} style={{ ...K.inputStyle, paddingLeft: 34 }} /></div>
         <button data-testid="etq-todos" onClick={() => { if (todosMarcados) setSel({}); else { setSel(Object.fromEntries(comCodigo_.map(p => [p.id, true]))); setQtd(q => { const n = { ...q }; for (const p of comCodigo_) if (!(Number(n[p.id]) > 0)) n[p.id] = 1; return n; }); } }} style={{ border: 'none', background: 'none', color: K.PURPLE_TEXT, fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>{todosMarcados ? t('Desmarcar todos') : t('Selecionar todos')}</button>
         <button data-testid="etq-estoque" onClick={() => { setQtd(Object.fromEntries(products.map(p => [p.id, Math.max(0, Number(p.estoque) || 0)]))); }} style={{ border: 'none', background: 'none', color: K.PURPLE_TEXT, fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>{t('Usar estoque atual')}</button>
       </div>
@@ -582,7 +582,7 @@ export function ConsultarView({ products, movEstoque, onEditar, onImprimir, onGe
       {repetidos.length > 0 && (
         <Aviso tipo="aviso" data-testid="consultar-repetidos">{t('Atenção: {0} código(s) estão em mais de um produto (cadastros antigos). A leitura vai pedir para escolher. Corrija em "Repetidos".', [repetidos.length])}</Aviso>
       )}
-      <div style={{ position: 'relative', marginBottom: 10 }}><span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: MUDO, display: 'flex' }}><IconeLupa size={15} /></span><input className="inova-vidro-campo" data-testid="consultar-busca" value={busca} onChange={e => setBusca(e.target.value)} placeholder={t('Buscar por nome, categoria ou código')} style={{ ...K.inputStyle, paddingLeft: 34 }} /></div>
+      <div style={{ position: 'relative', marginBottom: 10 }}><span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: MUDO, display: 'flex' }}><IconeLupa size={15} /></span><input data-testid="consultar-busca" value={busca} onChange={e => setBusca(e.target.value)} placeholder={t('Buscar por nome, categoria ou código')} style={{ ...K.inputStyle, paddingLeft: 34 }} /></div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
         {[['todos', t('Todos ({0})', [products.length])], ['etiqueta', t('Com etiqueta')], ['sem', t('Sem código ({0})', [nSem])], ...(repetidos.length ? [['repetido', t('Repetidos')]] : [])].map(([id, nome]) => (
           <button key={id} data-testid={`consultar-filtro-${id}`} onClick={() => setFiltro(id)} style={{ ...(filtro === id ? K.btnPrimary : K.btnGhost), padding: '7px 12px', fontSize: 12.5 }}>{nome}</button>))}

@@ -44,7 +44,7 @@ export function BuscaProduto({ products, value, onChange, id = 'venda', rotulo }
           <b style={{ color: K.PURPLE_TEXT, whiteSpace: 'nowrap' }}>{K.brl(sel.valorVenda)}</b>
         </div>
       )}
-      <input className="inova-vidro-campo" data-testid={`${id}-busca`} style={K.inputStyle} value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" spellCheck={false}
+      <input data-testid={`${id}-busca`} style={K.inputStyle} value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" spellCheck={false}
         placeholder={t('Buscar por nome ou código...')}
         onKeyDown={(e) => { if (e.key === 'Enter' && achados.length) { e.preventDefault(); escolher(achados[0]); } }} />
       {q.trim() && (
@@ -282,7 +282,7 @@ export function HistoricoVendasView({ sales, products, clients, onAcrescentar })
   return (
     <div data-testid="historico-vendas">
       <div style={{ fontSize: 12.5, color: MUDO, lineHeight: 1.5, marginBottom: 10 }}>{t('Todas as vendas. Se o cliente quiser mais produtos, use "Acrescentar produtos": entra na mesma venda, sem cadastrar nada de novo.')}</div>
-      <input className="inova-vidro-campo" data-testid="hist-busca" style={{ ...K.inputStyle, marginBottom: 12 }} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={t('Buscar por cliente, produto ou data')} />
+      <input data-testid="hist-busca" style={{ ...K.inputStyle, marginBottom: 12 }} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={t('Buscar por cliente, produto ou data')} />
       {grupos.length === 0 && <K.EmptyState titulo={t('Nenhuma venda ainda')} texto={t('As vendas aparecem aqui assim que você registrar a primeira.')} />}
       {grupos.length > 0 && filtrados.length === 0 && <div style={{ textAlign: 'center', padding: 30, color: MUDO, fontSize: 13.5 }}>{t('Nenhuma venda encontrada.')}</div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

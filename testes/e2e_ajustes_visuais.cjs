@@ -70,8 +70,8 @@ const centroItem = (p, id) => p.evaluate((id) => { const b = document.querySelec
   // ---- 3) vidro transparente
   const vidro = await p1.evaluate(() => { const f = (el) => { if (!el) return null; const c = getComputedStyle(el); return (c.backdropFilter || c.webkitBackdropFilter || 'none'); }; const sino = [...document.querySelectorAll('.inova-vidro-grupo button')]; return { grupo: sino.length, blur: sino.map(f), leitor: f(document.querySelector('[data-testid="abrir-caixa-leitor"]')) }; });
   check(vidro.grupo >= 3 && vidro.blur.every((b) => /blur/.test(b)) && /blur/.test(vidro.leitor), 'vidro: lupa, notificação, tema e "Venda com leitor de código de barras" no topo têm fundo transparente com desfoque', J(vidro));
-  await p1.locator('[data-nav-id="clientes"]').tap(); await espera(p1, 700); const busca = await p1.evaluate(() => { const i = document.querySelector('input.inova-vidro-campo'); const c = getComputedStyle(i); return { bf: c.backdropFilter, bg: c.backgroundColor }; });
-  check(/blur/.test(busca.bf) && /rgba\(255, 255, 255, 0\.55\)/.test(busca.bg), 'vidro: campo de busca de Clientes transparente com desfoque', J(busca));
+  await p1.locator('[data-nav-id="clientes"]').tap(); await espera(p1, 700); const busca = await p1.evaluate(() => { const i = document.querySelector('[data-testid="clientes-busca"]'); const c = getComputedStyle(i); return { bf: c.backdropFilter || 'none', bg: c.backgroundColor }; });
+  check(!/blur/.test(busca.bf), 'vidro: o campo de busca de Clientes é comum (SEM vidro): vidro só em botões e menu que flutuam', J(busca));
   // ---- 4) ocultar valores
   await p1.locator('[data-nav-id="dashboard"]').tap(); await espera(p1, 800);
   const val = () => p1.evaluate(() => document.body.innerText);

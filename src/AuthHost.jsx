@@ -13,6 +13,7 @@ import { dados } from "./dadosAtivo";
 import { supabaseConfigurado } from "./supabase";
 import * as store from "./storage-shim";
 import Splash from "./Splash.jsx";
+import Carregando from "./Carregando.jsx";
 import TelaContaSalva from "./TelaContaSalva.jsx";
 import { lerContaSalva, lembrarConta, removerContaSalva, desativarPasskey } from "./passkey";
 import { loginFrescoRecente } from "./biometria";
@@ -184,13 +185,7 @@ export default function AuthHost() {
   const splash = splashFeito ? null : <Splash onFim={() => setSplashFeito(true)} />;
   const corpo = (() => {
   if (estado.fase === "recuperacao") return <NovaSenha onConcluir={() => window.__inovaConcluirRecuperacao && window.__inovaConcluirRecuperacao()} />;
-  if (estado.fase === "carregando") {
-    return (
-      <div role="status" aria-live="polite" style={{ ...ESTILO, background: "#000", color: "#8A7FA8", fontSize: 14 }}>
-        <span data-testid="carregando-dados">{TEXTOS.pt.carregando}</span>
-      </div>
-    );
-  }
+  if (estado.fase === "carregando") return <Carregando texto={TEXTOS.pt.carregando} />;
   if (estado.fase === "acesso") {
     const u = usuario.current;
     const reentrar = async () => { renovarIntencao(); atual.current = { chave: "", pronto: false }; if (u && entrarRef.current) await entrarRef.current(u); };

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import Carregando from './Carregando.jsx';
 import { createPortal } from 'react-dom';
 import { Users, ShoppingCart, Package, LayoutDashboard, Wallet, Plus, X, Search, Phone, MapPin, ArrowLeft, TrendingUp, TrendingDown, AlertCircle, Trash2, Edit2, MessageCircle, Send, CreditCard, Check, Bell, Settings, LogOut, ChevronDown, Tag, Printer, Receipt, Truck, Briefcase, Sun, Moon, Monitor, Lock, Unlock, Eye, EyeOff, Archive, Upload, Download, FileText, RotateCcw, Calculator, Bot, ChevronRight, QrCode, Palette, ShieldCheck, Store, UserCog, Menu } from 'lucide-react';
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid, Cell } from 'recharts';
@@ -1238,7 +1239,7 @@ function NovixAppInner() {
   };
 
   if (!loaded) {
-    return <div style={{ padding: 60, textAlign: 'center', color: 'var(--k-8a84a0-text,#8A84A0)', fontFamily: 'system-ui' }}>{t('common.loading')}</div>;
+    return <Carregando texto={t('common.loading')} />;
   }
 
   if (!account.loggedIn) {

@@ -55,10 +55,23 @@ export function criarDados({ supabase, cache, mapa = MAPA, atrasoMs = 700, esper
   }
   const buscarEntidade = (tabela, colunas) => buscarTudo(tabela, colunas, [["criado_em", true], ["id", true]]);
 
+  // As leituras no servidor saem JUNTAS (no máximo 8 ao mesmo tempo): antes eram uma tabela por vez (26 idas e voltas em fila = ~10 s numa rede móvel).
+  // Só a LEITURA é paralela; a comparação e a gravação local continuam na mesma ordem de antes.
+  function limitar(n) {
+    let ativos = 0; const fila = [];
+    const proximo = () => { if (ativos >= n || !fila.length) return; ativos++; const { f, ok, erro } = fila.shift(); Promise.resolve().then(f).then(ok, erro).finally(() => { ativos--; proximo(); }); };
+    return (f) => new Promise((ok, erro) => { fila.push({ f, ok, erro }); proximo(); });
+  }
   async function puxarTudo() {
     const alterou = new Set();
-    for (const e of mapa.entidades) {
-      const rows = await buscarEntidade(e.tabela, "id,dados"); const chave = e.chave;
+    const lim = limitar(8);
+    const [linhas, cfg, perfilRes] = await Promise.all([
+      Promise.all(mapa.entidades.map((e) => lim(() => buscarEntidade(e.tabela, "id,dados")))),
+      lim(() => buscarTudo("configuracoes", "chave,valor", [["chave", true]])),
+      lim(() => supabase.from("perfis").select("nome,email,dados").maybeSingle()),
+    ]);
+    for (let i = 0; i < mapa.entidades.length; i++) {
+      const e = mapa.entidades[i]; const rows = linhas[i]; const chave = e.chave;
       const remoto = new Map(rows.map((r) => [r.id, JSON.stringify(r.dados)]));
       const localTxt = await cache.ler(chave); const localArr = parseArr(localTxt); const sujo = est.pendentes.has(chave);
       if (!sujo) {
@@ -77,14 +90,14 @@ export function criarDados({ supabase, cache, mapa = MAPA, atrasoMs = 700, esper
         }
       }
     }
-    const cfg = await buscarTudo("configuracoes", "chave,valor", [["chave", true]]); const cfgMap = new Map(cfg.map((r) => [r.chave, r.valor]));
+    const cfgMap = new Map(cfg.map((r) => [r.chave, r.valor]));
     est.cfgRemoto = new Set(cfgMap.keys());
     for (const chave of configs) {
       const localTxt = await cache.ler(chave);
       if (est.pendentes.has(chave)) continue;
       if (cfgMap.has(chave)) { const txt = JSON.stringify(cfgMap.get(chave)); if (txt !== localTxt) { await cache.gravar(chave, txt); alterou.add(chave); } } else if (!VAZIO(localTxt)) marcarSujo(chave);
     }
-    const { data: p, error } = await supabase.from("perfis").select("nome,email,dados").maybeSingle();
+    const { data: p, error } = perfilRes;
     if (error) throw error;
     const localTxt = await cache.ler(PERFIL); const local = parseObj(localTxt); const remotoDados = p && p.dados && Object.keys(p.dados).length ? p.dados : null;
     if (!est.pendentes.has(PERFIL)) {

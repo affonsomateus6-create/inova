@@ -315,12 +315,14 @@ const APP_CSS = `
         @media (prefers-reduced-motion: reduce) { .inova-vazio-ic { transition: opacity .2s ease; } .inova-vazio-ic[data-estado="saiu"], .inova-vazio-ic[data-estado="espera"] { transform: none; } }
         /* ===== Barra inferior de vidro (Liquid Glass) ===== */
         /* ---- VIDRO TRANSPARENTE nos controles que flutuam (botões do topo, Buscar do leitor, lanterna, menu de baixo) — campos de busca NÃO têm vidro: mesmo efeito da barra de baixo ---- */
-        .inova-vidro-acao { background-image: none !important; background: rgba(139,47,245,.2) !important; color: var(--k-6b1fd8-text, #6B1FD8) !important; -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%); border: 1px solid rgba(139,47,245,.35) !important; box-shadow: 0 6px 18px -8px rgba(139,47,245,.45), inset 0 1px 0 rgba(255,255,255,.55) !important; text-shadow: 0 1px 0 rgba(255,255,255,.5); }
+        .inova-vidro-acao { background-image: none !important; background: rgba(139,47,245,.2) !important; color: var(--k-6b1fd8-text, #6B1FD8) !important; -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%); border: 1px solid rgba(139,47,245,.35) !important; box-shadow: 0 6px 18px -8px rgba(139,47,245,.45), inset 0 1px 0 rgba(255,255,255,.55) !important; }
         .inova-vidro-acao:active { transform: scale(.97); }
-        .inova-vidro-sobre { background: rgba(255,255,255,.2) !important; -webkit-backdrop-filter: blur(14px) saturate(180%); backdrop-filter: blur(14px) saturate(180%); border: 1px solid rgba(255,255,255,.4) !important; box-shadow: 0 4px 14px rgba(0,0,0,.25); text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+        .inova-vidro-sobre { background: rgba(255,255,255,.2) !important; -webkit-backdrop-filter: blur(14px) saturate(180%); backdrop-filter: blur(14px) saturate(180%); border: 1px solid rgba(255,255,255,.4) !important; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
         .inova-vidro-grupo > button, .inova-vidro-grupo > div > button { background: rgba(255,255,255,.16) !important; -webkit-backdrop-filter: blur(14px) saturate(180%); backdrop-filter: blur(14px) saturate(180%); border: 1px solid rgba(255,255,255,.3) !important; box-shadow: 0 4px 14px rgba(0,0,0,.14), inset 0 1px 0 rgba(255,255,255,.35); }
-        .inova-vidro-grupo svg { filter: drop-shadow(0 1px 2px rgba(0,0,0,.28)); }
         html[data-tema="escuro"] .inova-vidro-acao { background: rgba(139,47,245,.28) !important; color: #D9C2FF !important; border-color: rgba(167,112,255,.4) !important; text-shadow: none; box-shadow: none !important; }
+        /* texto e ícones do vidro ficam nítidos: sem sombra no texto, sem filtro nos ícones e sem transparência extra no botão desativado */
+        .inova-vidro-acao, .inova-vidro-sobre, .inova-vidro-grupo > button, .inova-vidro-grupo > div > button { text-shadow: none !important; }
+        .inova-vidro-acao:disabled, .inova-vidro-sobre:disabled { opacity: .78 !important; filter: none !important; cursor: not-allowed; }
         @media (prefers-reduced-transparency: reduce) { .inova-vidro-acao, .inova-vidro-sobre, .inova-vidro-grupo > button, .inova-vidro-grupo > div > button { -webkit-backdrop-filter: none; backdrop-filter: none; } }
         .inova-vidro-barra { --nav-fade: rgba(255,255,255,.55); --nav-sep: rgba(31,27,51,.1); background: rgba(255,255,255,.7); border: 1px solid rgba(255,255,255,.5); box-shadow: 0 14px 36px -10px rgba(31,27,51,.3), 0 2px 8px rgba(31,27,51,.08); transition: box-shadow .3s ease; }
         .inova-bolha { background: rgba(31,27,51,.06); border: 1px solid rgba(31,27,51,.12); box-shadow: none; }
@@ -9696,10 +9698,10 @@ function EstadoVazio({ icones, titulo, texto, botao, onBotao, exemplos, testid =
 const NAV_ITEM_MAX = 84, NAV_ITEM_MIN = 60, NAV_PAD = 6;   // largura do item é calculada para os 4 itens + Ajustes CABEREM na tela (ex.: 390px)
 const mola = (pos, vel, alvo, k, c, dt) => { const a = -k * (pos - alvo) - c * vel; const v = vel + a * dt; return [pos + v * dt, v]; };
 function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, bloqueadas = {} }) {
-  const ref = useRef(null), bolhaRef = useRef(null), cloneRef = useRef(null), navCheiaRef = useRef(null);
+  const ref = useRef(null), bolhaRef = useRef(null), navCheiaRef = useRef(null);
   const primeiraVez = useRef(true);
   const [borda, setBorda] = useState({ esq: false, dir: true });
-  const [sobId, setSobId] = useState(tab);               // item que está sob a bolha (ele aparece em destaque dentro da lupa)
+  const [sobId, setSobId] = useState(tab);               // item que está sob a bolha (a cor de destaque vai para o item de verdade: nada é desenhado duas vezes)
   const [arrastando, setArrastando] = useState(false);
   const [compacta, setCompacta] = useState(false);       // rolou a página para baixo: a barra vira UM botão redondo com o ícone da aba atual
   useEffect(() => { const n = navCheiaRef.current; if (!n) return; if (compacta) n.setAttribute('inert', ''); else n.removeAttribute('inert'); }, [compacta]);
@@ -9710,7 +9712,7 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
   const reduzido = () => { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } };
   const medir = () => { const el = ref.current; if (el) setBorda({ esq: el.scrollLeft > 4, dir: el.scrollLeft < el.scrollWidth - el.clientWidth - 4 }); };
   const xDoItem = (i) => NAV_PAD + i * f.current.W + (f.current.W - f.current.BW) / 2;     // borda esquerda da bolha quando ela está sobre o item i
-  const pinta = () => { const s = f.current; const b = bolhaRef.current, c = cloneRef.current; if (!b || !c) return; const d = (window.devicePixelRatio || 1), nx = Math.round(s.x * d) / d; b.style.transform = 'translate3d(' + nx + 'px,0,0) scale(' + s.s + ')'; c.style.transform = 'translate3d(' + (-nx) + 'px,0,0)'; };
+  const pinta = () => { const s = f.current; const b = bolhaRef.current; if (!b) return; const d = (window.devicePixelRatio || 1), nx = Math.round(s.x * d) / d; b.style.transform = 'translate3d(' + nx + 'px,0,0) scale(' + s.s + ')'; };
   const quadro = (t0) => {
     const s = f.current; const agora = t0 || performance.now(); const dt = Math.min(0.032, ((agora - (s.t || agora)) / 1000) || 0.016); s.t = agora;
     if (s.arrasto) {   // chegou na ponta da barra com o dedo: rola a barra junto
@@ -9817,14 +9819,11 @@ function BottomNav({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, 
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
         <div ref={ref} onScroll={medir} onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onClickCapture={(e) => { if (f.current.bloqueiaClique) { e.preventDefault(); e.stopPropagation(); } }} className="nav-scroll" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'relative', display: 'flex', overflowX: 'auto', padding: '4px ' + NAV_PAD + 'px', touchAction: 'none', overscrollBehavior: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}>
           <span ref={bolhaRef} aria-hidden="true" data-testid="nav-indicador" className="inova-bolha" data-arrastando={arrastando ? '1' : '0'} style={{ position: 'absolute', top: 4, bottom: 0, left: 0, width: BW, borderRadius: 999, overflow: 'hidden', pointerEvents: 'none', zIndex: 2, willChange: 'transform' }}>
-            <span ref={cloneRef} data-testid="nav-lupa" className="inova-bolha-lupa" style={{ position: 'absolute', left: 0, top: -4, bottom: 0, display: 'flex', padding: '4px ' + NAV_PAD + 'px', width: NAV_PAD * 2 + NAV.length * W, boxSizing: 'border-box', willChange: 'transform' }}>
-              {NAV.map(n => (<span key={n.id} style={{ ...estItem, color: sobId === n.id ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)' }}><Conteudo n={n} /></span>))}
-            </span>
           </span>
           {NAV.map(n => {
             const ativo = tab === n.id;
             return (
-              <button key={n.id} type="button" data-nav-id={n.id} aria-current={ativo ? 'page' : undefined} onClick={() => onSelect(n.id)} style={{ ...estItem, cursor: 'pointer', color: ativo ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)', zIndex: 1 }}>
+              <button key={n.id} type="button" data-nav-id={n.id} aria-current={ativo ? 'page' : undefined} onClick={() => onSelect(n.id)} style={{ ...estItem, cursor: 'pointer', color: sobId === n.id ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)', zIndex: 1 }}>
                 <Conteudo n={n} />
               </button>
             );

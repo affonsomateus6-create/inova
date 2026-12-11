@@ -39,7 +39,7 @@ const abaAtiva = (p) => p.evaluate(() => { const b = document.querySelector('[da
 const tx = (t) => { const m = /translate3d\((-?[\d.]+)px/.exec(t || ''); return m ? parseFloat(m[1]) : 0; };
 
 
-const bolha = (p) => p.evaluate(() => { const i = document.querySelector('[data-testid="nav-indicador"]'); const r = i.getBoundingClientRect(); const m = /scale\(([\d.]+)\)/.exec(i.style.transform); const l = document.querySelector('[data-testid="nav-lupa"]'); return { cx: r.left + r.width / 2, w: r.width, s: m ? parseFloat(m[1]) : 1, filtro: getComputedStyle(l).filter, arrastando: i.getAttribute('data-arrastando') }; });
+const bolha = (p) => p.evaluate(() => { const i = document.querySelector('[data-testid="nav-indicador"]'); const r = i.getBoundingClientRect(); const m = /scale\(([\d.]+)\)/.exec(i.style.transform); const l = document.querySelector('[data-testid="nav-lupa"]'); return { cx: r.left + r.width / 2, w: r.width, s: m ? parseFloat(m[1]) : 1, filtro: (l ? getComputedStyle(l).filter : 'none'), arrastando: i.getAttribute('data-arrastando') }; });
 const centroItem = (p, id) => p.evaluate((id) => { const b = document.querySelector('[data-nav-id="' + id + '"]'); const r = b.getBoundingClientRect(); return r.left + r.width / 2; }, id);
 (async () => {
   await new Promise((r) => srv.listen(0, r));

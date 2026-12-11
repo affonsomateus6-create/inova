@@ -35,7 +35,7 @@ const abaAtiva = (p) => p.evaluate(() => { const b = document.querySelector('[da
 const tx = (t) => { const m = /translate3d\((-?[\d.]+)px/.exec(t || ''); return m ? parseFloat(m[1]) : 0; };
 
 
-const bolha = (p) => p.evaluate(() => { const i = document.querySelector('[data-testid="nav-indicador"]'); const r = i.getBoundingClientRect(); const m = /scale\(([\d.]+)\)/.exec(i.style.transform); const l = document.querySelector('[data-testid="nav-lupa"]'); return { cx: r.left + r.width / 2, w: r.width, s: m ? parseFloat(m[1]) : 1, filtro: getComputedStyle(l).filter, arrastando: i.getAttribute('data-arrastando') }; });
+const bolha = (p) => p.evaluate(() => { const i = document.querySelector('[data-testid="nav-indicador"]'); const r = i.getBoundingClientRect(); const m = /scale\(([\d.]+)\)/.exec(i.style.transform); const l = document.querySelector('[data-testid="nav-lupa"]'); return { cx: r.left + r.width / 2, w: r.width, s: m ? parseFloat(m[1]) : 1, filtro: (l ? getComputedStyle(l).filter : 'none'), arrastando: i.getAttribute('data-arrastando') }; });
 const centroItem = (p, id) => p.evaluate((id) => { const b = document.querySelector('[data-nav-id="' + id + '"]'); const r = b.getBoundingClientRect(); return r.left + r.width / 2; }, id);
 (async () => {
   const browser = await chromium.launch(); const A = 'vidro@teste.com';
@@ -45,6 +45,9 @@ const centroItem = (p, id) => p.evaluate((id) => { const b = document.querySelec
   // ---- visual da barra
   const est = await p1.evaluate(() => { const n = document.querySelector('[data-testid="menu-inferior"]'); const c = getComputedStyle(n); const r = n.getBoundingClientRect(); return { raio: c.borderTopLeftRadius, blur: c.backdropFilter || c.webkitBackdropFilter, esq: r.left, dir: window.innerWidth - r.right, base: window.innerHeight - r.bottom, bg: c.backgroundColor }; });
   check(parseFloat(est.raio) >= 30 && /blur\(24px\)/.test(est.blur) && /saturate\(1\.8\)|saturate\(180%\)/.test(est.blur), 'barra: pílula de vidro (blur 24px + saturate 180%)', J(est));
+  const nitido = await p1.evaluate(() => { const b = document.querySelector('[data-testid="abrir-caixa-leitor"]'); const c = b && getComputedStyle(b); const ic = document.querySelector('.inova-vidro-grupo svg'); return { sombraTexto: c && c.textShadow, opac: c && c.opacity, filtroIcone: ic && getComputedStyle(ic).filter, itens: document.querySelectorAll('[data-testid="menu-inferior"] [data-nav-id="dashboard"]').length, textosAba: [...document.querySelectorAll('[data-testid="menu-inferior"] .nav-rotulo')].filter((e) => e.textContent === 'Início').length }; });
+  check(nitido.sombraTexto === 'none' && nitido.filtroIcone === 'none' && parseFloat(nitido.opac) >= 0.75, 'vidro nítido: botões de vidro sem sombra no texto, sem filtro nos ícones e botão desativado legível (opacidade >= 0,75)', J(nitido));
+  check(nitido.textosAba === 1, 'barra: o nome da aba aparece UMA vez (sem cópia deslocada, que deixava o texto empastado)', J(nitido));
   check(est.esq >= 15.5 && est.dir >= 15.5 && est.base >= 15.5, 'barra: flutuante, afastada ~16px das bordas e do fundo', J(est));
   const folgas = await p1.evaluate(() => { const r = [...document.querySelectorAll('[data-testid="menu-inferior"] [data-nav-id] .nav-rotulo')].map((e) => { const b = e.getBoundingClientRect(); const t = document.createRange(); t.selectNodeContents(e); const c = t.getBoundingClientRect(); return { l: c.left, r: c.right }; }); return r.slice(1).map((x, i) => Math.round(x.l - r[i].r)); });
   check(folgas.length >= 3 && folgas.every((g) => g >= 8), 'barra: os nomes das abas (ex.: Orçamentos / Investimentos) têm pelo menos 8px de espaço entre si, sem grudar', J(folgas));

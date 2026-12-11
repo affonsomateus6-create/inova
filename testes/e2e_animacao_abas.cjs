@@ -78,7 +78,7 @@ const tx = (t) => { const m = /translate3d\((-?[\d.]+)px/.exec(t || ''); return 
   // ============ 4) INDICADOR QUE DESLIZA NO MENU ============
   const medidaInd = () => p1.evaluate(() => { const i = document.querySelector('[data-testid="nav-indicador"]'); const b = document.querySelector('[data-nav-id][aria-current="page"]'); const ri = i.getBoundingClientRect(), rb = b.getBoundingClientRect(); return { n: document.querySelectorAll('[data-testid="nav-indicador"]').length, cx: ri.left + ri.width / 2, esperadoCx: rb.left + rb.width / 2, id: b.getAttribute('data-nav-id'), lupa: document.querySelectorAll('[data-testid="nav-lupa"]').length }; });
   const i0 = await medidaInd();
-  check(i0.n === 1 && i0.lupa === 1 && Math.abs(i0.cx - i0.esperadoCx) < 2, 'menu: existe UMA bolha de vidro e ela está sobre o item ativo', J(i0));
+  check(i0.n === 1 && i0.lupa === 0 && Math.abs(i0.cx - i0.esperadoCx) < 2, 'menu: existe UMA bolha de vidro, sobre o item ativo, sem cópia do texto dentro dela (nada desenhado duas vezes)', J(i0));
   await p1.locator('[data-nav-id="produtos"]').click(); await espera(p1, 1000); const i1 = await medidaInd();
   check(i1.id === 'produtos' && i1.cx > i0.cx && Math.abs(i1.cx - i1.esperadoCx) < 2, 'menu: ao trocar de aba a bolha desliza (mola) e encaixa no novo item', J({ de: i0.cx, para: i1.cx, esperado: i1.esperadoCx }));
   await p1.locator('[data-nav-id="dashboard"]').click(); await espera(p1, 800);

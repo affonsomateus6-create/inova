@@ -17,6 +17,7 @@ import Carregando from "./Carregando.jsx";
 import TelaContaSalva from "./TelaContaSalva.jsx";
 import { lerContaSalva, lembrarConta, removerContaSalva, desativarPasskey } from "./passkey";
 import { loginFrescoRecente } from "./biometria";
+import { enviarBoasVindas } from "./emailService";
 
 const nuvem = { salvarPerfil, carregarPerfil, salvarOnboarding, carregarOnboarding };
 const PAUSA_VERIFICAR_MS = 60000;   // enquanto o app está aberto, confere o prazo a cada 1 min (o teste pode acabar com o app aberto)
@@ -91,6 +92,7 @@ export default function AuthHost() {
         if (user) {
           // TESTE GRÁTIS / ASSINATURA: antes de baixar qualquer dado, o banco diz se a conta pode usar o app.
           acesso = await obterAcesso(user.uid);
+          enviarBoasVindas(user.uid);                                       // e-mail de boas-vindas (Resend): só conta nova, uma vez, e sem esperar nem atrapalhar a entrada
           if (!acesso.liberado) {
             if (!vivo || atual.current.chave !== chave) return;
             // Cadastro novo: guarda já o perfil (nome, negócio) para não se perder enquanto a pessoa decide. O resto espera o teste começar.

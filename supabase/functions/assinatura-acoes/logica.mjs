@@ -144,6 +144,11 @@ export function calcularAcesso(assinaturas, cfg, agora) {
 }
 
 // ---------- 5) A DECISÃO (pura): dado o evento e o estado atual, o que gravar ----------
+// Trava de valor (auditoria de segurança): pagamento "aprovado" com valor muito abaixo do preço do plano NÃO libera acesso sozinho.
+// Abaixo de 50% do preço cadastrado => fica só registrado + alerta "valor_abaixo_do_plano" para o administrador conferir (cupom de 100%, erro de oferta ou fraude).
+// Diferenças menores (cupom parcial, promoção) continuam liberando e gerando só o alerta "valor_divergente".
+export const FRACAO_MINIMA_DO_PLANO = 0.5;
+export const valorAbaixoDoPlano = (plano, ev) => !!(plano && plano.valor_centavos && Number.isFinite(ev.valorCentavos) && ev.valorCentavos < plano.valor_centavos * FRACAO_MINIMA_DO_PLANO);
 const proximaValida = (iso, agora, minimo) => !!iso && Date.parse(iso) > Date.parse(minimo || agora) && Date.parse(iso) < Date.parse(agora) + 400 * 86400e3;
 
 export function decidir({ ev, userId, plano, atual, pedidoPago, checkout, origemPerfil, vigentes = [], agora }) {
@@ -176,6 +181,7 @@ export function decidir({ ev, userId, plano, atual, pedidoPago, checkout, origem
     case 'purchase_approved': {
       if (ev.statusPedido && !['paid', 'approved', 'aprovado', 'pago'].includes(String(ev.statusPedido).toLowerCase())) { out.alertas.push('status_do_pedido_inesperado'); return fim('registrado', 'pedido_nao_pago'); }
       if (!plano) { out.alertas.push('oferta_desconhecida'); return fim('oferta_desconhecida', 'oferta_sem_plano'); }
+      if (valorAbaixoDoPlano(plano, ev)) { out.alertas.push('valor_abaixo_do_plano'); return fim('registrado', 'valor_abaixo_do_plano'); }
       if (atual && (atual.cakto_assinatura_id ? atual.cakto_assinatura_id === ev.assinaturaId : true)) {
         if (ev.pedidoId && (atual.cakto_pedido_id === ev.pedidoId || atual.cakto_ultimo_pedido_id === ev.pedidoId) && pedidoPago) return fim('registrado', 'pedido_ja_aplicado');
         return renovar('renovacao_via_compra');
@@ -206,6 +212,7 @@ export function decidir({ ev, userId, plano, atual, pedidoPago, checkout, origem
     }
     case 'purchase_refused': { out.pagamento = pag('recusado', { assinatura_id: null }); return fim('registrado', 'compra_recusada'); }
     case 'subscription_renewed': {
+      if (valorAbaixoDoPlano(plano, ev)) { out.alertas.push('valor_abaixo_do_plano'); return fim('registrado', 'valor_abaixo_do_plano'); }
       if (!atual) {
         if (!plano) { out.alertas.push('oferta_desconhecida'); return fim('oferta_desconhecida', 'oferta_sem_plano'); }
         const ate = proximaValida(ev.proximaCobranca, agora) ? ev.proximaCobranca : somarMeses(agora, mesesDe(plano.ciclo));

@@ -145,3 +145,25 @@ entradas, aviso se a trava de senha por conta ainda não foi ligada e a lista do
 `supabase/backups/antes-da-0019.json` (cópia da configuração anterior), `supabase/tests/seguranca_real.sql`,
 `src/authService.js`, `src/AssinaturaUI.jsx` (aba Segurança), `vercel.json`, `supabase/functions/cakto-webhook/index.ts`,
 testes em `testes/` (`unit_seguranca.mjs`, `e2e_conta.cjs`, `e2e_csp.cjs`, `unit_edge_webhook_wrapper.mjs`).
+
+---
+
+## 9. Auditoria completa de 12/12/2026 (resumo)
+
+**Achados e correções**
+| # | Achado | Gravidade | Situação |
+|---|---|---|---|
+| A1 | Webhook autêntico com valor MUITO abaixo do plano (R$ 0, R$ 1) liberava acesso e só gerava alerta | Alta | Corrigido — abaixo de 50% do preço do plano fica `registrado` + alerta `valor_abaixo_do_plano` (compra e renovação). Funções `cakto-webhook` v4 e `assinatura-acoes` v8 publicadas |
+| A2 | `pagamentos_pendentes` com INSERT/UPDATE/DELETE concedidos a `authenticated` (o RLS barrava, mas era permissão a mais) | Média | Corrigido — migração `0029` (backup antes em `backup_seg_20261212`) |
+| A3 | Funções `abacatepay-*` antigas ainda no ar (webhook sem JWT) | Média | Neutralizadas — respondem 410. Para apagar de vez: painel Supabase → Edge Functions |
+| A4 | Hook de verificação de senha parece NÃO estar ligado (`login_tentativas` vazia) | Alta | **Manual** — §7 item 1 |
+| A5 | Proteção contra senha vazada desligada | Média | **Manual** — §7 item 2 (plano Pro) |
+
+**Testes de ataque (contas fictícias, tudo desfeito com ROLLBACK)** — 25/25 bloqueados: escalar plano/validade/teste no próprio perfil, trocar `user_id`,
+virar admin, ler `admins`, executar RPCs de admin, gravar/ler/alterar/apagar dados de outra conta, criar assinatura/pagamento, chamar `cakto_aplicar`,
+`cakto_recalcular_acesso`, `inova_registrar_evento`, ler `cakto_eventos`, mexer em `perfis.dados`, acesso anônimo a tabelas e RPCs.
+Webhook: 85 verificações em `testes/unit_assinaturas.mjs` (inclui R$ 0 e R$ 1 sem liberar).
+
+**Riscos que continuam:** cupons e limites de uso ficam na Cakto (o INOVA não tem sistema de cupom); a Edge Function `passkey` é pública
+(necessário para login) e cria um desafio por chamada — vale um limite no Firewall da Vercel/Supabase; CSP ainda permite `style-src 'unsafe-inline'`;
+sem MFA obrigatório para administrador (ainda não existe nenhum admin cadastrado); chaves/senhas coladas em chat devem ser trocadas.

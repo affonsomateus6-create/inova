@@ -119,14 +119,22 @@ check(somarMeses('2026-01-31T10:00:00.000Z', 1) === '2026-02-28T10:00:00.000Z' &
 
 // ===== 5) Oferta desconhecida / valor divergente =====
 {
-  const m = mundo(); const r = await enviar(m, 'purchase_approved', { oferta: 'OUTRA-COISA', assinatura: 'S-O' });
+  const m = mundo(); const r = await enviar(m, 'purchase_approved', { oferta: 'OUTRA-COISA', assinatura: 'S-O', valor: 137 });
   check(acesso(m, 'uA') === 'sem_teste' && m.w.assinaturas.length === 0 && Object.values(m.w.eventos)[0].resultado === 'oferta_desconhecida', 'oferta que não está cadastrada NUNCA libera acesso');
   m.w.planos.find((x) => x.plano === 'avancado').ofertas.push('OUTRA-COISA');                      // admin cadastra a oferta e reprocessa
   const ev = Object.values(m.w.eventos)[0].ev; const { processarEvento } = await import('../supabase/functions/cakto-webhook/logica.mjs');
   const r2 = await processarEvento({ ev, repo: m.repo, agora: m.w.agora });
   check(r2.resultado === 'aplicado' && m.w.perfis.uA.plano === 'avancado', 'depois de cadastrar a oferta, o evento guardado é reprocessado e libera');
-  const m2 = mundo(); await enviar(m2, 'purchase_approved', { valor: 1, assinatura: 'S-V' });
-  check(acesso(m2, 'uA') === 'assinante' && Object.values(m2.w.eventos)[0].alertas.includes('valor_divergente'), 'valor diferente do plano: libera, mas gera alerta para o administrador');
+  const m2 = mundo(); await enviar(m2, 'purchase_approved', { valor: 40, assinatura: 'S-V' });
+  check(acesso(m2, 'uA') === 'assinante' && Object.values(m2.w.eventos)[0].alertas.includes('valor_divergente'), 'valor um pouco diferente do plano (cupom parcial): libera, mas gera alerta para o administrador');
+  // AUDITORIA: valor muito abaixo do preço (R$ 1, R$ 0) NÃO libera acesso, mesmo com webhook autêntico
+  for (const [v, nome] of [[1, 'R$ 1'], [0, 'R$ 0']]) {
+    const mz = mundo(); const rz = await enviar(mz, 'purchase_approved', { valor: v, assinatura: 'S-Z' + v });
+    const evz = Object.values(mz.w.eventos)[0];
+    check(rz.corpo.resultado === 'registrado' && rz.corpo.motivo === 'valor_abaixo_do_plano' && acesso(mz, 'uA') === 'sem_teste' && mz.w.assinaturas.length === 0 && evz.alertas.includes('valor_abaixo_do_plano'), `pagamento aprovado de ${nome} (muito abaixo do plano) NÃO libera acesso e avisa o administrador`);
+  }
+  const mw = mundo(); await enviar(mw, 'purchase_approved', { assinatura: 'S-OK' });
+  check(acesso(mw, 'uA') === 'assinante' && !Object.values(mw.w.eventos)[0].alertas.includes('valor_abaixo_do_plano'), 'valor igual ao do plano continua liberando normalmente');
   const m3 = mundo(); await enviar(m3, 'purchase_approved', { status: 'waiting_payment', assinatura: 'S-W2' });
   check(acesso(m3, 'uA') === 'sem_teste', 'pedido que não está "pago" não libera');
   check(resolverPlano(PLANOS, { ofertaId: 'wizg3pv' })?.plano === 'inicial' && resolverPlano(PLANOS, { ofertaId: '39gcapd_999' })?.plano === 'avancado' && resolverPlano(PLANOS, { ofertaId: 'xxxx' }) === null, 'reconhece a oferta com ou sem sufixo numérico do link');
@@ -297,7 +305,7 @@ check(somarMeses('2026-01-31T10:00:00.000Z', 1) === '2026-02-28T10:00:00.000Z' &
   const ac2 = calcularAcesso([{ plano: 'avancado', status: 'cancelada', acesso_ate: somarMeses(agoraX, -1) }, { plano: 'medio', status: 'ativa', acesso_ate: somarMeses(agoraX, 5) }], {}, agoraX);
   check(ac2.plano === 'medio' && ac2.liberado, 'se o plano mais alto já acabou, vale o que ainda está em curso');
   // valor errado para o ciclo gera alerta (não bloqueia)
-  const m4 = mundo(); const r4 = await enviar(m4, 'purchase_approved', { pedido: 'D1', assinatura: 'SUB-D1', oferta: 'anuinicial', valor: 47, email: 'maria@exemplo.com' });
+  const m4 = mundo(); const r4 = await enviar(m4, 'purchase_approved', { pedido: 'D1', assinatura: 'SUB-D1', oferta: 'anuinicial', valor: 300, email: 'maria@exemplo.com' });
   check(r4.corpo.resultado === 'aplicado' && (Object.values(m4.w.eventos).at(-1).alertas || []).includes('valor_divergente'), 'valor diferente do ciclo anual: libera mas avisa "valor_divergente"');
 }
 

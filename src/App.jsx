@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import Carregando from './Carregando.jsx';
 import { createPortal } from 'react-dom';
-import { Users, ShoppingCart, Package, LayoutDashboard, Wallet, Plus, X, Search, Phone, MapPin, ArrowLeft, TrendingUp, TrendingDown, AlertCircle, Trash2, Edit2, MessageCircle, Send, CreditCard, Check, Bell, Settings, LogOut, ChevronDown, Tag, Printer, Receipt, Truck, Briefcase, Sun, Moon, Monitor, Lock, Unlock, Eye, EyeOff, Archive, Upload, Download, FileText, RotateCcw, Calculator, Bot, ChevronRight, QrCode, Palette, ShieldCheck, Store, UserCog, Menu } from 'lucide-react';
+import { Sparkles, Users, ShoppingCart, Package, LayoutDashboard, Wallet, Plus, X, Search, Phone, MapPin, ArrowLeft, TrendingUp, TrendingDown, AlertCircle, Trash2, Edit2, MessageCircle, Send, CreditCard, Check, Bell, Settings, LogOut, ChevronDown, Tag, Printer, Receipt, Truck, Briefcase, Sun, Moon, Monitor, Lock, Unlock, Eye, EyeOff, Archive, Upload, Download, FileText, RotateCcw, Calculator, Bot, ChevronRight, QrCode, Palette, ShieldCheck, Store, UserCog, Menu } from 'lucide-react';
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid, Cell } from 'recharts';
 import * as GL from './gestaoLoja.js';
 import { limparEmpresa as O_limparEmpresa } from './orcamentos.js';
@@ -19,6 +19,7 @@ import { resumoBoletos } from './boleto.js';
 import * as PCAMPOS from './produtoCampos.js';
 import { I18N_BOLETOS_PRODUTOS } from './i18nBoletosProdutos.js';
 import { prepararFoto } from './imagemProduto.js';
+import { gerarFotoProfissional, reduzirParaProduto, adivinharModo, mensagemDeErro } from './fotoProfissional.js';
 import { usarKitAssinatura, MeuPlanoSb, AdminAssinaturas, TelaPlanosSb } from './AssinaturaUI.jsx';
 import { souAdmin } from './assinaturaService.js';
 import { acessoAtual, recursoLiberado, planoLimitado, conferirLimite, contarVendasDoMes, planoMinimoDoRecurso, NOME_PLANO } from './planoRecursos.js';
@@ -2279,6 +2280,20 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
   // Foto com fundo branco: `orig` guarda a foto escolhida (para refazer ao trocar a força); `foto` do formulário é só o resultado final (quadrado branco).
   const [orig, setOrig] = useState(null); const [modoImg, setModoImg] = useState('fundo'); const [forca, setForca] = useState('medio'); const [infoImg, setInfoImg] = useState(null); const [ocupadoImg, setOcupadoImg] = useState(false);
   const idImg = useRef(0);
+  // Foto profissional (IA): gera o produto isolado em fundo branco (roupa: no cabide). A conferência de login, plano e limite diário é no servidor.
+  const [fp, setFp] = useState({ aberto: false, modo: 'objeto', estado: 'idle', img: null, erro: null, info: null, variacao: 0 }); const [fpOriginal, setFpOriginal] = useState(false); const idFp = useRef(0);
+  const fonteFp = orig || form.foto;
+  const abrirFp = () => setFp({ aberto: true, modo: adivinharModo(form), estado: 'idle', img: null, erro: null, info: null, variacao: 0 });
+  const fecharFp = () => { idFp.current++; setFpOriginal(false); setFp(x => ({ ...x, aberto: false, estado: 'idle', img: null, erro: null })); };
+  async function gerarFp(modo, variacao) {
+    if (!fonteFp) return; const meu = ++idFp.current; setFp(x => ({ ...x, modo, variacao, estado: 'gerando', erro: null }));
+    const r = await gerarFotoProfissional(fonteFp, { modo, variacao }); if (meu !== idFp.current) return;
+    if (r.ok) setFp(x => ({ ...x, estado: 'pronto', img: r.imagem, info: { restantes: r.restantes, limite: r.limite } })); else setFp(x => ({ ...x, estado: 'erro', erro: mensagemDeErro(r.erro, { limite: r.limite }) }));
+  }
+  async function usarFp() {
+    const d = await reduzirParaProduto(fp.img); if (!d) { setFp(x => ({ ...x, estado: 'erro', erro: mensagemDeErro('ia_falhou') })); return; }
+    idImg.current++; setForm(x => ({ ...x, foto: d })); setOrig(null); setInfoImg({ modo: 'ia' }); setOcupadoImg(false); fecharFp();
+  }
   async function aplicarImagem(origem, modo, f) {
     const meu = ++idImg.current; setOcupadoImg(true);
     try { const r = await prepararFoto(origem, { modo, forca: f }); if (meu !== idImg.current) return; setForm(x => ({ ...x, foto: r.foto })); setInfoImg(r); }
@@ -2295,6 +2310,7 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
   const usarFotoAtual = () => { setOrig(form.foto); setModoImg('fundo'); aplicarImagem(form.foto, 'fundo', forca); };
   const MSG_IMG = () => {
     if (!infoImg) return null; const m = infoImg.motivo;
+    if (infoImg.modo === 'ia') return [T('Foto profissional aplicada. Confira se a cor e os detalhes ficaram iguais ao produto real.'), 'ok'];
     if (infoImg.modo === 'erro') return [T('Não consegui preparar essa imagem. Tente outra foto.'), 'erro'];
     if (infoImg.modo === 'recortada') return [T('Fundo removido e produto centralizado em fundo branco. Se sobrou pedaço do fundo ou cortou o produto, mude a força.'), 'ok'];
     if (m === 'original') return [T('Foto inteira, centralizada em um quadrado branco.'), 'ok'];
@@ -2325,6 +2341,46 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
             <button type="button" data-testid="produto-modo-fundo" aria-pressed={modoImg === 'fundo'} style={chipImg(modoImg === 'fundo')} onClick={() => trocarModo('fundo')}>{T('Fundo branco')}</button>
             <button type="button" data-testid="produto-modo-original" aria-pressed={modoImg === 'original'} style={chipImg(modoImg === 'original')} onClick={() => trocarModo('original')}>{T('Foto inteira')}</button>
             {modoImg === 'fundo' && <><span style={{ fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)', marginLeft: 6 }}>{T('Força:')}</span>{[['suave', T('Suave')], ['medio', T('Média')], ['forte', T('Forte')]].map(([id, rot]) => <button key={id} type="button" data-testid={'produto-forca-' + id} aria-pressed={forca === id} style={chipImg(forca === id)} onClick={() => trocarForca(id)}>{rot}</button>)}</>}
+          </div>
+        )}
+        {fonteFp && !ocupadoImg && !fp.aberto && (
+          <button type="button" data-testid="produto-fp-abrir" onClick={abrirFp} style={{ ...btnGhost, marginTop: 10, padding: '10px 14px', display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: PURPLE, color: PURPLE_TEXT, fontWeight: 700 }}><Sparkles size={15} />{T('Foto profissional')}</button>
+        )}
+        {fp.aberto && (
+          <div data-testid="produto-fp-painel" style={{ marginTop: 10, borderRadius: 14, padding: 12, background: 'var(--k-f6f5fc-bg,#F6F5FC)', border: '1px solid var(--k-e4e1f0-line,#E4E1F0)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <div style={{ fontWeight: 800, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}><Sparkles size={15} color={PURPLE_TEXT} />{T('Foto profissional')}</div>
+              <button type="button" data-testid="produto-fp-fechar" aria-label={T('Fechar')} onClick={fecharFp} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4, color: 'var(--k-8a84a0-text,#8A84A0)' }}><X size={16} /></button>
+            </div>
+            <div style={{ fontSize: 12, lineHeight: 1.45, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 4 }}>{T('A inteligência artificial tira o produto do fundo da foto e deixa em fundo branco, como foto de loja.')}</div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+              {[['roupa', T('Roupa (cabide)')], ['objeto', T('Outro produto')]].map(([id, rot]) => <button key={id} type="button" data-testid={`produto-fp-modo-${id}`} aria-pressed={fp.modo === id} disabled={fp.estado === 'gerando'} style={chipImg(fp.modo === id)} onClick={() => setFp(x => ({ ...x, modo: id }))}>{rot}</button>)}
+            </div>
+            {(fp.estado === 'idle' || fp.estado === 'erro') && <button type="button" data-testid="produto-fp-gerar" style={{ ...btnPrimary, marginTop: 10, width: '100%' }} onClick={() => gerarFp(fp.modo, fp.variacao)}>{fp.estado === 'erro' ? T('Tentar de novo') : T('Criar foto profissional')}</button>}
+            {fp.estado === 'erro' && fp.erro && <div data-testid="produto-fp-erro" role="alert" style={{ marginTop: 8, fontSize: 12, lineHeight: 1.45, fontWeight: 600, color: 'var(--k-b0472d-text,#B0472D)' }}>{T(fp.erro)}</div>}
+            {fp.estado === 'gerando' && (
+              <div data-testid="produto-fp-gerando" style={{ marginTop: 10, textAlign: 'center' }}>
+                <div style={{ width: 'min(200px,100%)', aspectRatio: '1 / 1', margin: '0 auto', borderRadius: 14, background: '#fff', border: '1px solid var(--k-e4e1f0-line,#E4E1F0)', overflow: 'hidden', opacity: 0.55 }}><img src={fonteFp} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
+                <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 8 }}>{T('Criando a foto profissional…')}</div>
+                <div style={{ fontSize: 11.5, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 2 }}>{T('Pode levar até 30 segundos.')}</div>
+              </div>
+            )}
+            {fp.estado === 'pronto' && fp.img && (
+              <div data-testid="produto-fp-resultado" style={{ marginTop: 10 }}>
+                <div data-testid="produto-fp-preview" role="img" aria-label={T('Foto profissional do produto')} onContextMenu={e => e.preventDefault()}
+                  onPointerDown={() => setFpOriginal(true)} onPointerUp={() => setFpOriginal(false)} onPointerLeave={() => setFpOriginal(false)} onPointerCancel={() => setFpOriginal(false)}
+                  style={{ width: 'min(260px,100%)', aspectRatio: '1 / 1', margin: '0 auto', borderRadius: 14, background: '#FFFFFF', border: '1px solid var(--k-e4e1f0-line,#E4E1F0)', position: 'relative', overflow: 'hidden', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', cursor: 'pointer' }}>
+                  <img data-testid="produto-fp-imagem" data-mostrando={fpOriginal ? 'original' : 'depois'} src={fpOriginal ? fonteFp : fp.img} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none' }} />
+                  <span style={{ position: 'absolute', top: 8, left: 8, background: fpOriginal ? 'rgba(20,16,40,.72)' : PURPLE, color: '#fff', fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '3px 10px' }}>{fpOriginal ? T('Original') : T('Depois')}</span>
+                </div>
+                <div style={{ fontSize: 11.5, textAlign: 'center', color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 6 }}>{T('Segure a imagem para ver o original')}</div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                  <button type="button" data-testid="produto-fp-usar" style={{ ...btnPrimary, flex: '2 1 150px' }} onClick={usarFp}>{T('Usar no produto')}</button>
+                  <button type="button" data-testid="produto-fp-outra" style={{ ...btnGhost, flex: '1 1 110px', padding: '10px 14px' }} onClick={() => gerarFp(fp.modo, (fp.variacao + 1) % 10)}>{T('Gerar outra')}</button>
+                </div>
+              </div>
+            )}
+            <div style={{ fontSize: 11, lineHeight: 1.45, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 10 }}>{T('Imagem feita por IA: confira se a cor, a estampa e os detalhes ficaram iguais ao produto real.')}{fp.info && fp.info.restantes !== undefined && <> {T('Você ainda pode gerar {0} foto(s) hoje.', [fp.info.restantes])}</>}</div>
           </div>
         )}
         {ocupadoImg && <div style={{ fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 8 }}>{T('Preparando a imagem…')}</div>}

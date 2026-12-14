@@ -218,11 +218,37 @@ function criarServidor() {
     const permitidas = S.config.passkeyOrigens || [origem];
     return { data: await L[nomeFn]({ repo, usuario, origem, origensPermitidas: permitidas, agora: Date.now(), p: body, id: body.id }), error: null };
   }
+  // ---- Edge Function "foto-produto": roda o CÓDIGO REAL (supabase/functions/foto-produto/logica.mjs) com o modelo de imagem SIMULADO (devolve um PNG branco com um "produto" roxo)
+  // e a reserva diária em memória (o banco real faz o mesmo em inova_foto_ia_reservar). S.fotoIA = { plano, limite, falhar, atrasoMs, usos, chamadas }.
+  const FOTO = { plano: 'avancado', limite: null, falhar: null, atrasoMs: 400, usos: new Map(), chamadas: [] };
+  S.fotoIA = FOTO;
+  function pngSimulado(W, H) {
+    const { deflateSync } = require('zlib'); const tabela = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+    const crc = (b) => { let c = 0xffffffff; for (const x of b) c = tabela[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+    const parte = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+    const ih = Buffer.alloc(13); ih.writeUInt32BE(W, 0); ih.writeUInt32BE(H, 4); ih[8] = 8; ih[9] = 2; const raw = Buffer.alloc((W * 3 + 1) * H, 255);
+    for (let y = 0; y < H; y++) { raw[y * (W * 3 + 1)] = 0; for (let x = 0; x < W; x++) { const i = y * (W * 3 + 1) + 1 + x * 3; const dentro = x > W * 0.3 && x < W * 0.7 && y > H * 0.25 && y < H * 0.75; raw[i] = dentro ? 120 + (x % 7) : 255; raw[i + 1] = dentro ? 20 + (y % 5) : 255; raw[i + 2] = dentro ? 140 : 255; } }
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), parte('IHDR', ih), parte('IDAT', deflateSync(raw)), parte('IEND', Buffer.alloc(0))]).toString('base64');
+  }
+  async function fotoProdutoFn(uid, body) {
+    const L = await import(require('url').pathToFileURL(require('path').join(__dirname, '..', '..', 'supabase', 'functions', 'foto-produto', 'logica.mjs')).href);
+    const v = L.validarPedido(body); if (!v.ok) return { data: { ok: false, erro: v.erro }, error: null };
+    if (FOTO.falhar) return { data: { ok: false, erro: FOTO.falhar }, error: null };
+    const limite = FOTO.limite ?? L.limiteDoPlano(FOTO.plano); const usadas = FOTO.usos.get(uid) || 0;
+    if (usadas >= limite) return { data: { ok: false, erro: 'limite_diario', limite }, error: null };
+    FOTO.usos.set(uid, usadas + 1);
+    const corpo = L.montarCorpoModelo({ prompt: L.montarPrompt(v), mime: v.imagem.mime, base64: v.imagem.base64 });
+    FOTO.chamadas.push({ uid, modo: v.modo, variacao: v.variacao, prompt: corpo.contents[0].parts[0].text, bytes: v.imagem.bytes });
+    await new Promise((r) => setTimeout(r, FOTO.atrasoMs));
+    const img = L.extrairImagem({ candidates: [{ content: { parts: [{ text: 'ok' }, { inlineData: { mimeType: 'image/png', data: pngSimulado(240, 240) } }] } }] });
+    return { data: { ok: true, imagem: `data:${img.mime};base64,${img.base64}`, restantes: Math.max(0, limite - usadas - 1), limite }, error: null };
+  }
   async function funcao(token, nome, body, origem) {
     if (nome === 'passkey') return passkeyFn(token, body, origem);
     if (S.config.offline) throw rede();
     const uid = uidDoToken(token); if (!uid) return { data: null, error: { message: 'Invalid JWT', status: 401 } };
     if (nome === 'assinatura-acoes' && S.mundo) { if (S.config.funcaoFora) return { data: null, error: { message: 'Function not found', status: 404 } }; return { data: await S.mundo.funcao(uid, body || {}), error: null }; }
+    if (nome === 'foto-produto') return fotoProdutoFn(uid, body);
     if (nome !== 'whatsapp-enviar' || WA.naoImplantada) return { data: null, error: { message: 'Function not found', status: 404 } };
     const L = await import(require('url').pathToFileURL(require('path').join(__dirname, '..', '..', 'supabase', 'functions', 'whatsapp-enviar', 'logica.mjs')).href);
     const db = {

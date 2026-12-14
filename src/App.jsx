@@ -19,7 +19,7 @@ import { resumoBoletos } from './boleto.js';
 import * as PCAMPOS from './produtoCampos.js';
 import { I18N_BOLETOS_PRODUTOS } from './i18nBoletosProdutos.js';
 import { prepararFoto } from './imagemProduto.js';
-import { gerarFotoProfissional, reduzirParaProduto, adivinharModo, mensagemDeErro } from './fotoProfissional.js';
+import { gerarFotoProfissional, reduzirParaProduto, adivinharCategoria, estiloPadraoDaCategoria, estilosDaCategoria, CATEGORIAS_FP, ESTILOS_FP, mensagemDeErro } from './fotoProfissional.js';
 import { usarKitAssinatura, MeuPlanoSb, AdminAssinaturas, TelaPlanosSb } from './AssinaturaUI.jsx';
 import { souAdmin } from './assinaturaService.js';
 import { acessoAtual, recursoLiberado, planoLimitado, conferirLimite, contarVendasDoMes, planoMinimoDoRecurso, NOME_PLANO } from './planoRecursos.js';
@@ -2281,13 +2281,13 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
   const [orig, setOrig] = useState(null); const [modoImg, setModoImg] = useState('fundo'); const [forca, setForca] = useState('medio'); const [infoImg, setInfoImg] = useState(null); const [ocupadoImg, setOcupadoImg] = useState(false);
   const idImg = useRef(0);
   // Foto profissional (IA): gera o produto isolado em fundo branco (roupa: no cabide). A conferência de login, plano e limite diário é no servidor.
-  const [fp, setFp] = useState({ aberto: false, modo: 'objeto', estado: 'idle', img: null, erro: null, info: null, variacao: 0 }); const [fpOriginal, setFpOriginal] = useState(false); const idFp = useRef(0);
+  const [fp, setFp] = useState({ aberto: false, cat: 'geral', estilo: 'branco', estado: 'idle', img: null, erro: null, info: null, variacao: 0 }); const [fpOriginal, setFpOriginal] = useState(false); const idFp = useRef(0);
   const fonteFp = orig || form.foto;
-  const abrirFp = () => setFp({ aberto: true, modo: adivinharModo(form), estado: 'idle', img: null, erro: null, info: null, variacao: 0 });
+  const abrirFp = () => { const cat = adivinharCategoria(form); setFp({ aberto: true, cat, estilo: estiloPadraoDaCategoria(cat), estado: 'idle', img: null, erro: null, info: null, variacao: 0 }); };
   const fecharFp = () => { idFp.current++; setFpOriginal(false); setFp(x => ({ ...x, aberto: false, estado: 'idle', img: null, erro: null })); };
-  async function gerarFp(modo, variacao) {
-    if (!fonteFp) return; const meu = ++idFp.current; setFp(x => ({ ...x, modo, variacao, estado: 'gerando', erro: null }));
-    const r = await gerarFotoProfissional(fonteFp, { modo, variacao }); if (meu !== idFp.current) return;
+  async function gerarFp(estilo, variacao) {
+    if (!fonteFp) return; const meu = ++idFp.current; setFp(x => ({ ...x, estilo, variacao, estado: 'gerando', erro: null }));
+    const r = await gerarFotoProfissional(fonteFp, { estilo, variacao }); if (meu !== idFp.current) return;
     if (r.ok) setFp(x => ({ ...x, estado: 'pronto', img: r.imagem, info: { restantes: r.restantes, limite: r.limite } })); else setFp(x => ({ ...x, estado: 'erro', erro: mensagemDeErro(r.erro, { limite: r.limite }) }));
   }
   async function usarFp() {
@@ -2352,11 +2352,21 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
               <div style={{ fontWeight: 800, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}><Sparkles size={15} color={PURPLE_TEXT} />{T('Foto profissional')}</div>
               <button type="button" data-testid="produto-fp-fechar" aria-label={T('Fechar')} onClick={fecharFp} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4, color: 'var(--k-8a84a0-text,#8A84A0)' }}><X size={16} /></button>
             </div>
-            <div style={{ fontSize: 12, lineHeight: 1.45, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 4 }}>{T('A inteligência artificial tira o produto do fundo da foto e deixa em fundo branco, como foto de loja.')}</div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-              {[['roupa', T('Roupa (cabide)')], ['objeto', T('Outro produto')]].map(([id, rot]) => <button key={id} type="button" data-testid={`produto-fp-modo-${id}`} aria-pressed={fp.modo === id} disabled={fp.estado === 'gerando'} style={chipImg(fp.modo === id)} onClick={() => setFp(x => ({ ...x, modo: id }))}>{rot}</button>)}
+            <div style={{ fontSize: 12, lineHeight: 1.45, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 4 }}>{T('A inteligência artificial tira o produto do fundo da foto e coloca no estilo que você escolher.')}</div>
+            <div data-testid="produto-fp-categorias" style={{ display: 'flex', gap: 6, overflowX: 'auto', marginTop: 10, paddingBottom: 2, WebkitOverflowScrolling: 'touch' }}>
+              {CATEGORIAS_FP.map(c => <button key={c.id} type="button" data-testid={`produto-fp-cat-${c.id}`} aria-pressed={fp.cat === c.id} disabled={fp.estado === 'gerando'} style={{ ...chipImg(fp.cat === c.id), flex: '0 0 auto' }} onClick={() => setFp(x => ({ ...x, cat: c.id, estilo: x.cat === c.id ? x.estilo : estiloPadraoDaCategoria(c.id) }))}>{T(c.rotulo)}</button>)}
             </div>
-            {(fp.estado === 'idle' || fp.estado === 'erro') && <button type="button" data-testid="produto-fp-gerar" style={{ ...btnPrimary, marginTop: 10, width: '100%' }} onClick={() => gerarFp(fp.modo, fp.variacao)}>{fp.estado === 'erro' ? T('Tentar de novo') : T('Criar foto profissional')}</button>}
+            <div data-testid="produto-fp-estilos" role="listbox" aria-label={T('Estilo da foto')} style={{ display: 'flex', gap: 8, overflowX: 'auto', marginTop: 8, padding: '2px 2px 6px', WebkitOverflowScrolling: 'touch' }}>
+              {estilosDaCategoria(fp.cat).map(e => { const sel = fp.estilo === e.id; return (
+                <button key={e.id} type="button" role="option" aria-selected={sel} data-testid={`produto-fp-estilo-${e.id}`} disabled={fp.estado === 'gerando'} onClick={() => setFp(x => ({ ...x, estilo: e.id }))}
+                  style={{ flex: '0 0 auto', width: 84, border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', textAlign: 'center', fontFamily: 'inherit' }}>
+                  <span style={{ display: 'block', width: 84, height: 84, borderRadius: 14, background: e.fundo, border: sel ? `2px solid ${PURPLE}` : '1px solid var(--k-e4e1f0-line,#E4E1F0)', boxShadow: sel ? '0 0 0 3px rgba(124,58,237,.16)' : 'none', position: 'relative', overflow: 'hidden' }}>
+                    {sel && <span style={{ position: 'absolute', right: 5, bottom: 5, width: 18, height: 18, borderRadius: 999, background: PURPLE, color: '#fff', fontSize: 11, fontWeight: 900, lineHeight: '18px' }}>✓</span>}
+                  </span>
+                  <span style={{ display: 'block', fontSize: 11, lineHeight: 1.25, marginTop: 5, fontWeight: sel ? 800 : 600, color: sel ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)' }}>{T(e.rotulo)}</span>
+                </button>); })}
+            </div>
+            {(fp.estado === 'idle' || fp.estado === 'erro') && <button type="button" data-testid="produto-fp-gerar" style={{ ...btnPrimary, marginTop: 10, width: '100%' }} onClick={() => gerarFp(fp.estilo, fp.variacao)}>{fp.estado === 'erro' ? T('Tentar de novo') : T('Criar foto profissional')}</button>}
             {fp.estado === 'erro' && fp.erro && <div data-testid="produto-fp-erro" role="alert" style={{ marginTop: 8, fontSize: 12, lineHeight: 1.45, fontWeight: 600, color: 'var(--k-b0472d-text,#B0472D)' }}>{T(fp.erro)}</div>}
             {fp.estado === 'gerando' && (
               <div data-testid="produto-fp-gerando" style={{ marginTop: 10, textAlign: 'center' }}>
@@ -2376,7 +2386,7 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
                 <div style={{ fontSize: 11.5, textAlign: 'center', color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 6 }}>{T('Segure a imagem para ver o original')}</div>
                 <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                   <button type="button" data-testid="produto-fp-usar" style={{ ...btnPrimary, flex: '2 1 150px' }} onClick={usarFp}>{T('Usar no produto')}</button>
-                  <button type="button" data-testid="produto-fp-outra" style={{ ...btnGhost, flex: '1 1 110px', padding: '10px 14px' }} onClick={() => gerarFp(fp.modo, (fp.variacao + 1) % 10)}>{T('Gerar outra')}</button>
+                  <button type="button" data-testid="produto-fp-outra" style={{ ...btnGhost, flex: '1 1 110px', padding: '10px 14px' }} onClick={() => gerarFp(fp.estilo, (fp.variacao + 1) % 10)}>{T('Gerar outra')}</button>
                 </div>
               </div>
             )}

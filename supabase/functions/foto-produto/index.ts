@@ -38,7 +38,7 @@ Deno.serve(async (req: Request) => {
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 60_000);
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
         method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
-        body: JSON.stringify(montarCorpoModelo({ prompt: montarPrompt({ modo: v.modo, variacao: v.variacao }), mime: v.imagem.mime, base64: v.imagem.base64 })),
+        body: JSON.stringify(montarCorpoModelo({ prompt: montarPrompt({ estilo: v.estilo, variacao: v.variacao }), mime: v.imagem.mime, base64: v.imagem.base64 })),
       });
       clearTimeout(t);
       if (!r.ok) { await marcar('falhou'); return json({ ok: false, erro: r.status === 429 ? 'ia_ocupada' : 'ia_falhou' }); }

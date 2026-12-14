@@ -237,8 +237,8 @@ function criarServidor() {
     const limite = FOTO.limite ?? L.limiteDoPlano(FOTO.plano); const usadas = FOTO.usos.get(uid) || 0;
     if (usadas >= limite) return { data: { ok: false, erro: 'limite_diario', limite }, error: null };
     FOTO.usos.set(uid, usadas + 1);
-    const corpo = L.montarCorpoModelo({ prompt: L.montarPrompt(v), mime: v.imagem.mime, base64: v.imagem.base64 });
-    FOTO.chamadas.push({ uid, modo: v.modo, variacao: v.variacao, prompt: corpo.contents[0].parts[0].text, bytes: v.imagem.bytes });
+    const corpo = L.montarCorpoModelo({ prompt: L.montarPrompt({ estilo: v.estilo, variacao: v.variacao }), mime: v.imagem.mime, base64: v.imagem.base64 });
+    FOTO.chamadas.push({ uid, estilo: v.estilo, variacao: v.variacao, prompt: corpo.contents[0].parts[0].text, bytes: v.imagem.bytes });
     await new Promise((r) => setTimeout(r, FOTO.atrasoMs));
     const img = L.extrairImagem({ candidates: [{ content: { parts: [{ text: 'ok' }, { inlineData: { mimeType: 'image/png', data: pngSimulado(240, 240) } }] } }] });
     return { data: { ok: true, imagem: `data:${img.mime};base64,${img.base64}`, restantes: Math.max(0, limite - usadas - 1), limite }, error: null };

@@ -1,14 +1,14 @@
 // "Foto profissional" (IA): manda a foto do produto para a Edge Function "foto-produto" (que confere login, plano e limite diário no servidor)
-// e recebe o produto isolado em fundo branco (roupa: pendurada num cabide). O app NUNCA manda texto livre: só a imagem, o modo e um número de variação.
+// e recebe o produto isolado em fundo branco (roupa: pendurada num cabide). O app NUNCA manda texto livre: só a imagem, o id do estilo de fundo e um número de variação.
 // Parte pura (adivinharModo, mensagemDeErro) é testada em testes/unit_foto_profissional.mjs; o resto usa o navegador (canvas) e o Supabase.
 import { supabase, supabaseConfigurado } from "./supabase";
-export { adivinharModo, mensagemDeErro } from "./fotoProfissionalLogica.js";
+export { adivinharModo, adivinharCategoria, estiloPadraoDaCategoria, estilosDaCategoria, CATEGORIAS_FP, ESTILOS_FP, mensagemDeErro } from "./fotoProfissionalLogica.js";
 
 // dataUrl (foto escolhida) -> { ok, imagem (dataURL), restantes, limite } | { ok:false, erro }.
-export async function gerarFotoProfissional(dataUrl, { modo = "objeto", variacao = 0, limiteMs = 80000 } = {}) {
+export async function gerarFotoProfissional(dataUrl, { estilo = "branco", variacao = 0, limiteMs = 80000 } = {}) {
   try {
     if (!supabaseConfigurado || !supabase) return { ok: false, erro: "rede" };
-    const chamada = supabase.functions.invoke("foto-produto", { body: { imagem: dataUrl, modo, variacao } });
+    const chamada = supabase.functions.invoke("foto-produto", { body: { imagem: dataUrl, estilo, variacao } });
     const limite = new Promise((res) => setTimeout(() => res({ data: null, error: { demorou: true } }), limiteMs));
     const { data, error } = await Promise.race([chamada, limite]);
     if (error && error.demorou) return { ok: false, erro: "demorou" };

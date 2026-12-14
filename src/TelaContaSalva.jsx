@@ -7,7 +7,8 @@ import { APP_VERSAO, confirmarPasskeyLocal, definirCredencial, emailMascarado, e
 // Primeira tela quando já existe uma CONTA SALVA neste aparelho (estilo Cakto): marca em cima, cartão embaixo com avatar, nome, e-mail mascarado,
 // atalhos e "Acessar conta". Acessar conta pede o Face ID / digital NA HORA; se falhar, for cancelado, o aparelho não tiver biometria ou não estiver ativado,
 // o cartão se expande e pede só a SENHA (o e-mail já vem preenchido). Depois de 3 falhas do Face ID, só a senha. A senha nunca é guardada no aparelho.
-export const LINK_AJUDA = "https://wa.me/message/OFLDKCSMLLBBN1";
+import { LINK_SUPORTE } from "./suporte.js";
+export const LINK_AJUDA = LINK_SUPORTE;
 const MAX_FALHAS_BIO = 3;
 const TEXTOS = {
   pt: { slogan: "Controle seus clientes, vendas e cobranças em um só lugar.", ola: "Olá, {0}", acessar: "Acessar conta", lendo: "Confirmando...", outra: "Entrar com outra conta", remover: "Remover esta conta do aparelho", opcoes: "Opções da conta",

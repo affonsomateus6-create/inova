@@ -19,6 +19,7 @@ import { resumoBoletos } from './boleto.js';
 import * as PCAMPOS from './produtoCampos.js';
 import { I18N_BOLETOS_PRODUTOS } from './i18nBoletosProdutos.js';
 import { prepararFoto } from './imagemProduto.js';
+import { LINK_SUPORTE } from './suporte.js';
 import { gerarFotoProfissional, reduzirParaProduto, adivinharCategoria, estiloPadraoDaCategoria, estilosDaCategoria, CATEGORIAS_FP, ESTILOS_FP, mensagemDeErro } from './fotoProfissional.js';
 import { usarKitAssinatura, MeuPlanoSb, AdminAssinaturas, TelaPlanosSb } from './AssinaturaUI.jsx';
 import { souAdmin } from './assinaturaService.js';
@@ -5561,6 +5562,8 @@ const I18N_TXT = {
     "Modo claro": "Light mode",
     "Modo escuro": "Dark mode",
     "Aparência": "Appearance",
+    "Suporte": "Support",
+    "Falar com o suporte": "Contact support",
     "Claro": "Light",
     "Escuro": "Dark",
     "Automático": "Automatic",
@@ -7516,6 +7519,8 @@ const I18N_TXT = {
     "Modo claro": "Modo claro",
     "Modo escuro": "Modo oscuro",
     "Aparência": "Apariencia",
+    "Suporte": "Soporte",
+    "Falar com o suporte": "Hablar con soporte",
     "Claro": "Claro",
     "Escuro": "Oscuro",
     "Automático": "Automático",
@@ -12620,6 +12625,7 @@ function SettingsScreen({ account, contaCtl, settings, setSettings, lang, setLan
     { id: 'lembretes', tipo: T('Ajuste'), rotulo: T('Lembretes e avisos'), icone: Bell, kw: 'lembrete aviso notificacao contas a vencer dias', ir: fecharEIr(() => abrirPagina('lembretes')) },
     { id: 'equipe-cfg', tipo: T('Ajuste'), rotulo: T('Senha do dono e equipe'), icone: ShieldCheck, kw: 'funcionario funcionarios equipe acesso permissao protecao senha dono bloquear', ir: fecharEIr(() => abrirPagina('equipe', 'equipe')) },
     { id: 'aparencia', tipo: T('Ajuste'), rotulo: T('Aparência'), icone: Palette, kw: 'tema escuro claro modo noturno cor', ir: fecharEIr(() => abrirPagina('aparencia')) },
+    { id: 'suporte', tipo: T('Ajuste'), rotulo: T('Falar com o suporte'), icone: MessageCircle, kw: 'suporte ajuda contato whatsapp atendimento duvida problema falar', ir: fecharEIr(() => abrirHttps(LINK_SUPORTE)) },
     { id: 'exportar', tipo: T('Ajuste'), rotulo: T('Exportar meus dados'), icone: Download, kw: 'exportar backup copia planilha dados baixar', ir: fecharEIr(() => onExportar && onExportar()) },
     { id: 'meu-plano', tipo: T('Ajuste'), rotulo: T('Meu plano'), icone: Wallet, kw: 'plano assinatura assinar pagamento cobranca do app', ir: fecharEIr(() => planoCtl.abrir()) },
     ...(planoCtl.trocar ? [{ id: 'trocar-plano', tipo: T('Ajuste'), rotulo: T('Trocar de plano'), icone: RotateCcw, kw: 'plano upgrade mudar plano assinatura', ir: fecharEIr(() => planoCtl.trocar()) }] : []),
@@ -12846,6 +12852,9 @@ function SettingsScreen({ account, contaCtl, settings, setSettings, lang, setLan
             <Grupo titulo={T('Aplicativo')}>
               <Linha id="aparencia" icone={Palette} rotulo={T('Aparência')} />
               <Linha id="exportar" testid="config-item-exportar" icone={Download} rotulo={T('Exportar meus dados')} rec="exportar_dados" ir={onExportar} direita={etiqueta('exportar_dados')} />
+            </Grupo>
+            <Grupo titulo={T('Suporte')}>
+              <Linha id="suporte" testid="config-item-suporte" icone={MessageCircle} rotulo={T('Falar com o suporte')} ir={() => abrirHttps(LINK_SUPORTE)} direita={<span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--k-0f6e56-text,#0F6E56)' }}>WhatsApp</span>} />
             </Grupo>
             <Grupo titulo={t('settings.session')}>
               {acessoCtl && acessoCtl.gateAtivo && <Linha id="trocar-usuario" testid="botao-trocar-usuario" icone={Users} rotulo={T('Trocar de usuário')} ir={acessoCtl.sair} />}

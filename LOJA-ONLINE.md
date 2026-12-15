@@ -8,7 +8,8 @@ põe no carrinho, escolhe retirar ou receber, paga (online ou na loja) e envia o
 - **Início**: cartão roxo "Compartilhe com seus clientes" (link, copiar, Compartilhar, QR Code). Sem loja criada, o cartão convida a criar.
 - **Produtos**: o mesmo cartão no topo + atalho "Sua loja online" (pedidos e configurações).
 - **Cada produto (editar)**: bloco "Loja online" com **Ver na loja** (abre a loja já no produto, `?p=<id>`), **Compartilhar** (nome, preço e link do produto) e **Compartilhar como imagem** (PNG 1080×1350 com foto, nome, preço e QR do produto). Produto escondido da loja desliga essas ações.
-- **Topo do Início**: ícone da loja que **pisca com o número** de pedidos novos; o sino também avisa. Toque leva aos pedidos.
+- **Topo (Início e demais abas)**: só três ícones — leitor de código de barras (venda com leitor), loja online (**pisca com o número** de pedidos novos; toque leva aos pedidos) e notificações. O modo escuro fica em Configurações → Aparência; o olho de esconder valores fica no cartão "Faturamento do mês".
+- **Produtos**: cabeçalho com título, busca, leitor e menu ⋮; "Produtos mais vendidos" e "Mais perto de acabar" começam recolhidos (setinha abre/fecha).
 - **Loja → Minha loja**: link (copiar/compartilhar/QR/WhatsApp), abrir/fechar, configurar (nome, endereço, logotipo, descrição, WhatsApp, pagamentos, retirada/entrega, taxa, mínimo) e **Pagamento online (Asaas)**.
 - **Loja → Pedidos da loja**: Novos, Aguardando pagamento, Em andamento, Finalizados, Cancelados; selo NOVO, "Marcar todos como vistos".
 - A aba **Orçamentos** saiu do menu (código e dados preservados; `VITE_ORCAMENTOS=1` a religa).

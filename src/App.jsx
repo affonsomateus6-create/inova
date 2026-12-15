@@ -201,6 +201,32 @@ usarKitGestao({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputSty
 usarKitCaixa({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, SegTabs, EmptyState, fmtData: (d) => fmtData(d), uid: () => uid() });
 usarKitCustos({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, SegTabs, EmptyState, ConfirmDialog, fmtData: (d) => fmtData(d), hojeLocal: () => hojeLocal(), rotuloMes: (m) => eqRotuloMes(m) });
 
+// Ícone de leitor de código de barras (moldura com 3 barras), igual ao do Stoqui.
+function IconeLeitor({ size = 18 }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /><path d="M8 7v10" /><path d="M12 7v10" /><path d="M16 7v10" /></svg>;
+}
+
+// Cartão que sobe e desce (setinha): o título e um resumo ficam sempre visíveis; o conteúdo recolhe para não ocupar espaço. A escolha fica guardada por cartão.
+function CartaoRecolhivel({ id, testid, titulo, resumo, padraoAberto = false, children }) {
+  const chave = 'inova-cartao-' + id;
+  const [aberto, setAberto] = useState(() => { try { const v = localStorage.getItem(chave); return v === null ? padraoAberto : v === '1'; } catch (e) { return padraoAberto; } });
+  const alternar = () => setAberto((v) => { const n = !v; try { localStorage.setItem(chave, n ? '1' : '0'); } catch (e) { /* vale só agora */ } return n; });
+  return (
+    <div data-testid={testid} data-aberto={aberto ? '1' : '0'} style={{ background: 'var(--k-white-bg,white)', borderRadius: 14, border: '1px solid var(--k-f0eefa-line,#F0EEFA)', marginBottom: 16, overflow: 'hidden' }}>
+      <button type="button" data-testid={testid + '-alternar'} aria-expanded={aberto} aria-label={(aberto ? T('Recolher') : T('Expandir')) + ' ' + titulo} onClick={alternar} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', border: 'none', background: 'transparent', padding: '15px 18px', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', color: 'var(--k-1f1b33-text,#1F1B33)' }}>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700 }}>{titulo}</span>
+          {resumo && <span data-testid={testid + '-resumo'} style={{ display: 'block', fontSize: 11.5, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{resumo}</span>}
+        </span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0, color: 'var(--k-8a84a0-text,#8A84A0)', transform: aberto ? 'rotate(180deg)' : 'none', transition: 'transform .25s ease' }}><polyline points="6 9 12 15 18 9" /></svg>
+      </button>
+      <div className="inova-recolhe" style={{ display: 'grid', gridTemplateRows: aberto ? '1fr' : '0fr', transition: 'grid-template-rows .28s ease' }} {...(aberto ? {} : { inert: '' })}>
+        <div style={{ overflow: 'hidden', minHeight: 0, opacity: aberto ? 1 : 0, transition: 'opacity .2s ease', padding: '0 18px' }}><div style={{ paddingBottom: 18 }}>{children}</div></div>
+      </div>
+    </div>
+  );
+}
+
 // Bloco que sobe e desce: o cabeçalho "Métricas" com a setinha recolhe os cartões para não ocupar espaço; a escolha fica guardada por tela (começa aberto).
 function MetricasRecolhiveis({ id, children }) {
   const chave = 'inova-metricas-' + id;
@@ -445,6 +471,41 @@ function NovixAppInner() {
   // frase de cima da tela de planos: explica POR QUE a pessoa chegou ali (recurso trancado ou limite do plano)
   const subtituloPlanos = (foco) => (!foco ? '' : String(foco).startsWith('limite_') ? T('Você chegou ao limite do seu plano. Escolha um plano maior para continuar.') : T('{0} faz parte de um plano superior. Escolha um plano para liberar.', [rotuloRecurso(foco)]));
   const usarRecurso = (id, acao) => { if (podeUsar(id)) acao(); else abrirPlanos(id); };
+  // Ícones do topo (Início e demais abas): só leitor de código de barras (venda com leitor), loja online e notificações. Modo escuro fica em Configurações → Aparência; o olho de esconder valores fica no cartão de faturamento.
+  function renderAcoesTopo(claro) {
+    const cor = claro ? 'var(--k-4b4560-text,#4B4560)' : 'white';
+    const fundo = claro ? 'var(--k-f6f5fc-bg,#F6F5FC)' : 'rgba(255,255,255,0.12)';
+    const borda = claro ? 'var(--k-white-bg,white)' : PURPLE_DARK;
+    const bt = { position: 'relative', width: 34, height: 34, borderRadius: 11, border: 'none', background: fundo, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: cor, flexShrink: 0 };
+    const semProdutos = products.length === 0;
+    return (
+      <div className={claro ? undefined : 'inova-vidro-grupo'} data-testid="topo-acoes" style={{ display: 'flex', gap: claro ? 8 : 6, alignItems: 'center' }}>
+        {protAtiva && !trancado && <BotaoBloquear cor={claro ? undefined : 'white'} estilo={claro ? undefined : { background: 'rgba(255,255,255,0.12)', borderRadius: 11 }} tamanho={15} aoBloquear={protecaoCtl.bloquear} />}
+        <button type="button" data-testid="abrir-caixa-leitor" aria-label={T('Venda com leitor de código de barras')} title={T('Venda com leitor de código de barras')} onClick={() => usarRecurso('scanner', () => setCaixaAberto(true))} disabled={semProdutos} style={{ ...bt, opacity: semProdutos ? 0.75 : 1, cursor: semProdutos ? 'default' : 'pointer' }}><IconeLeitor size={17} /></button>
+        {!ehFunc && <button type="button" data-testid="topo-loja" aria-label={lojaNovos > 0 ? T('Loja online: {0} pedido(s) novo(s)', [lojaNovos]) : T('Loja online')} title={T('Loja online')} onClick={() => setTab('loja')} style={bt}>
+          <Store size={15} color={cor} />
+          {lojaNovos > 0 && <span data-testid="topo-loja-pisca" className="inova-pisca" style={{ position: 'absolute', top: -5, right: -5, minWidth: 17, height: 17, padding: '0 4px', boxSizing: 'border-box', borderRadius: 9, background: '#F2803C', color: 'white', fontSize: 10.5, fontWeight: 800, lineHeight: '17px', textAlign: 'center', border: '1.5px solid ' + borda, animation: 'inova-pisca 1.6s ease-in-out infinite' }}>{lojaNovos > 9 ? '9+' : lojaNovos}</span>}
+        </button>}
+        <div style={{ position: 'relative' }}>
+          <button type="button" data-testid="topo-notificacoes" aria-label={T('Notificações')} onClick={() => { setNotifOpen(v => !v); setSettingsOpen(false); }} style={bt}>
+            <Bell size={15} color={cor} />
+            {notificacoes.length > 0 && <span style={{ position: 'absolute', top: 6, right: 7, width: 6, height: 6, borderRadius: '50%', background: '#F2C744', border: '1.5px solid ' + borda }} />}
+          </button>
+          {notifOpen && (
+            <div style={{ position: 'absolute', right: 0, top: 42, background: 'var(--k-white-bg,white)', borderRadius: 14, boxShadow: '0 14px 34px rgba(0,0,0,0.2)', width: 250, padding: 10, zIndex: 30, color: 'var(--k-1f1b33-text,#1F1B33)', border: claro ? '1px solid var(--k-f0eefa-line,#F0EEFA)' : 'none' }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--k-8a84a0-text,#8A84A0)', padding: '4px 8px 8px', letterSpacing: '0.04em' }}>{t('notif.title')}</div>
+              {notificacoes.length === 0 && <div style={{ fontSize: 12.5, color: 'var(--k-a39dba-text,#A39DBA)', padding: '8px' }}>{t('notif.empty')}</div>}
+              {notificacoes.map((n, i) => (
+                <div key={i} onClick={() => { setTab(n.tab); setNotifOpen(false); }} style={{ fontSize: 12.5, fontWeight: 600, padding: '9px 8px', borderRadius: 8, cursor: 'pointer' }}>
+                  {n.texto}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
   useEffect(() => { const h = (e) => abrirPlanos((e && e.detail && e.detail.foco) || null); window.addEventListener('inova:abrir-planos', h); return () => window.removeEventListener('inova:abrir-planos', h); });   // cartões de outros arquivos (leitor de código de barras) pedem a tela de planos por aqui
   const [tapAtivoId, setTapAtivoId] = useState(null);
   const desktop = useDesktop();
@@ -1401,10 +1462,7 @@ function NovixAppInner() {
             <MarcaINOVA size={30} />
             <span style={{ fontWeight: 800, fontSize: 16, letterSpacing: '-0.02em', color: 'var(--k-1f1b33-text,#1F1B33)' }}>{BRAND}</span>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            {protAtiva && !trancado && <BotaoBloquear aoBloquear={protecaoCtl.bloquear} />}
-            <BotaoTema />
-          </div>
+          {renderAcoesTopo(true)}
         </div>
       )}
 
@@ -1430,32 +1488,7 @@ function NovixAppInner() {
                   <div style={{ width: 26, height: 26, borderRadius: 8, background: 'rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><MarcaINOVA size={19} semFundo /></div>
                   <span style={{ fontWeight: 800, fontSize: 16, letterSpacing: '-0.01em' }}>{BRAND}</span>
                 </div>
-                <div className="inova-vidro-grupo" style={{ display: 'flex', gap: 6 }}>
-                  {!ehFunc && <button type="button" data-testid="botao-ocultar-valores" aria-pressed={!!valoresOcultos} aria-label={valoresOcultos ? T('Mostrar valores') : T('Ocultar valores')} title={valoresOcultos ? T('Mostrar valores') : T('Ocultar valores')} onClick={() => setValoresOcultos(v => !v)} style={{ width: 34, height: 34, borderRadius: 11, border: 'none', background: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>{valoresOcultos ? <EyeOff size={15} color="white" /> : <Eye size={15} color="white" />}</button>}
-                  {protAtiva && !trancado && <BotaoBloquear cor="white" estilo={{ background: 'rgba(255,255,255,0.12)', borderRadius: 11 }} tamanho={15} aoBloquear={protecaoCtl.bloquear} />}
-                  <BotaoTema cor="white" estilo={{ background: 'rgba(255,255,255,0.12)', borderRadius: 11 }} tamanho={15} />
-                  {!ehFunc && <button type="button" data-testid="topo-loja" aria-label={lojaNovos > 0 ? T('Loja online: {0} pedido(s) novo(s)', [lojaNovos]) : T('Loja online')} title={T('Loja online')} onClick={() => setTab('loja')} style={{ position: 'relative', width: 34, height: 34, borderRadius: 11, border: 'none', background: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
-                    <Store size={15} color="white" />
-                    {lojaNovos > 0 && <span data-testid="topo-loja-pisca" className="inova-pisca" style={{ position: 'absolute', top: -5, right: -5, minWidth: 17, height: 17, padding: '0 4px', boxSizing: 'border-box', borderRadius: 9, background: '#F2803C', color: 'white', fontSize: 10.5, fontWeight: 800, lineHeight: '17px', textAlign: 'center', border: '1.5px solid ' + PURPLE_DARK, animation: 'inova-pisca 1.6s ease-in-out infinite' }}>{lojaNovos > 9 ? '9+' : lojaNovos}</span>}
-                  </button>}
-                  <div style={{ position: 'relative' }}>
-                    <button onClick={() => { setNotifOpen(v => !v); setSettingsOpen(false); }} style={{ width: 34, height: 34, borderRadius: 11, border: 'none', background: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', position: 'relative' }}>
-                      <Bell size={15} color="white" />
-                      {notificacoes.length > 0 && <span style={{ position: 'absolute', top: 6, right: 7, width: 6, height: 6, borderRadius: '50%', background: '#F2C744', border: '1.5px solid ' + PURPLE_DARK }} />}
-                    </button>
-                    {notifOpen && (
-                      <div style={{ position: 'absolute', right: 0, top: 42, background: 'var(--k-white-bg,white)', borderRadius: 14, boxShadow: '0 14px 34px rgba(0,0,0,0.2)', width: 250, padding: 10, zIndex: 30, color: 'var(--k-1f1b33-text,#1F1B33)' }}>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--k-8a84a0-text,#8A84A0)', padding: '4px 8px 8px', letterSpacing: '0.04em' }}>{t('notif.title')}</div>
-                        {notificacoes.length === 0 && <div style={{ fontSize: 12.5, color: 'var(--k-a39dba-text,#A39DBA)', padding: '8px' }}>{t('notif.empty')}</div>}
-                        {notificacoes.map((n, i) => (
-                          <div key={i} onClick={() => { setTab(n.tab); setNotifOpen(false); }} style={{ fontSize: 12.5, fontWeight: 600, padding: '9px 8px', borderRadius: 8, cursor: 'pointer' }}>
-                            {n.texto}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
+                {renderAcoesTopo(false)}
               </div>
 
               {/* Linha 2 — saudação */}
@@ -1469,9 +1502,6 @@ function NovixAppInner() {
               <button onClick={() => setSaleModal(true)} style={{ width: '100%', background: 'rgb(255, 255, 255)', color: 'rgb(107, 31, 216)', border: 'none', borderRadius: 14, padding: '15px 0', fontWeight: 800, fontSize: 14.5, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, position: 'relative', boxShadow: '0 14px 28px -12px rgba(20,0,60,.6)' }}>
                 <Plus size={17} /> {t('hero.newSale')}
               </button>
-              <button data-testid="abrir-caixa-leitor" className="inova-vidro-sobre" onClick={() => usarRecurso('scanner', () => setCaixaAberto(true))} disabled={products.length === 0} style={{ width: '100%', marginTop: 10, background: 'rgba(255,255,255,.16)', color: 'white', border: '1.5px solid rgba(255,255,255,.45)', borderRadius: 14, padding: '12px 0', fontWeight: 700, fontSize: 13.5, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, position: 'relative', opacity: products.length === 0 ? 0.55 : 1, fontFamily: 'inherit' }}>
-                <IconeBarras size={17} /> {T('Venda com leitor de código de barras')}
-              </button>
               <button data-testid="abrir-historico-vendas" onClick={() => { setTab('produtos'); setProdVisao('vendas'); }} style={{ width: '100%', marginTop: 10, background: 'transparent', color: 'white', border: 'none', padding: '8px 0 0', fontWeight: 700, fontSize: 13, cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 3 }}>
                 {T('Histórico de vendas e acrescentar produtos')}
               </button>
@@ -1480,7 +1510,7 @@ function NovixAppInner() {
             {!ehFunc && <CartaoLoja versao={tab} onAbrir={() => setTab('loja')} testid="inicio-cartao-loja" />}
 
             <div style={{ display: 'grid', gridTemplateColumns: desktop ? '1.3fr 1fr' : '1fr', gap: 16, marginBottom: 20, alignItems: 'start' }}>
-              <FaturamentoMes sales={sales} clients={clients} products={products} ocultar={ocultarValores} ehFunc={ehFunc} />
+              <FaturamentoMes sales={sales} clients={clients} products={products} ocultar={ocultarValores} ehFunc={ehFunc} valoresOcultos={!!valoresOcultos} onAlternarOcultar={() => setValoresOcultos(v => !v)} />
 
               <div style={{ background: 'var(--k-white-bg,white)', borderRadius: 14, border: '1px solid var(--k-f0eefa-line,#F0EEFA)', padding: 18 }}>
                 <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 12 }}>{T('Produto mais vendido')}</div>
@@ -1646,6 +1676,17 @@ function NovixAppInner() {
 
         {tabRender === 'produtos' && (
           <>
+            <CabecalhoProdutos T={T}
+              onBuscar={() => { setProdVisao('lista'); setTimeout(() => { const el = document.querySelector('[data-testid="produto-busca"]'); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus(); } }, 120); }}
+              onLeitor={() => usarRecurso('scanner', () => setCodigosView({ aba: 'escanear', n: Date.now() }))}
+              itens={[
+                { id: 'novo', rotulo: T('Novo produto'), acao: () => setProductModal({}) },
+                { id: 'categorias', rotulo: T('Categorias'), acao: () => setProdVisao('categorias') },
+                { id: 'vendas', rotulo: T('Vendas'), acao: () => setProdVisao('vendas') },
+                { id: 'giro', rotulo: T('Mais e menos vendidos'), acao: () => setProdVisao('giro') },
+                { id: 'etiquetas', rotulo: T('Etiquetas'), acao: () => usarRecurso('etiquetas', () => setCodigosView({ aba: 'etiquetas', n: Date.now() })), desligado: products.length === 0 },
+                ...(!ehFunc ? [{ id: 'loja', rotulo: T('Sua loja online'), acao: () => setTab('loja') }] : []),
+              ]} />
             <div data-testid="prod-visao"><SegTabs value={prodVisao} onChange={setProdVisao} compacto items={[['lista', T('Produtos')], ['categorias', T('Categorias')], ['vendas', T('Vendas')], ['giro', T('Mais e menos vendidos')]]} /></div>
             {prodVisao === 'categorias' && <CategoriasView categorias={categorias} products={products} fornecedores={fornecedores} onCriar={criarCategoriaApp} onRenomear={renomearCategoriaApp} onExcluir={excluirCategoriaApp} onMover={moverProdutoApp} onAbrirProduto={(p) => setProductModal(p)} />}
             {prodVisao === 'vendas' && <HistoricoVendasView sales={sales} products={products} clients={clients} onAcrescentar={acrescentarVenda} />}
@@ -1684,8 +1725,7 @@ function NovixAppInner() {
             )}
 
             {(
-              <div data-testid="grafico-mais-vendidos" style={{ background: 'var(--k-white-bg,white)', borderRadius: 14, border: '1px solid var(--k-f0eefa-line,#F0EEFA)', padding: 18, marginBottom: 16 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 12, color: 'var(--k-1f1b33-text,#1F1B33)' }}>{T('Produtos mais vendidos')}</div>
+              <CartaoRecolhivel id="mais-vendidos" testid="grafico-mais-vendidos" titulo={T('Produtos mais vendidos')} resumo={topProduct ? topProduct.nome + ' · ' + T('{0} unidades vendidas', [productQty[topProduct.id]]) : T('Nenhuma venda registrada ainda.')}>
                 {!products.some(p => productQty[p.id] > 0) ? <div data-testid="grafico-vazio" style={{ textAlign: 'center', padding: '26px 10px', color: 'var(--k-a39dba-text,#A39DBA)', fontSize: 13 }}>{T('Quando você registrar vendas, os produtos mais vendidos aparecem aqui.')}</div> : <div style={{ height: Math.max(120, Math.min(5, products.filter(p => productQty[p.id] > 0).length) * 44) }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart
@@ -1705,7 +1745,7 @@ function NovixAppInner() {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>}
-              </div>
+              </CartaoRecolhivel>
             )}
 
             <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
@@ -2904,6 +2944,33 @@ const cardBox = { background: 'var(--k-white-bg,white)', border: '1px solid var(
 
 function Chip({ s }) {
   return <span style={{ fontSize: 10.5, fontWeight: 700, color: s.cor, background: s.fundo, borderRadius: 99, padding: '3px 9px', whiteSpace: 'nowrap' }}>{s.label}</span>;
+}
+
+// Cabeçalho da aba Produtos: título à esquerda; buscar, ler código de barras e menu (⋮) à direita.
+function CabecalhoProdutos({ T, onBuscar, onLeitor, itens }) {
+  const [aberto, setAberto] = useState(false);
+  const bt = { border: 'none', background: 'transparent', width: 40, height: 40, borderRadius: 12, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--k-1f1b33-text,#1F1B33)' };
+  return (
+    <div data-testid="produtos-cabecalho" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '0 0 12px', position: 'relative' }}>
+      <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, letterSpacing: '-0.01em', color: 'var(--k-1f1b33-text,#1F1B33)' }}>{T('Produtos')}</h2>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <button type="button" data-testid="produtos-topo-buscar" aria-label={T('Buscar produtos')} onClick={onBuscar} style={bt}><Search size={21} /></button>
+        <button type="button" data-testid="produtos-topo-leitor" aria-label={T('Ler código de barras')} onClick={onLeitor} style={bt}><IconeLeitor size={22} /></button>
+        <button type="button" data-testid="produtos-topo-menu" aria-label={T('Mais opções')} aria-expanded={aberto} onClick={() => setAberto(a => !a)} style={bt}>
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
+        </button>
+      </div>
+      {aberto && <>
+        <div onClick={() => setAberto(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
+        <div role="menu" data-testid="produtos-topo-menu-lista" style={{ position: 'absolute', right: 0, top: 46, zIndex: 41, minWidth: 220, background: 'var(--k-white-bg,white)', border: '1px solid var(--k-f0eefa-line,#F0EEFA)', borderRadius: 14, boxShadow: '0 10px 30px rgba(31,27,51,.14)', padding: 6 }}>
+          {itens.map(i => (
+            <button key={i.id} type="button" role="menuitem" data-testid={'produtos-topo-item-' + i.id} disabled={i.desligado} onClick={() => { setAberto(false); i.acao(); }}
+              style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', background: 'transparent', padding: '11px 12px', borderRadius: 10, fontFamily: 'inherit', fontSize: 14, fontWeight: 600, color: 'var(--k-1f1b33-text,#1F1B33)', cursor: i.desligado ? 'default' : 'pointer', opacity: i.desligado ? 0.4 : 1 }}>{i.rotulo}</button>
+          ))}
+        </div>
+      </>}
+    </div>
+  );
 }
 
 function SegTabs({ value, onChange, items, compacto }) {
@@ -4190,6 +4257,14 @@ function T(texto, args) {
 const I18N_TXT = {
   en: {
   // ---- Loja online ----
+    "Notificações": "Notifications",
+    "Recolher": "Collapse",
+    "Expandir": "Expand",
+    "Estoque em dia": "Stock is fine",
+    "{0} para repor": "{0} to restock",
+    "Buscar produtos": "Search products",
+    "Ler código de barras": "Scan barcode",
+    "Mais opções": "More options",
     "1 pedido novo na loja online": "1 new order in the online store",
     "A imagem foi baixada: envie pelo WhatsApp ou Instagram.": "The image was downloaded: send it on WhatsApp or Instagram.",
     "Compartilhar como imagem": "Share as image",
@@ -6337,6 +6412,14 @@ const I18N_TXT = {
   },
   es: {
   // ---- Loja online ----
+    "Notificações": "Notificaciones",
+    "Recolher": "Contraer",
+    "Expandir": "Expandir",
+    "Estoque em dia": "Inventario al día",
+    "{0} para repor": "{0} por reponer",
+    "Buscar produtos": "Buscar productos",
+    "Ler código de barras": "Leer código de barras",
+    "Mais opções": "Más opciones",
     "1 pedido novo na loja online": "1 pedido nuevo en la tienda en línea",
     "A imagem foi baixada: envie pelo WhatsApp ou Instagram.": "La imagen se descargó: envíala por WhatsApp o Instagram.",
     "Compartilhar como imagem": "Compartir como imagen",
@@ -12101,8 +12184,7 @@ function EstoqueGraficos({ products }) {
             </ResponsiveContainer>
           </div>)}
       </div>
-      <div data-testid="grafico-estoque-baixo" style={caixa}>
-        <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 4, color: 'var(--k-1f1b33-text,#1F1B33)' }}>{T('Produtos mais perto de acabar')}</div>
+      <CartaoRecolhivel id="estoque-baixo" testid="grafico-estoque-baixo" titulo={T('Produtos mais perto de acabar')} resumo={lista.length === 0 ? T('Cadastre produtos para acompanhar o estoque.') : aRepor > 0 ? T('{0} para repor', [aRepor]) + (menores[0] ? ' · ' + menores[0].nome : '') : T('Estoque em dia')}>
         <div style={{ fontSize: 11.5, color: 'var(--k-8a84a0-text,#8A84A0)', marginBottom: 10 }}>{T('Estoque atual comparado ao mínimo de cada produto.')}</div>
         {lista.length === 0 ? vazio(T('Cadastre produtos para acompanhar o estoque.')) : (
           <div style={{ height: Math.max(120, menores.length * 46) }}>
@@ -12117,12 +12199,12 @@ function EstoqueGraficos({ products }) {
               </BarChart>
             </ResponsiveContainer>
           </div>)}
-      </div>
+      </CartaoRecolhivel>
     </div>
   );
 }
 
-function FaturamentoMes({ sales, clients, products, ocultar, ehFunc }) {
+function FaturamentoMes({ sales, clients, products, ocultar, ehFunc, valoresOcultos, onAlternarOcultar }) {
   const hoje = todayISO(); const [ym, setYm] = useState(hoje.slice(0, 7)); const [modo, setModo] = useState('dia'); const [aberto, setAberto] = useState(null); const [tudo, setTudo] = useState(false);
   const meses = useMemo(() => fmMeses(sales, hoje), [sales, hoje]);
   const i = Math.max(0, meses.indexOf(ym)); const maisAntigo = meses[i + 1] || null; const maisNovo = i > 0 ? meses[i - 1] : null;
@@ -12133,8 +12215,11 @@ function FaturamentoMes({ sales, clients, products, ocultar, ehFunc }) {
   const caixa = { background: PC.surf, borderRadius: 14, border: '1px solid ' + PC.linha, padding: 18 };
   const seta = (ativo, rot) => ({ border: 'none', background: PC.fundo, color: ativo ? PURPLE_TEXT : PC.suave, borderRadius: 9, width: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: ativo ? 'pointer' : 'default', opacity: ativo ? 1 : 0.5, transform: rot ? 'rotate(180deg)' : 'none' });
   const cabecalho = (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
-      <div style={{ fontSize: 13.5, fontWeight: 700, color: PC.txt }}>{T('Faturamento do mês')}</div>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+        <div style={{ fontSize: 13.5, fontWeight: 700, color: PC.txt, whiteSpace: 'nowrap' }}>{T('Faturamento do mês')}</div>
+        {!ehFunc && onAlternarOcultar && <button type="button" data-testid="botao-ocultar-valores" aria-pressed={!!valoresOcultos} aria-label={valoresOcultos ? T('Mostrar valores') : T('Ocultar valores')} title={valoresOcultos ? T('Mostrar valores') : T('Ocultar valores')} onClick={onAlternarOcultar} style={{ width: 30, height: 30, borderRadius: 9, border: 'none', background: PC.fundo, color: PURPLE_TEXT, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}>{valoresOcultos ? <EyeOff size={15} /> : <Eye size={15} />}</button>}
+      </div>
       {!ocultar && <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         <button type="button" data-testid="fat-mes-anterior" aria-label={T('Mês anterior')} disabled={!maisAntigo} style={seta(!!maisAntigo, false)} onClick={() => ir(maisAntigo)}><ArrowLeft size={15} /></button>
         <div data-testid="fat-mes-nome" style={{ fontSize: 12.5, fontWeight: 700, color: PC.mut2, minWidth: 108, textAlign: 'center' }}>{nomeMes(ym)}</div>

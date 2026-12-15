@@ -16,6 +16,14 @@ export async function carregarLoja(slug) {
   } catch (e) { return sem(); }
 }
 // Fotos em lotes de até 12 ids; devolve { id: "data:image/..." }.
+// Capa e banners (imagens grandes) vêm separados, depois da primeira tela, e só de loja ativa.
+export async function carregarMidia(slug) {
+  if (!supabase) return { ok: false, capa: '', banners: [] };
+  try {
+    const { data, error } = await supabase.rpc('loja_midia', { p_slug: slug });
+    return error || !data || !data.ok ? { ok: false, capa: '', banners: [] } : { ok: true, capa: typeof data.capa === 'string' ? data.capa : '', banners: Array.isArray(data.banners) ? data.banners : [] };
+  } catch (e) { return { ok: false, capa: '', banners: [] }; }
+}
 export async function carregarFotos(slug, ids) {
   if (!supabase || !ids || !ids.length) return {};
   try {

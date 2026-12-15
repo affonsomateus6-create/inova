@@ -194,7 +194,10 @@ const novoProduto = async (p, nome, cat, estoque, preco, desc) => { await btn(p,
   await tid(p, 'pedido-1-avancar').click(); await ate(() => servidor.S.loja.pedidos[0].status === 'preparando'); await tid(p, 'pedido-1-status').filter({ hasText: 'Em preparação' }).waitFor({ timeout: 6000 }).catch(() => {});   // a tela atualiza um instante depois do servidor
   check(/Pronto para entrega/.test(await tid(p, 'pedido-1-avancar').innerText()) && /Em preparação/.test(await tid(p, 'pedido-1-status').innerText()), 'em preparação (entrega): o botão é "Pronto para entrega"');
   await tid(p, 'pedido-1-avancar').click(); await ate(() => servidor.S.loja.pedidos[0].status === 'pronto');
-  await p.waitForTimeout(500); check(/Finalizar \(entregue\)/.test(await tid(p, 'pedido-1-avancar').innerText()), 'pronto (entrega): o botão é "Finalizar (entregue)"');
+  await p.waitForTimeout(500); check(/Saiu para entrega/.test(await tid(p, 'pedido-1-avancar').innerText()) && /Pronto para entrega/.test(await tid(p, 'pedido-1-status').innerText()), 'pronto (entrega): o botão é "Saiu para entrega"');
+  await tid(p, 'pedido-1-avancar').click(); await ate(() => servidor.S.loja.pedidos[0].status === 'saiu_entrega');
+  await tid(p, 'pedido-1-status').filter({ hasText: 'Saiu para entrega' }).waitFor({ timeout: 6000 }).catch(() => {});
+  check(/Finalizar \(entregue\)/.test(await tid(p, 'pedido-1-avancar').innerText()) && /Saiu para entrega/.test(await tid(p, 'pedido-1-status').innerText()), 'saiu para entrega: o botão é "Finalizar (entregue)"');
   await tid(p, 'pedido-1-avancar').click(); await ate(() => servidor.S.loja.pedidos[0].status === 'finalizado');
   await tid(p, 'pedidos-grupo-finalizados').click(); check((await tid(p, 'pedido-1').count()) === 1, 'finalizado aparece em "Finalizados"');
   await p.waitForTimeout(1500); check(estoqueDe(idAgua) === 8 && estoqueDe(idCoca) === 1, 'finalizar não baixa o estoque de novo (sem baixa duplicada)');

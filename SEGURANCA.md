@@ -169,7 +169,10 @@ Webhook: 85 verificações em `testes/unit_assinaturas.mjs` (inclui R$ 0 e R$ 1 
 sem MFA obrigatório para administrador (ainda não existe nenhum admin cadastrado); chaves/senhas coladas em chat devem ser trocadas.
 
 ## Loja online (migração 0031)
-Três funções ficam liberadas para `anon` de propósito: `loja_publica`, `loja_fotos` e `loja_criar_pedido` (a página da loja não tem login). Elas não leem nada além do catálogo permitido, recalculam preço no banco e têm limites contra spam. Detalhes e testes em `LOJA-ONLINE.md`. Qualquer outra função executável por `anon` continua sendo um problema.
+Funções liberadas para `anon` de propósito: `loja_publica`, `loja_fotos`, `loja_midia`, `loja_criar_pedido` e `loja_pedido_situacao` (a página da loja não tem login). Elas não leem nada além do catálogo permitido, recalculam preço no banco e têm limites contra spam. Detalhes e testes em `LOJA-ONLINE.md`. Qualquer outra função executável por `anon` continua sendo um problema.
+
+### Loja online — personalização (migração 0034)
+Cores só `#RRGGBB`; fonte, layout e estilo são listas fechadas (a página usa fontes do sistema, nada de fonte/CSS externo); textos têm limite e são mostrados como texto (React escapa); capa e banners só `data:image/jpeg|png|webp;base64` com limite de tamanho (função `loja_banners_ok`, até 3 banners, só as chaves `imagem/titulo/texto`); Instagram só `[A-Za-z0-9._]{0,30}`. `loja_midia` só devolve imagens de loja **ativa** com acesso em dia. `loja_publica` não carrega as imagens grandes. Testado no Postgres real (rollback): valores inválidos recusados, outro lojista não edita a loja alheia.
 
 ### Loja online — pagamento online (migração 0033, Asaas)
 Quem confirma pagamento é **só** o webhook do provedor, depois de o servidor conferir o pagamento no próprio Asaas (`GET /payments/{id}`). Chave de API e token do webhook ficam no Vault; as funções `loja_confirmar_pagamento`, `loja_pagamento_estornado`, `loja_vincular_cobranca`, `loja_registrar_evento` e `loja_asaas_*` são **só `service_role`**. Para `anon` ficam liberadas apenas `loja_publica`, `loja_fotos`, `loja_criar_pedido` e `loja_pedido_situacao` (esperado nos avisos do Supabase). Limite: ainda não validado contra o Asaas real (usar o sandbox primeiro).

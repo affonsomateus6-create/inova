@@ -9,6 +9,8 @@ import * as L from './lojaLogica.js';
 import * as S from './lojaService.js';
 import { urlDoApp } from './supabase';
 import { qrParaSvg } from './qrcode.js';
+import LojaPublica from './LojaPublica.jsx';
+import * as Avisos from './avisosLoja.js';
 
 // Endereço público do site para montar o link da loja. Só vale um endereço https real (no app instalado a origem é https://localhost ou capacitor://, que o cliente não consegue abrir).
 const origemPublica = () => { let o = ''; try { o = String(urlDoApp() || ''); } catch (e) { o = ''; } return /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o) && !/^https:\/\/(localhost|127\.|0\.0\.0\.0)/i.test(o) ? o : L.ORIGEM_PADRAO; };
@@ -25,6 +27,26 @@ function reduzirLogo(arquivo) {
           x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, tam, tam);
           const esc = Math.max(tam / img.width, tam / img.height); const w = img.width * esc, h = img.height * esc; x.drawImage(img, (tam - w) / 2, (tam - h) / 2, w, h);
           for (const q of [0.85, 0.7, 0.55]) { const d = c.toDataURL('image/jpeg', q); if (L.logoValido(d)) { resolve(d); return; } }
+        }
+        resolve('');
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
+      img.src = url;
+    } catch (e) { resolve(''); }
+  });
+}
+// Reduz uma imagem para capa/banner: corta no formato pedido e baixa a qualidade até caber no limite do banco.
+function reduzirImagemLarga(arquivo, largura, altura, max) {
+  return new Promise((resolve) => {
+    try {
+      const url = URL.createObjectURL(arquivo); const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        for (const f of [1, 0.8, 0.65, 0.5]) {
+          const w = Math.round(largura * f), h = Math.round(altura * f); const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+          x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, w, h);
+          const esc = Math.max(w / img.width, h / img.height); const iw = img.width * esc, ih = img.height * esc; x.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
+          for (const q of [0.82, 0.68, 0.55, 0.42]) { const d = c.toDataURL('image/jpeg', q); if (d.length <= max && /^data:image\/jpeg;base64,/.test(d)) { resolve(d); return; } }
         }
         resolve('');
       };
@@ -57,15 +79,131 @@ const caixa = (extra) => ({ background: 'var(--k-white-bg,white)', border: `1px 
 const miniBtn = (cor = 'var(--k-6b6580-text,#6B6580)', fundo = SUAVE) => ({ border: 'none', background: fundo, color: cor, borderRadius: 9, padding: '9px 12px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' });
 const Aviso = ({ tipo = 'erro', children, ...r }) => <div role={tipo === 'erro' ? 'alert' : undefined} {...r} style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.45, borderRadius: 10, padding: '9px 11px', color: tipo === 'erro' ? ERRO : tipo === 'ok' ? OK : AVISO, background: tipo === 'erro' ? ERRO_BG : tipo === 'ok' ? OK_BG : AVISO_BG }}>{children}</div>;
 
-const ROTULO = { novo: () => t('Novo pedido'), aguardando_pagamento: () => t('Aguardando pagamento'), pago: () => t('Pago'), preparando: () => t('Em preparação'), pronto: () => t('Pronto para retirada'), finalizado: () => t('Finalizado'), cancelado: () => t('Cancelado') };
-const COR_STATUS = { novo: [AVISO, AVISO_BG], aguardando_pagamento: [AVISO, AVISO_BG], pago: [OK, OK_BG], preparando: [AVISO, AVISO_BG], pronto: [OK, OK_BG], finalizado: [OK, OK_BG], cancelado: [ERRO, ERRO_BG] };
+const ROTULO = { novo: () => t('Novo pedido'), aguardando_pagamento: () => t('Aguardando pagamento'), pago: () => t('Pago'), preparando: () => t('Em preparação'), pronto: () => t('Pronto para retirada'), saiu_entrega: () => t('Saiu para entrega'), finalizado: () => t('Finalizado'), cancelado: () => t('Cancelado') };
+const COR_STATUS = { novo: [AVISO, AVISO_BG], aguardando_pagamento: [AVISO, AVISO_BG], pago: [OK, OK_BG], preparando: [AVISO, AVISO_BG], pronto: [OK, OK_BG], saiu_entrega: [OK, OK_BG], finalizado: [OK, OK_BG], cancelado: [ERRO, ERRO_BG] };
 const ROTULO_PAG = { pix_online: () => t('Pix online'), cartao_online: () => t('Cartão online'), pix: () => 'Pix', dinheiro: () => t('Dinheiro'), cartao: () => t('Cartão (na entrega ou retirada)') };
-const ROTULO_PROX = { novo: () => t('Aceitar e preparar'), pago: () => t('Começar a preparar'), preparando: (p) => (p.tipo === 'entrega' ? t('Pronto para entrega') : t('Pronto para retirada')), pronto: (p) => (p.tipo === 'entrega' ? t('Finalizar (entregue)') : t('Finalizar (retirado)')) };
-const MSG_ERRO = { slug: () => t('Escolha um endereço para a loja: de 3 a 40 letras minúsculas, números ou hífen.'), pagamentos: () => t('Marque pelo menos uma forma de pagamento.'), receber: () => t('Marque pelo menos uma forma de receber: retirar ou entregar.'), whatsapp: () => t('O WhatsApp precisa ter DDD + número.'), nome: () => t('Dê um nome para a loja para poder abri-la.'), taxa: () => t('A taxa de entrega vai de R$ 0 a R$ 1.000.'), minimo: () => t('O pedido mínimo vai de R$ 0 a R$ 10.000.'), slug_em_uso: () => t('Esse endereço já é de outra loja. Escolha outro.'), rede: () => t('Sem conexão. Tente de novo.'), interno: () => t('Não foi possível salvar agora. Tente de novo.') };
+const ROTULO_PROX = { novo: () => t('Aceitar e preparar'), pago: () => t('Começar a preparar'), preparando: (p) => (p.tipo === 'entrega' ? t('Pronto para entrega') : t('Pronto para retirada')), pronto: (p) => (p.tipo === 'entrega' ? t('Saiu para entrega') : t('Finalizar (retirado)')), saiu_entrega: () => t('Finalizar (entregue)') };
+const MSG_ERRO = { cor: () => t('Use uma cor no formato #RRGGBB (ex.: #7C3AED).'), instagram: () => t('O Instagram aceita só letras, números, ponto e sublinhado (até 30).'), slug: () => t('Escolha um endereço para a loja: de 3 a 40 letras minúsculas, números ou hífen.'), pagamentos: () => t('Marque pelo menos uma forma de pagamento.'), receber: () => t('Marque pelo menos uma forma de receber: retirar ou entregar.'), whatsapp: () => t('O WhatsApp precisa ter DDD + número.'), nome: () => t('Dê um nome para a loja para poder abri-la.'), taxa: () => t('A taxa de entrega vai de R$ 0 a R$ 1.000.'), minimo: () => t('O pedido mínimo vai de R$ 0 a R$ 10.000.'), slug_em_uso: () => t('Esse endereço já é de outra loja. Escolha outro.'), rede: () => t('Sem conexão. Tente de novo.'), interno: () => t('Não foi possível salvar agora. Tente de novo.') };
 const quando = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; const min = Math.round((Date.now() - d.getTime()) / 60000); if (min < 1) return t('agora'); if (min < 60) return t('há {0} min', [min]); if (min < 1440) return t('há {0} h', [Math.floor(min / 60)]); return d.toLocaleDateString(); };
 const enderecoTxt = (e) => e ? [[e.rua, e.numero].filter(Boolean).join(', '), e.complemento, e.bairro, e.cidade].filter(Boolean).join(' - ') + (e.referencia ? ` (${t('ref.')}: ${e.referencia})` : '') : '';
-const Selo = ({ status, ...r }) => { const [c, b] = COR_STATUS[status] || COR_STATUS.novo; return <span {...r} style={{ fontSize: 11.5, fontWeight: 800, color: c, background: b, borderRadius: 999, padding: '3px 9px', whiteSpace: 'nowrap' }}>{(ROTULO[status] || ROTULO.novo)()}</span>; };
+const Selo = ({ status, tipo, ...r }) => { const [c, b] = COR_STATUS[status] || COR_STATUS.novo; return <span {...r} style={{ fontSize: 11.5, fontWeight: 800, color: c, background: b, borderRadius: 999, padding: '3px 9px', whiteSpace: 'nowrap' }}>{status === 'pronto' && tipo === 'entrega' ? t('Pronto para entrega') : (ROTULO[status] || ROTULO.novo)()}</span>; };
 const abrirLink = (url) => { try { return !!window.open(url, '_blank', 'noopener'); } catch (e) { return false; } };
+
+
+// ---------- aparência da loja (cores, capa, banners, fonte, layout…) com PRÉVIA AO VIVO ----------
+const CORES_PRONTAS = [['Roxo', '#7C3AED'], ['Azul', '#2563EB'], ['Verde', '#059669'], ['Vermelho', '#DC2626'], ['Laranja', '#EA580C'], ['Rosa', '#DB2777'], ['Preto', '#111827']];
+const ROTULO_FONTE = { padrao: () => t('Padrão'), serifada: () => t('Clássica (serifada)'), arredondada: () => t('Arredondada'), condensada: () => t('Compacta') };
+const ROTULO_LAYOUT = { classico: () => t('Clássico'), compacto: () => t('Compacto'), centralizado: () => t('Centralizado') };
+const ROTULO_ESTILO = { grade: () => t('Grade'), lista: () => t('Lista'), grande: () => t('Cartões grandes') };
+const Escolha = ({ valor, opcoes, rotulos, onMudar, id }) => (
+  <div role="radiogroup" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+    {opcoes.map((o) => <button key={o} type="button" role="radio" aria-checked={valor === o} data-testid={`${id}-${o}`} onClick={() => onMudar(o)} style={{ border: valor === o ? `2px solid ${K.PURPLE}` : `1px solid ${LINHA}`, background: valor === o ? 'var(--k-f3ebff-bg,#F3EBFF)' : 'var(--k-white-bg,white)', color: valor === o ? K.PURPLE_TEXT : TEXTO, borderRadius: 10, padding: '8px 12px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>{rotulos[o]()}</button>)}
+  </div>
+);
+function CampoCor({ id, valor, padrao, onMudar }) {
+  const v = L.corValida(valor, padrao);
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <input type="color" data-testid={`${id}-seletor`} aria-label={t('Escolher cor')} value={v} onChange={(e) => onMudar(e.target.value.toUpperCase())} style={{ width: 46, height: 38, border: `1px solid ${LINHA}`, borderRadius: 10, padding: 2, background: 'transparent', cursor: 'pointer' }} />
+      <input data-testid={id} style={{ ...K.inputStyle, width: 110, fontFamily: 'monospace' }} maxLength={7} value={valor} onChange={(e) => onMudar(e.target.value.toUpperCase())} aria-label={t('Código da cor')} />
+    </div>
+  );
+}
+function Aparencia({ c, set, produtos, taxaTxt, minTxt, erros = {} }) {
+  const [aberto, setAberto] = useState(false); const [previaVisivel, setPreviaVisivel] = useState(true); const [msg, setMsg] = useState('');
+  const inp = { ...K.inputStyle };
+  const tema = L.temaDaLoja(c);
+  const previa = useMemo(() => {
+    const exemplo = [['Produto de exemplo', 'Categoria', 1290], ['Outro produto', 'Categoria', 890], ['Mais um produto', 'Categoria', 2490], ['Produto novo', 'Categoria', 550]].map(([nome, categoria, preco], i) => ({ id: 'ex' + i, nome, categoria, marca: '', descricao: '', preco, unidade: 'un', estoque: 5, foto: false }));
+    const banners = L.bannersLimpos(c.banners); const capa = L.capaValida(c.capa);
+    return {
+      loja: { nome: String(c.nome || '').trim() || t('Nome da sua loja'), descricao: String(c.descricao || ''), logo: L.logoValido(c.logo), whatsapp: L.soDigitos(c.whatsapp), pagamentos: L.PAGAMENTOS.filter((x) => (c.pagamentos || []).includes(x)), retirada: !!c.retirada, entrega: !!c.entrega, taxa_entrega: L.reaisParaCent(taxaTxt), pedido_minimo: L.reaisParaCent(minTxt), area_entrega: String(c.area_entrega || ''), endereco_loja: String(c.endereco_loja || ''), horario: String(c.horario || ''), instagram: L.instagramLimpo(c.instagram), tema: { ...tema, tem_capa: !!capa, banners: banners.length } },
+      produtos: produtos.amostra && produtos.amostra.length ? produtos.amostra : exemplo, fotos: produtos.fotos || {}, capa, banners,
+    };
+  }, [c, tema, produtos, taxaTxt, minTxt]);
+  async function escolherCapa(arquivo) { setMsg(''); const d = await reduzirImagemLarga(arquivo, 1000, 340, L.LIM.capa); if (!L.capaValida(d)) { setMsg(t('Não consegui usar essa imagem. Tente outra foto.')); return; } set('capa', d); }
+  async function escolherBanner(i, arquivo) { setMsg(''); const d = await reduzirImagemLarga(arquivo, 900, 390, L.LIM.banner); if (!d) { setMsg(t('Não consegui usar essa imagem. Tente outra foto.')); return; } const b = [...(c.banners || [])]; b[i] = { ...(b[i] || {}), imagem: d }; set('banners', b); }
+  const mudaBanner = (i, k, v) => { const b = [...(c.banners || [])]; b[i] = { ...b[i], [k]: v }; set('banners', b); };
+  const banners = c.banners || [];
+  return (
+    <div data-testid="loja-aparencia" style={{ border: `1px solid ${LINHA}`, borderRadius: 14, marginBottom: 14, overflow: 'visible' }}>
+      <button type="button" data-testid="loja-aparencia-abrir" aria-expanded={aberto} onClick={() => setAberto(!aberto)} style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: 8, background: 'transparent', border: 'none', padding: '13px 14px', cursor: 'pointer', fontFamily: 'inherit', color: TEXTO, textAlign: 'left' }}>
+        <span><span style={{ display: 'block', fontSize: 14.5, fontWeight: 800 }}>{t('Aparência da loja')}</span><span style={{ display: 'block', fontSize: 12, color: MUDO, marginTop: 2 }}>{t('Cores, capa, banners, fonte, layout e textos — com prévia ao vivo.')}</span></span>
+        <span aria-hidden="true" style={{ fontSize: 18, color: MUDO, transform: aberto ? 'rotate(180deg)' : 'none' }}>⌄</span>
+      </button>
+      {aberto && (
+        <div style={{ padding: '0 14px 14px' }}>
+          <div style={{ position: 'sticky', top: 6, zIndex: 5, background: 'var(--k-white-bg,white)', paddingBottom: 8, marginBottom: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 800, color: K.PURPLE_TEXT }}>{t('Prévia ao vivo')}</div>
+              <button type="button" data-testid="loja-previa-alternar" onClick={() => setPreviaVisivel(!previaVisivel)} style={miniBtn()}>{previaVisivel ? t('Ocultar prévia') : t('Mostrar prévia')}</button>
+            </div>
+            {previaVisivel && (
+              <div data-testid="loja-previa" style={{ maxWidth: 380, margin: '0 auto', height: 330, overflow: 'auto', border: `1px solid ${LINHA}`, borderRadius: 18, boxShadow: '0 6px 20px rgba(31,27,51,.12)', background: '#fff' }}>
+                <div style={{ pointerEvents: 'none', minHeight: '100%' }}><LojaPublica slug="previa" previa={previa} /></div>
+              </div>
+            )}
+          </div>
+          {msg && <Aviso data-testid="loja-aparencia-msg" style={{ marginBottom: 8 }}>{msg}</Aviso>}
+          {erros.cor && <Aviso data-testid="loja-cfg-erro-cor" style={{ marginBottom: 8 }}>{MSG_ERRO.cor()}</Aviso>}
+          {erros.instagram && <Aviso data-testid="loja-cfg-erro-instagram" style={{ marginBottom: 8 }}>{MSG_ERRO.instagram()}</Aviso>}
+          <K.Field label={t('Cores prontas')}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{CORES_PRONTAS.map(([nome, cor]) => <button key={cor} type="button" data-testid={`loja-cor-pronta-${nome.toLowerCase()}`} aria-label={t(nome)} title={t(nome)} onClick={() => { set('cor_principal', cor); set('cor_botao', cor); }} style={{ width: 34, height: 34, borderRadius: 999, background: cor, border: tema.cor_principal === cor ? `3px solid ${TEXTO}` : `2px solid ${LINHA}`, cursor: 'pointer' }} />)}</div>
+          </K.Field>
+          <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+            <K.Field label={t('Cor principal')}><CampoCor id="loja-cfg-cor-principal" valor={c.cor_principal} padrao={L.TEMA_PADRAO.cor_principal} onMudar={(v) => set('cor_principal', v)} /></K.Field>
+            <K.Field label={t('Cor dos botões')}><CampoCor id="loja-cfg-cor-botao" valor={c.cor_botao} padrao={L.TEMA_PADRAO.cor_botao} onMudar={(v) => set('cor_botao', v)} /></K.Field>
+            <K.Field label={t('Cor de fundo')}><CampoCor id="loja-cfg-cor-fundo" valor={c.cor_fundo} padrao={L.TEMA_PADRAO.cor_fundo} onMudar={(v) => set('cor_fundo', v)} /></K.Field>
+          </div>
+          <K.Field label={t('Imagem de capa (opcional)')}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              {c.capa && <img data-testid="loja-cfg-capa-previa" src={c.capa} alt="" style={{ width: 120, height: 40, objectFit: 'cover', borderRadius: 8, border: `1px solid ${LINHA}` }} />}
+              <label style={{ ...miniBtn(K.PURPLE_TEXT, 'var(--k-f3ebff-bg,#F3EBFF)'), cursor: 'pointer', display: 'inline-block' }}>{c.capa ? t('Trocar capa') : t('Escolher capa')}<input data-testid="loja-cfg-capa-arquivo" type="file" accept="image/*" style={{ display: 'none' }} onChange={async (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await escolherCapa(f); }} /></label>
+              {c.capa && <button type="button" data-testid="loja-cfg-capa-remover" onClick={() => set('capa', '')} style={miniBtn(ERRO, ERRO_BG)}>{t('Remover')}</button>}
+            </div>
+          </K.Field>
+          <K.Field label={t('Banners promocionais (até 3)')}>
+            {banners.map((b, i) => (
+              <div key={i} data-testid={`loja-cfg-banner-${i}`} style={{ border: `1px solid ${LINHA}`, borderRadius: 12, padding: 10, marginBottom: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+                  {b.imagem ? <img src={b.imagem} alt="" style={{ width: 96, height: 42, objectFit: 'cover', borderRadius: 8, border: `1px solid ${LINHA}` }} /> : <div style={{ width: 96, height: 42, borderRadius: 8, background: SUAVE }} />}
+                  <label style={{ ...miniBtn(K.PURPLE_TEXT, 'var(--k-f3ebff-bg,#F3EBFF)'), cursor: 'pointer', display: 'inline-block' }}>{b.imagem ? t('Trocar imagem') : t('Escolher imagem')}<input data-testid={`loja-cfg-banner-${i}-arquivo`} type="file" accept="image/*" style={{ display: 'none' }} onChange={async (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await escolherBanner(i, f); }} /></label>
+                  <button type="button" data-testid={`loja-cfg-banner-${i}-remover`} onClick={() => set('banners', banners.filter((_, k) => k !== i))} style={miniBtn(ERRO, ERRO_BG)}>{t('Remover')}</button>
+                </div>
+                <input data-testid={`loja-cfg-banner-${i}-titulo`} style={{ ...inp, marginBottom: 6 }} maxLength={L.LIM.bannerTitulo} value={b.titulo || ''} onChange={(e) => mudaBanner(i, 'titulo', e.target.value)} placeholder={t('Título (ex.: Promoção da semana)')} />
+                <input data-testid={`loja-cfg-banner-${i}-texto`} style={inp} maxLength={L.LIM.bannerTexto} value={b.texto || ''} onChange={(e) => mudaBanner(i, 'texto', e.target.value)} placeholder={t('Texto curto (opcional)')} />
+              </div>
+            ))}
+            {banners.length < 3 && <button type="button" data-testid="loja-cfg-banner-novo" onClick={() => set('banners', [...banners, { imagem: '', titulo: '', texto: '' }])} style={miniBtn(K.PURPLE_TEXT, 'var(--k-f3ebff-bg,#F3EBFF)')}>+ {t('Adicionar banner')}</button>}
+            <div style={{ fontSize: 11.5, color: MUDO, marginTop: 6 }}>{t('Banner sem imagem não aparece na loja.')}</div>
+          </K.Field>
+          <K.Field label={t('Fonte')}><Escolha id="loja-cfg-fonte" valor={tema.fonte} opcoes={Object.keys(L.FONTES)} rotulos={ROTULO_FONTE} onMudar={(v) => set('fonte', v)} /></K.Field>
+          <K.Field label={t('Layout do cabeçalho')}><Escolha id="loja-cfg-layout" valor={tema.layout} opcoes={Object.keys(L.LAYOUTS)} rotulos={ROTULO_LAYOUT} onMudar={(v) => set('layout', v)} /></K.Field>
+          <K.Field label={t('Como mostrar os produtos')}><Escolha id="loja-cfg-estilo" valor={tema.estilo_produtos} opcoes={Object.keys(L.ESTILOS_PRODUTOS)} rotulos={ROTULO_ESTILO} onMudar={(v) => set('estilo_produtos', v)} /></K.Field>
+          <K.Field label={t('Aviso no topo (opcional)')}><input data-testid="loja-cfg-texto-cabecalho" style={inp} maxLength={L.LIM.cabecalho} value={c.texto_cabecalho || ''} onChange={(e) => set('texto_cabecalho', e.target.value)} placeholder={t('Ex.: Entrega grátis acima de R$ 50')} /></K.Field>
+          <K.Field label={t('Texto do rodapé (opcional)')}><input data-testid="loja-cfg-texto-rodape" style={inp} maxLength={L.LIM.rodape} value={c.texto_rodape || ''} onChange={(e) => set('texto_rodape', e.target.value)} placeholder={t('Ex.: Obrigado pela preferência!')} /></K.Field>
+          <K.Field label={t('Instagram (opcional)')}><input data-testid="loja-cfg-instagram" style={inp} autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={40} value={c.instagram || ''} onChange={(e) => set('instagram', e.target.value)} placeholder="@minhaloja" /></K.Field>
+          <button type="button" data-testid="loja-aparencia-restaurar" onClick={() => { for (const k of ['cor_principal', 'cor_botao', 'cor_fundo', 'fonte', 'layout', 'estilo_produtos', 'texto_cabecalho', 'texto_rodape']) set(k, L.TEMA_PADRAO[k]); set('capa', ''); set('banners', []); }} style={miniBtn()}>{t('Voltar ao visual padrão')}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- avisos ao dono: som e aviso do aparelho ----------
+function AvisosPedidos() {
+  const [som, setSom] = useState(Avisos.somLigado()); const [perm, setPerm] = useState(Avisos.avisoDoAparelho());
+  return (
+    <div data-testid="loja-avisos" style={caixa({ marginBottom: 10, padding: '10px 12px' })}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}><input type="checkbox" data-testid="loja-aviso-som" checked={som} onChange={(e) => { setSom(e.target.checked); Avisos.definirSom(e.target.checked); if (e.target.checked) Avisos.tocarAviso(); }} style={{ width: 18, height: 18, accentColor: K.PURPLE }} />{t('Som de aviso')}</label>
+        {perm === 'default' && <button type="button" data-testid="loja-aviso-aparelho" onClick={async () => setPerm(await Avisos.pedirAvisoDoAparelho())} style={miniBtn(K.PURPLE_TEXT, 'var(--k-f3ebff-bg,#F3EBFF)')}>{t('Ativar avisos')}</button>}
+        {perm === 'granted' && <span data-testid="loja-aviso-aparelho-ok" style={{ fontSize: 12, fontWeight: 700, color: OK }}>✓ {t('Avisos no aparelho')}</span>}
+      </div>
+      <div style={{ fontSize: 11.5, color: MUDO, marginTop: 6, lineHeight: 1.4 }}>{t('Os avisos aparecem com o app aberto. Para receber com o app fechado seria preciso um serviço de notificações do celular, que ainda não está ligado.')}</div>
+    </div>
+  );
+}
 
 // ---------- formulário da loja ----------
 function ConfigLoja({ inicial, produtos, pixCadastrado, asaasOk, onSalvo, onCancelar }) {
@@ -116,6 +254,7 @@ function ConfigLoja({ inicial, produtos, pixCadastrado, asaasOk, onSalvo, onCanc
       <K.Field label={t('Descrição (opcional)')}><input data-testid="loja-cfg-descricao" style={inp} maxLength={200} value={c.descricao} onChange={(e) => set('descricao', e.target.value)} placeholder={t('Ex.: Entregamos em toda a região. Seg a sáb, 8h às 20h.')} /></K.Field>
       <K.Field label={t('WhatsApp de atendimento (com DDD)')}><input data-testid="loja-cfg-whatsapp" style={inp} inputMode="tel" maxLength={20} value={c.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} placeholder="21 99999-9999" />{erros.whatsapp && <Aviso style={{ marginTop: 6 }}>{MSG_ERRO.whatsapp()}</Aviso>}<div style={{ fontSize: 11.5, color: MUDO, marginTop: 5 }}>{t('O cliente usa este número para avisar você do pedido.')}</div></K.Field>
 
+      <Aparencia c={c} set={set} produtos={produtos} taxaTxt={taxaTxt} minTxt={minTxt} erros={erros} />
       <K.Field label={t('Formas de pagamento')}>
         {L.PAGAMENTOS.map((p) => (
           <label key={p} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0', fontSize: 14, cursor: L.ehPagamentoOnline(p) && !asaasOk ? 'not-allowed' : 'pointer', opacity: L.ehPagamentoOnline(p) && !asaasOk ? 0.55 : 1 }}>
@@ -131,6 +270,8 @@ function ConfigLoja({ inicial, produtos, pixCadastrado, asaasOk, onSalvo, onCanc
         <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0', fontSize: 14, cursor: 'pointer' }}><input type="checkbox" data-testid="loja-cfg-entrega" checked={c.entrega} onChange={(e) => set('entrega', e.target.checked)} style={{ width: 20, height: 20, accentColor: K.PURPLE }} />{t('Entrega em casa')}</label>
         {erros.receber && <Aviso style={{ marginTop: 6 }}>{MSG_ERRO.receber()}</Aviso>}
       </K.Field>
+      <K.Field label={t('Endereço da loja (para retirada, opcional)')}><input data-testid="loja-cfg-endereco-loja" style={inp} maxLength={L.LIM.endereco} value={c.endereco_loja || ''} onChange={(e) => set('endereco_loja', e.target.value)} placeholder={t('Ex.: Rua das Flores, 120 - Centro')} /></K.Field>
+      <K.Field label={t('Horário de funcionamento / retirada (opcional)')}><input data-testid="loja-cfg-horario" style={inp} maxLength={L.LIM.horario} value={c.horario || ''} onChange={(e) => set('horario', e.target.value)} placeholder={t('Ex.: Seg a sáb, 8h às 20h')} /></K.Field>
       {c.entrega && (<>
         <K.Field label={t('Taxa de entrega (R$)')}><input data-testid="loja-cfg-taxa" style={inp} inputMode="decimal" value={taxaTxt} onChange={(e) => setTaxaTxt(e.target.value)} />{erros.taxa && <Aviso style={{ marginTop: 6 }}>{MSG_ERRO.taxa()}</Aviso>}</K.Field>
         <K.Field label={t('Onde você entrega (opcional)')}><input data-testid="loja-cfg-area" style={inp} maxLength={200} value={c.area_entrega} onChange={(e) => set('area_entrega', e.target.value)} placeholder={t('Ex.: Centro e bairros vizinhos')} /></K.Field>
@@ -211,7 +352,7 @@ function CartaoPedido({ p, loja, onStatus, onPago, onVisto, ocupado }) {
   const naoVisto = !p.visto_em && p.status !== 'cancelado';
   const [aberto, setAberto] = useState(L.podeCancelar(p.status));   // pedidos em aberto já vêm abertos (têm botões); finalizados e cancelados vêm recolhidos
   const [confCancelar, setConfCancelar] = useState(false);
-  const prox = L.proximoStatus(p.status);
+  const prox = L.proximoStatus(p.status, p);
   const zap = L.linkWhatsapp(p.cliente_telefone, L.textoAvisoCliente(p, p.status, loja ? loja.nome : ''));
   const pendente = L.pagamentoPendente(p);
   const online = L.ehPagamentoOnline(p.pagamento);
@@ -224,7 +365,7 @@ function CartaoPedido({ p, loja, onStatus, onPago, onVisto, ocupado }) {
           <div style={{ fontWeight: 800, fontSize: 14.5, overflowWrap: 'anywhere' }}>{naoVisto && <span data-testid={`pedido-${p.numero}-novo`} style={{ display: 'inline-block', background: K.PURPLE, color: '#fff', fontSize: 10.5, borderRadius: 999, padding: '2px 8px', marginRight: 6, verticalAlign: 'middle' }}>{t('NOVO')}</span>}#{p.numero} · {p.cliente_nome}</div>
           <div style={{ fontSize: 12, color: MUDO, marginTop: 2 }}>{quando(p.criado_em)} · {p.tipo === 'entrega' ? t('Entrega') : t('Retirada')} · {(ROTULO_PAG[p.pagamento] || (() => p.pagamento))()}</div>
         </div>
-        <div style={{ textAlign: 'right' }}><div style={{ fontWeight: 800, fontSize: 15 }}>{L.brlCent(p.total_centavos)}</div><Selo status={p.status} data-testid={`pedido-${p.numero}-status`} /></div>
+        <div style={{ textAlign: 'right' }}><div style={{ fontWeight: 800, fontSize: 15 }}>{L.brlCent(p.total_centavos)}</div><Selo status={p.status} tipo={p.tipo} data-testid={`pedido-${p.numero}-status`} /></div>
       </button>
       {p.precisa_estorno && <Aviso data-testid={`pedido-${p.numero}-estorno`} style={{ marginTop: 8 }}>{t('Este pedido foi pago online mas está cancelado: devolva o valor ao cliente pelo painel do Asaas.')}</Aviso>}
       {aberto && (
@@ -418,7 +559,9 @@ export function LojaModule({ products = [], account = {}, settings = {}, onNovos
   const vivo = useRef(true);
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
 
-  const estatProdutos = useMemo(() => { const lista = Array.isArray(products) ? products : []; const ok = lista.filter((p) => p && String(p.nome || '').trim() && Number(p.valorVenda) > 0 && !p.lojaOculto); return { total: lista.length, visiveis: ok.length }; }, [products]);
+  const estatProdutos = useMemo(() => { const lista = Array.isArray(products) ? products : []; const ok = lista.filter((p) => p && String(p.nome || '').trim() && Number(p.valorVenda) > 0 && !p.lojaOculto); const amostra = ok.slice(0, 6); const fotos = {};
+    const prods = amostra.map((p) => { const tf = typeof p.foto === 'string' && p.foto.startsWith('data:image/') && p.foto.length <= 400000; if (tf) fotos[p.id] = p.foto; return { id: p.id, nome: String(p.nome).slice(0, 120), categoria: String(p.categoria || '').trim() || 'Outros', marca: String(p.marca || '').slice(0, 60), descricao: String(p.descricao || '').slice(0, 300), preco: Math.round(Number(p.valorVenda) * 100), unidade: p.unidade || 'un', estoque: Math.max(0, Math.floor(Number(p.estoque) || 0)), foto: tf }; });
+    return { total: lista.length, visiveis: ok.length, amostra: prods, fotos }; }, [products]);
   const pixCadastrado = !!String(settings.pixKey || '').trim();
 
   const carregarTudo = useCallback(async (silencioso) => {
@@ -517,6 +660,7 @@ export function LojaModule({ products = [], account = {}, settings = {}, onNovos
                   <button type="button" data-testid="loja-compartilhar" onClick={compartilhar} style={{ ...miniBtn(K.PURPLE_TEXT, 'var(--k-f3ebff-bg,#F3EBFF)'), flex: '1 1 130px', padding: '11px 14px', fontSize: 14 }}>{t('Compartilhar')}</button>
                   <button type="button" data-testid="loja-qr" onClick={() => setQrAberto(true)} style={{ ...miniBtn(), flex: '1 1 100px', padding: '11px 14px', fontSize: 14 }}>{t('QR Code')}</button>
                   <button type="button" data-testid="loja-enviar-zap" onClick={() => abrirLink(`https://wa.me/?text=${encodeURIComponent(textoCompartilhar)}`)} style={{ ...miniBtn(OK, OK_BG), flex: '1 1 130px', padding: '11px 14px', fontSize: 14 }}>{t('Enviar no WhatsApp')}</button>
+                  <button type="button" data-testid="loja-instagram" onClick={async () => { await copiar(); setAvisoCompart(t('Link copiado. No Instagram, cole o link na bio, nos stories (adesivo de link) ou numa mensagem.')); abrirLink('https://www.instagram.com/'); }} style={{ ...miniBtn(), flex: '1 1 100px', padding: '11px 14px', fontSize: 14 }}>{t('Instagram')}</button>
                   <button type="button" data-testid="loja-abrir" onClick={() => abrirLink(url)} style={{ ...miniBtn(), flex: '1 1 100px', padding: '11px 14px', fontSize: 14 }}>{t('Ver loja')}</button>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
@@ -536,6 +680,7 @@ export function LojaModule({ products = [], account = {}, settings = {}, onNovos
 
       {aba === 'pedidos' && (
         <div data-testid="loja-aba-pedidos">
+          <AvisosPedidos />
           <div style={{ display: 'flex', gap: 6, overflowX: 'auto', marginBottom: 12, paddingBottom: 2 }}>
             {[['novos', t('Novos')], ['aguardando', t('Aguardando pagamento')], ['andamento', t('Em andamento')], ['finalizados', t('Finalizados')], ['cancelados', t('Cancelados')]].map(([id, rot]) => (
               <button key={id} type="button" data-testid={`pedidos-grupo-${id}`} aria-pressed={grupo === id} onClick={() => setGrupo(id)} style={{ flex: '0 0 auto', border: grupo === id ? `1px solid ${K.PURPLE}` : `1px solid ${LINHA}`, background: grupo === id ? K.PURPLE : 'var(--k-white-bg,white)', color: grupo === id ? '#fff' : TEXTO, borderRadius: 999, padding: '8px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{rot} <span data-testid={`pedidos-contagem-${id}`}>({grupos[id].length})</span></button>

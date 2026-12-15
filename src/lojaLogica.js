@@ -17,8 +17,8 @@ export function documentoValido(v) {
   return false;
 }
 export const formatarDocumento = (v) => { const c = String(v == null ? '' : v).replace(/\D/g, '').slice(0, 14); return c.length <= 11 ? c.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2') : c.replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2'); };
-export const STATUS_PEDIDO = ['novo', 'aguardando_pagamento', 'pago', 'preparando', 'pronto', 'finalizado', 'cancelado'];
-export const ROTULO_STATUS = { novo: 'Novo pedido', aguardando_pagamento: 'Aguardando pagamento', pago: 'Pago', preparando: 'Em preparação', pronto: 'Pronto para retirada', finalizado: 'Finalizado', cancelado: 'Cancelado' };
+export const STATUS_PEDIDO = ['novo', 'aguardando_pagamento', 'pago', 'preparando', 'pronto', 'saiu_entrega', 'finalizado', 'cancelado'];
+export const ROTULO_STATUS = { novo: 'Novo pedido', aguardando_pagamento: 'Aguardando pagamento', pago: 'Pago', preparando: 'Em preparação', pronto: 'Pronto para retirada', saiu_entrega: 'Saiu para entrega', finalizado: 'Finalizado', cancelado: 'Cancelado' };
 export const ROTULO_PAG_STATUS = { pendente: 'Pagamento pendente', pago: 'Pago' };
 export const MAX_POR_ITEM = 99;
 export const LIMITE_ITENS = 40;
@@ -145,6 +145,7 @@ export function textoAvisoCliente(p, status, loja = '') {
   switch (status) {
     case 'preparando': return `${ini} já estamos preparando. Avisamos quando estiver pronto!`;
     case 'pronto': return p.tipo === 'entrega' ? `${ini} está pronto e vai sair para entrega. Total: ${brlCent(p.total_centavos)}.` : `${ini} está pronto para retirada. Total: ${brlCent(p.total_centavos)}.`;
+    case 'saiu_entrega': return `${ini} saiu para entrega e já está a caminho! Total: ${brlCent(p.total_centavos)}.`;
     case 'pago': return `${ini} pagamento confirmado. Obrigado! Já vamos separar.`;
     case 'aguardando_pagamento': return `${ini} estamos aguardando a confirmação do pagamento. Total: ${brlCent(p.total_centavos)}.`;
     case 'finalizado': return `${ini} foi finalizado. Obrigado pela preferência!`;
@@ -154,9 +155,36 @@ export function textoAvisoCliente(p, status, loja = '') {
 }
 
 // ---- dono: configuração da loja ----
-export const LIM = { nome: 60, descricao: 200, area: 200 };
+export const LIM = { nome: 60, descricao: 200, area: 200, cabecalho: 120, rodape: 200, endereco: 200, horario: 200, bannerTitulo: 60, bannerTexto: 120, capa: 150000, banner: 110000 };
 const limpo = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
-export const CONFIG_PADRAO = { ativa: false, slug: '', nome: '', descricao: '', logo: '', whatsapp: '', pagamentos: ['pix', 'dinheiro'], retirada: true, entrega: true, taxa_entrega_centavos: 0, pedido_minimo_centavos: 0, area_entrega: '' };
+// ---- aparência da loja (0034): cores, fonte, layout, estilo dos produtos, textos, capa e banners ----
+export const TEMA_PADRAO = { cor_principal: '#7C3AED', cor_botao: '#7C3AED', cor_fundo: '#FFFFFF', fonte: 'padrao', layout: 'classico', estilo_produtos: 'grade', texto_cabecalho: '', texto_rodape: '', capa: '', endereco_loja: '', horario: '', instagram: '', banners: [] };
+export const FONTES = { padrao: { rotulo: 'Padrão', css: "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" }, serifada: { rotulo: 'Clássica (serifada)', css: "Georgia, 'Times New Roman', Times, serif" }, arredondada: { rotulo: 'Arredondada', css: "'Trebuchet MS', 'Segoe UI', 'Arial Rounded MT Bold', 'Helvetica Neue', Arial, sans-serif" }, condensada: { rotulo: 'Compacta', css: "'Arial Narrow', 'Roboto Condensed', 'Helvetica Neue', Arial, sans-serif" } };
+export const LAYOUTS = { classico: 'Clássico', compacto: 'Compacto', centralizado: 'Centralizado' };
+export const ESTILOS_PRODUTOS = { grade: 'Grade (2 colunas)', lista: 'Lista', grande: 'Cartões grandes' };
+export const corValida = (v, padrao) => (typeof v === 'string' && /^#[0-9A-Fa-f]{6}$/.test(v.trim()) ? v.trim().toUpperCase() : padrao);
+const imagemValida = (v, max) => (typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= max ? v : '');
+export const capaValida = (v) => imagemValida(v, LIM.capa);
+export const instagramLimpo = (v) => String(v == null ? '' : v).trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/^@/, '').replace(/[/?#].*$/, '').slice(0, 30);
+export const instagramValido = (v) => /^[A-Za-z0-9._]{0,30}$/.test(v);
+// Até 3 banners { imagem, titulo, texto }. Banner sem imagem válida é descartado.
+export function bannersLimpos(b) {
+  if (!Array.isArray(b)) return [];
+  const r = [];
+  for (const x of b) { if (r.length >= 3 || !x || typeof x !== 'object') continue; const imagem = imagemValida(x.imagem, LIM.banner); if (!imagem) continue; r.push({ imagem, titulo: limpo(x.titulo, LIM.bannerTitulo), texto: limpo(x.texto, LIM.bannerTexto) }); }
+  return r;
+}
+// Tema pronto para a tela (aceita o tema parcial que vem de loja_publica e preenche o resto com o padrão).
+export function temaDaLoja(t) {
+  const x = t && typeof t === 'object' ? t : {};
+  return { cor_principal: corValida(x.cor_principal, TEMA_PADRAO.cor_principal), cor_botao: corValida(x.cor_botao, TEMA_PADRAO.cor_botao), cor_fundo: corValida(x.cor_fundo, TEMA_PADRAO.cor_fundo), fonte: FONTES[x.fonte] ? x.fonte : 'padrao', layout: LAYOUTS[x.layout] ? x.layout : 'classico', estilo_produtos: ESTILOS_PRODUTOS[x.estilo_produtos] ? x.estilo_produtos : 'grade', texto_cabecalho: limpo(x.texto_cabecalho, LIM.cabecalho), texto_rodape: limpo(x.texto_rodape, LIM.rodape) };
+}
+// Cor do texto que lê bem sobre uma cor de fundo (preto ou branco), pelo brilho percebido.
+export function corDoTextoSobre(hex) {
+  const h = corValida(hex, '#7C3AED'); const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  return (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255 > 0.62 ? '#1F1B33' : '#FFFFFF';
+}
+export const CONFIG_PADRAO = { ativa: false, slug: '', nome: '', descricao: '', logo: '', whatsapp: '', pagamentos: ['pix', 'dinheiro'], retirada: true, entrega: true, taxa_entrega_centavos: 0, pedido_minimo_centavos: 0, area_entrega: '', ...TEMA_PADRAO };
 // Logotipo: só imagem (data URL) de até 60.000 caracteres; qualquer outra coisa vira "sem logo".
 export const logoValido = (v) => (typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 60000 ? v : '');
 // Confere e limpa a configuração antes de salvar. Devolve { ok, erros: {campo: código}, valor } (valor já no formato da tabela `lojas`).
@@ -171,7 +199,9 @@ export function validarConfigLoja(c) {
   const taxa = Math.round(Number(x.taxa_entrega_centavos) || 0); if (taxa < 0 || taxa > 100000) erros.taxa = 'taxa';
   const min = Math.round(Number(x.pedido_minimo_centavos) || 0); if (min < 0 || min > 1000000) erros.minimo = 'minimo';
   if (x.ativa && !limpo(x.nome, LIM.nome)) erros.nome = 'nome';
-  return { ok: !Object.keys(erros).length, erros, valor: { ativa: !!x.ativa, slug, nome: limpo(x.nome, LIM.nome), descricao: limpo(x.descricao, LIM.descricao), logo: logoValido(x.logo), whatsapp: wa, pagamentos, retirada: !!x.retirada, entrega: !!x.entrega, taxa_entrega_centavos: taxa, pedido_minimo_centavos: min, area_entrega: limpo(x.area_entrega, LIM.area) } };
+  for (const k of ['cor_principal', 'cor_botao', 'cor_fundo']) if (x[k] && !/^#[0-9A-Fa-f]{6}$/.test(String(x[k]).trim())) erros.cor = 'cor';
+  const insta = instagramLimpo(x.instagram); if (!instagramValido(insta)) erros.instagram = 'instagram';
+  return { ok: !Object.keys(erros).length, erros, valor: { ativa: !!x.ativa, slug, nome: limpo(x.nome, LIM.nome), descricao: limpo(x.descricao, LIM.descricao), logo: logoValido(x.logo), whatsapp: wa, pagamentos, retirada: !!x.retirada, entrega: !!x.entrega, taxa_entrega_centavos: taxa, pedido_minimo_centavos: min, area_entrega: limpo(x.area_entrega, LIM.area), ...temaDaLoja(x), capa: capaValida(x.capa), endereco_loja: limpo(x.endereco_loja, LIM.endereco), horario: limpo(x.horario, LIM.horario), instagram: instagramValido(insta) ? insta : '', banners: bannersLimpos(x.banners) } };
 }
 
 // ---- dono: pedidos ----
@@ -179,14 +209,14 @@ export function validarConfigLoja(c) {
 export function agruparPedidos(pedidos) {
   const g = { novos: [], aguardando: [], andamento: [], finalizados: [], cancelados: [] };
   for (const p of [...(pedidos || [])].sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em)) || b.numero - a.numero)) {
-    (p.status === 'novo' ? g.novos : p.status === 'aguardando_pagamento' ? g.aguardando : ['pago', 'preparando', 'pronto'].includes(p.status) ? g.andamento : p.status === 'finalizado' ? g.finalizados : g.cancelados).push(p);
+    (p.status === 'novo' ? g.novos : p.status === 'aguardando_pagamento' ? g.aguardando : ['pago', 'preparando', 'pronto', 'saiu_entrega'].includes(p.status) ? g.andamento : p.status === 'finalizado' ? g.finalizados : g.cancelados).push(p);
   }
   return g;
 }
 // Próximo passo natural: novo/pago -> em preparação -> pronto -> finalizado. "Aguardando pagamento" só sai quando o pagamento é confirmado (ou cancelado).
-export const proximoStatus = (s) => ({ novo: 'preparando', pago: 'preparando', preparando: 'pronto', pronto: 'finalizado' }[s] || null);
-export const rotuloProximo = (p) => ({ novo: 'Aceitar e preparar', pago: 'Começar a preparar', preparando: p && p.tipo === 'entrega' ? 'Pronto para entrega' : 'Pronto para retirada', pronto: p && p.tipo === 'entrega' ? 'Finalizar (entregue)' : 'Finalizar (retirado)' }[p && p.status] || '');
-export const podeCancelar = (s) => ['novo', 'aguardando_pagamento', 'pago', 'preparando', 'pronto'].includes(s);
+export const proximoStatus = (s, p) => ({ novo: 'preparando', pago: 'preparando', preparando: 'pronto', pronto: p && p.tipo === 'entrega' ? 'saiu_entrega' : 'finalizado', saiu_entrega: 'finalizado' }[s] || null);
+export const rotuloProximo = (p) => ({ novo: 'Aceitar e preparar', pago: 'Começar a preparar', preparando: p && p.tipo === 'entrega' ? 'Pronto para entrega' : 'Pronto para retirada', pronto: p && p.tipo === 'entrega' ? 'Saiu para entrega' : 'Finalizar (retirado)', saiu_entrega: 'Finalizar (entregue)' }[p && p.status] || '');
+export const podeCancelar = (s) => ['novo', 'aguardando_pagamento', 'pago', 'preparando', 'pronto', 'saiu_entrega'].includes(s);
 export const pagamentoPendente = (p) => !!p && (p.pagamento_status === 'pendente' || p.pagamento_status == null) && p.status !== 'cancelado';
 // Pedidos que o dono ainda não viu (aparecem destacados e no pontinho do menu). Cancelados não contam.
 export const naoVistos = (pedidos) => (pedidos || []).filter((p) => !p.visto_em && p.status !== 'cancelado');
@@ -198,3 +228,72 @@ export function ajusteDeEstoque(acao, itens) {
   return m;
 }
 export const resumoItens = (p) => (p.itens || []).map((i) => `${i.qtd}x ${i.nome}`).join(', ');
+
+
+// =====================================================================================================================
+// INTEGRAÇÃO COM O RESTANTE DO INOVA: pedido da loja pago vira VENDA (origem "loja"), com cliente e histórico de estoque.
+// O banco só ANOTA o que falta aplicar (loja_estoque_pendente); quem grava a venda é o app do dono, uma única vez por pedido
+// (o banco libera cada baixa uma vez só, e a venda tem id fixo `L:<pedido>:<produto>`, então nunca duplica).
+// Taxa de entrega NÃO entra como venda (não é produto; costuma ser repassada ao entregador): fica visível no pedido.
+// =====================================================================================================================
+export const FORMA_VENDA = { pix: 'Pix', pix_online: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão', cartao_online: 'Cartão' };
+export const operacaoDoPedido = (id) => `L:${id}`;
+const dois = (n) => String(n).padStart(2, '0');
+// Data e hora (do aparelho do dono) de um instante ISO. Sem instante válido, usa agora.
+export function dataHoraLocal(iso, agora = new Date()) {
+  let d = iso ? new Date(iso) : agora; if (Number.isNaN(d.getTime())) d = agora;
+  return { data: `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`, hora: `${dois(d.getHours())}:${dois(d.getMinutes())}` };
+}
+// Telefone → só dígitos, sem o 55 do país (compara celular de 10/11 dígitos).
+export const telefoneNacional = (tel) => { const d = soDigitos(tel); return d.length > 11 && d.startsWith('55') ? d.slice(2) : d; };
+// Cliente já cadastrado com o mesmo telefone (compara os 10 últimos dígitos: com ou sem o 9 inicial do celular o resto casa).
+export function acharClientePorTelefone(clientes, tel) {
+  const n = telefoneNacional(tel); if (n.length < 10) return null;
+  const fim = n.slice(-8);
+  return (clientes || []).find((c) => { const m = telefoneNacional(c && c.telefone); return m.length >= 8 && m.slice(-8) === fim && (m.length < 10 || n.length < 10 || m.slice(0, 2) === n.slice(0, 2)); }) || null;
+}
+export const enderecoDoPedidoTexto = (e) => (e && typeof e === 'object' ? [[e.rua, e.numero].filter(Boolean).join(', '), e.complemento, e.bairro, e.cidade].filter(Boolean).join(' - ') : '');
+// Cadastro novo de cliente a partir do pedido (o app dá o id).
+export function clienteDoPedido(ped, { id, agora = new Date() }) {
+  const { data } = dataHoraLocal(null, agora);
+  return { id, nome: String(ped.cliente_nome || '').trim() || 'Cliente da loja', telefone: soDigitos(ped.cliente_telefone), endereco: enderecoDoPedidoTexto(ped.endereco), cpf: '', observacoes: 'Cadastrado pela loja online', foto: '', dataCadastro: data };
+}
+// Uma venda por produto (mesmo formato do app), todas ligadas por operacaoId. Preço = o que o cliente pagou (já veio do banco).
+export function vendasDoPedido(ped, { clienteId = '', produtos = [], agora = new Date() } = {}) {
+  const op = operacaoDoPedido(ped.id); const { data, hora } = dataHoraLocal(ped.pago_em, agora);
+  const forma = FORMA_VENDA[ped.pagamento] || 'Dinheiro';
+  const por = new Map(); for (const i of ped.itens || []) { const q = Math.trunc(Number(i && i.qtd)); if (i && typeof i.id === 'string' && q > 0) { const a = por.get(i.id) || { qtd: 0, preco: Math.round(Number(i.preco_centavos) || 0) }; a.qtd += q; por.set(i.id, a); } }
+  const vendas = []; const movimentos = [];
+  for (const [produtoId, a] of por) {
+    const pr = (produtos || []).find((x) => x.id === produtoId); const antes = pr ? Number(pr.estoque) || 0 : 0;
+    vendas.push({ id: `${op}:${produtoId}`, clienteId, produtoId, quantidade: a.qtd, valorUnitario: a.preco / 100, desconto: 0, formaPagamento: forma, data, hora, valorTotal: (a.preco * a.qtd) / 100, operacaoId: op, origem: 'loja', pedidoLoja: ped.numero, pedidoLojaId: ped.id });
+    if (pr) movimentos.push({ id: `S:${op}:${produtoId}`, produtoId, tipo: 'saida', origem: 'loja', quantidade: a.qtd, saldoAntes: antes, saldoDepois: Math.max(0, antes - a.qtd), operacaoId: op, data, hora });
+  }
+  return { operacaoId: op, vendas, movimentos, totalCentavos: vendas.reduce((t, v) => t + Math.round(v.valorTotal * 100), 0) };
+}
+// Pedido cancelado/estornado depois de baixado: a venda some (nunca aconteceu) e o estoque volta (movimento de entrada).
+export const semVendasDoPedido = (sales, pedidoId) => (sales || []).filter((v) => v.operacaoId !== operacaoDoPedido(pedidoId));
+export function movimentosDevolucao(ped, { produtos = [], agora = new Date() } = {}) {
+  const op = operacaoDoPedido(ped.id); const { data, hora } = dataHoraLocal(null, agora); const aj = ajusteDeEstoque('devolver', ped.itens);
+  return [...aj].map(([produtoId, q]) => { const pr = (produtos || []).find((x) => x.id === produtoId); const antes = pr ? Number(pr.estoque) || 0 : 0; return pr ? { id: `E:${op}:${produtoId}`, produtoId, tipo: 'entrada', origem: 'estorno_loja', quantidade: q, saldoAntes: antes, saldoDepois: antes + q, operacaoId: op + ':estorno', data, hora } : null; }).filter(Boolean);
+}
+// Separação das vendas por canal (relatórios): presencial (balcão, caixa com leitor, fiado...) x loja online.
+export const ehVendaDaLoja = (v) => !!v && v.origem === 'loja';
+export function totaisPorCanal(sales) {
+  const t = { presencial: { vendas: 0, valor: 0, itens: 0 }, loja: { vendas: 0, valor: 0, itens: 0 } };
+  const ops = { presencial: new Set(), loja: new Set() };
+  for (const v of sales || []) { const k = ehVendaDaLoja(v) ? 'loja' : 'presencial'; t[k].valor += Number(v.valorTotal) || 0; t[k].itens += Number(v.quantidade) || 0; ops[k].add(v.operacaoId || v.id); }
+  t.presencial.vendas = ops.presencial.size; t.loja.vendas = ops.loja.size;
+  return t;
+}
+
+// ---- cores da loja: mistura de duas cores e variáveis CSS usadas pela página do cliente e pela prévia do dono ----
+export function misturar(a, b, t) {
+  const A = corValida(a, '#000000'), B = corValida(b, '#000000'); const f = (h, i) => parseInt(h.slice(i, i + 2), 16);
+  return '#' + [1, 3, 5].map((i) => Math.round(f(A, i) * (1 - t) + f(B, i) * t).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+export function variaveisDoTema(t) {
+  const x = temaDaLoja(t); const [r, g, b] = [1, 3, 5].map((i) => parseInt(x.cor_botao.slice(i, i + 2), 16));
+  return { '--lj-cor': x.cor_principal, '--lj-escura': misturar(x.cor_principal, '#000000', 0.25), '--lj-suave': misturar(x.cor_principal, '#FFFFFF', 0.88), '--lj-txtcor': corDoTextoSobre(x.cor_principal),
+    '--lj-btn': x.cor_botao, '--lj-txtbtn': corDoTextoSobre(x.cor_botao), '--lj-sombra': `rgba(${r},${g},${b},.35)`, '--lj-fundo': x.cor_fundo, '--lj-fundo2': misturar(x.cor_fundo, '#6B6580', 0.07), '--lj-fonte': FONTES[x.fonte].css };
+}

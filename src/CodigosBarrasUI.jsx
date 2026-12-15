@@ -612,7 +612,7 @@ export function ConsultarView({ products, movEstoque, onEditar, onImprimir, onGe
                     <div key={m.id} data-testid="consultar-mov" style={{ display: 'flex', gap: 8, fontSize: 12, padding: '3px 0', alignItems: 'baseline' }}>
                       <span style={{ color: MUDO, minWidth: 92 }}>{m.data ? m.data.split('-').reverse().join('/') : ''} {m.hora || ''}</span>
                       <b style={{ color: m.tipo === 'entrada' ? OK : ERRO }}>{m.tipo === 'entrada' ? '+' : '−'}{m.quantidade}</b>
-                      <span style={{ flex: 1, color: MUDO }}>{m.origem === 'leitor' ? t('Leitor') : m.origem === 'pedido' ? t('Pedido ao fornecedor') : m.origem === 'venda' ? t('Venda no caixa') : (m.origem || '')}{m.usuario ? ' · ' + m.usuario : ''}</span>
+                      <span style={{ flex: 1, color: MUDO }}>{m.origem === 'leitor' ? t('Leitor') : m.origem === 'pedido' ? t('Pedido ao fornecedor') : m.origem === 'venda' ? t('Venda no caixa') : m.origem === 'loja' ? t('Venda na loja online') : m.origem === 'estorno_loja' ? t('Estorno da loja online') : (m.origem || '')}{m.usuario ? ' · ' + m.usuario : ''}</span>
                       {m.saldoDepois != null && <span style={{ color: MUDO }}>{t('saldo {0}', [m.saldoDepois])}</span>}
                     </div>))}
                 </div>

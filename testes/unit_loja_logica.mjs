@@ -95,9 +95,9 @@ check(longo.nome.length === 60 && longo.descricao.length === 200 && longo.area_e
 check(L.validarConfigLoja(null).erros.slug === 'slug' && L.validarConfigLoja(undefined).ok === false, 'config nula não quebra');
 check(L.validarConfigLoja({ slug: 'loja-x', nome: 'A\u0000B\nC' }).valor.nome === 'A B C', 'caracteres de controle viram espaço');
 
-// ---- pedidos (7 situações) ----
-check(JSON.stringify(L.STATUS_PEDIDO) === JSON.stringify(['novo', 'aguardando_pagamento', 'pago', 'preparando', 'pronto', 'finalizado', 'cancelado']), '7 situações na ordem pedida');
-check(L.ROTULO_STATUS.novo === 'Novo pedido' && L.ROTULO_STATUS.aguardando_pagamento === 'Aguardando pagamento' && L.ROTULO_STATUS.pago === 'Pago' && L.ROTULO_STATUS.preparando === 'Em preparação' && L.ROTULO_STATUS.pronto === 'Pronto para retirada' && L.ROTULO_STATUS.finalizado === 'Finalizado' && L.ROTULO_STATUS.cancelado === 'Cancelado', 'rótulos das 7 situações');
+// ---- pedidos (8 situações) ----
+check(JSON.stringify(L.STATUS_PEDIDO) === JSON.stringify(['novo', 'aguardando_pagamento', 'pago', 'preparando', 'pronto', 'saiu_entrega', 'finalizado', 'cancelado']), '8 situações na ordem pedida');
+check(L.ROTULO_STATUS.novo === 'Novo pedido' && L.ROTULO_STATUS.aguardando_pagamento === 'Aguardando pagamento' && L.ROTULO_STATUS.pago === 'Pago' && L.ROTULO_STATUS.preparando === 'Em preparação' && L.ROTULO_STATUS.pronto === 'Pronto para retirada' && L.ROTULO_STATUS.saiu_entrega === 'Saiu para entrega' && L.ROTULO_STATUS.finalizado === 'Finalizado' && L.ROTULO_STATUS.cancelado === 'Cancelado', 'rótulos das 8 situações');
 const PD = [
   { id: '1', numero: 1, status: 'novo', criado_em: '2026-12-15T10:00:00Z' }, { id: '2', numero: 2, status: 'preparando', criado_em: '2026-12-15T11:00:00Z', visto_em: 'x' },
   { id: '3', numero: 3, status: 'pronto', criado_em: '2026-12-15T12:00:00Z', visto_em: 'x' }, { id: '4', numero: 4, status: 'finalizado', criado_em: '2026-12-14T12:00:00Z', visto_em: 'x' },
@@ -129,5 +129,40 @@ check(L.documentoValido('529.982.247-25') && L.documentoValido('11.222.333/0001-
 check(L.formatarDocumento('52998224725') === '529.982.247-25' && L.formatarDocumento('11222333000181') === '11.222.333/0001-81' && L.formatarDocumento('529') === '529', 'máscara de CPF/CNPJ');
 check(L.validarConfigLoja({ slug: 'loja-x', nome: 'X', pagamentos: ['pix_online', 'cartao_online', 'dinheiro', 'bitcoin'] }).valor.pagamentos.join() === 'pix_online,cartao_online,dinheiro', 'configuração aceita as formas online e descarta as desconhecidas');
 check(/CPF|CNPJ/.test(L.mensagemErroPedido('documento_invalido')) && /tempo/.test(L.mensagemErroPedido('pedido_expirado')) && /recusou: Falha/.test(L.mensagemErroPedido('provedor_recusou', { detalhe: 'Falha' })) && !/undefined/.test(L.mensagemErroPedido('provedor_indisponivel')), 'mensagens de erro do pagamento online');
+
+// ---- integração com o INOVA: pedido da loja vira venda ----
+{
+  const ped = { id: 'p1', numero: 7, pagamento: 'pix_online', pago_em: '2026-12-15T15:30:00.000Z', cliente_nome: ' Ana ', cliente_telefone: '(11) 98888-7777', tipo: 'entrega', endereco: { rua: 'Rua A', numero: '10', bairro: 'Centro', complemento: 'ap 2' }, itens: [{ id: 'a', nome: 'Coca', qtd: 2, preco_centavos: 750 }, { id: 'b', nome: 'Pão', qtd: 1, preco_centavos: 1000 }, { id: 'a', nome: 'Coca', qtd: 1, preco_centavos: 750 }, { id: 'x', qtd: 0, preco_centavos: 5 }, null], total_centavos: 3250 };
+  const agora = new Date(2026, 11, 15, 12, 0);
+  const v = L.vendasDoPedido(ped, { clienteId: 'c1', produtos: [{ id: 'a', estoque: 10 }, { id: 'b', estoque: 0 }], agora });
+  check(v.operacaoId === 'L:p1' && v.vendas.length === 2, 'uma venda por produto (itens repetidos somam, inválidos saem)');
+  const a = v.vendas.find((x) => x.produtoId === 'a');
+  check(a.id === 'L:p1:a' && a.quantidade === 3 && a.valorUnitario === 7.5 && a.valorTotal === 22.5 && a.formaPagamento === 'Pix' && a.origem === 'loja' && a.clienteId === 'c1' && a.desconto === 0 && a.pedidoLoja === 7, 'venda da loja: id fixo, valores em reais, forma Pix, origem loja');
+  check(v.totalCentavos === 3250 && Math.abs(v.vendas.reduce((t, x) => t + x.valorTotal, 0) - 32.5) < 1e-9, 'total das vendas = total dos itens (sem taxa de entrega)');
+  check(/^\d{4}-\d\d-\d\d$/.test(a.data) && /^\d\d:\d\d$/.test(a.hora), 'data e hora no formato do app');
+  const m = v.movimentos.find((x) => x.produtoId === 'a');
+  check(v.movimentos.length === 2 && m.id === 'S:L:p1:a' && m.tipo === 'saida' && m.origem === 'loja' && m.saldoAntes === 10 && m.saldoDepois === 7 && v.movimentos.find((x) => x.produtoId === 'b').saldoDepois === 0, 'movimentos de estoque (saldo nunca negativo)');
+  check(L.vendasDoPedido({ ...ped, pagamento: 'dinheiro' }).vendas[0].formaPagamento === 'Dinheiro' && L.vendasDoPedido({ ...ped, pagamento: 'cartao_online' }).vendas[0].formaPagamento === 'Cartão' && L.vendasDoPedido({ ...ped, pagamento: 'cartao' }).vendas[0].formaPagamento === 'Cartão' && L.vendasDoPedido({ ...ped, pagamento: 'pix' }).vendas[0].formaPagamento === 'Pix', 'forma de pagamento mapeada');
+  check(L.vendasDoPedido({ ...ped, itens: null }).vendas.length === 0 && L.vendasDoPedido({ ...ped, pago_em: 'lixo' }, { agora }).vendas[0].data === '2026-12-15', 'sem itens não quebra; data inválida usa agora');
+  const sales = [...v.vendas, { id: 'z', operacaoId: 'op9', valorTotal: 5 }];
+  check(L.semVendasDoPedido(sales, 'p1').length === 1 && L.semVendasDoPedido(sales, 'outro').length === 3 && L.semVendasDoPedido(null, 'p1').length === 0, 'estorno remove só as vendas daquele pedido');
+  const dev = L.movimentosDevolucao(ped, { produtos: [{ id: 'a', estoque: 7 }], agora });
+  check(dev.length === 1 && dev[0].tipo === 'entrada' && dev[0].quantidade === 3 && dev[0].saldoDepois === 10 && dev[0].origem === 'estorno_loja', 'devolução gera entrada de estoque');
+  // clientes
+  const cs = [{ id: 'c1', nome: 'Ana', telefone: '11988887777' }, { id: 'c2', nome: 'Bia', telefone: '(21) 97777-1111' }, { id: 'c3', nome: 'Sem', telefone: '' }];
+  check(L.acharClientePorTelefone(cs, '+55 (11) 98888-7777').id === 'c1' && L.acharClientePorTelefone(cs, '21 97777 1111').id === 'c2', 'acha cliente pelo telefone (com/sem +55, máscara)');
+  check(L.acharClientePorTelefone(cs, '11 98888-0000') === null && L.acharClientePorTelefone(cs, '') === null && L.acharClientePorTelefone(cs, '123') === null && L.acharClientePorTelefone(null, '11988887777') === null, 'telefone diferente/curto/vazio não casa');
+  check(L.acharClientePorTelefone([{ id: 'x', telefone: '21988887777' }], '11988887777') === null, 'mesmo número em outro DDD não casa');
+  const c = L.clienteDoPedido(ped, { id: 'n1', agora });
+  check(c.id === 'n1' && c.nome === 'Ana' && c.telefone === '11988887777' && c.endereco === 'Rua A, 10 - ap 2 - Centro' && c.dataCadastro === '2026-12-15' && c.cpf === '', 'cadastro novo do cliente da loja');
+  check(L.clienteDoPedido({ ...ped, cliente_nome: '', endereco: null }, { id: 'n2', agora }).nome === 'Cliente da loja', 'cliente sem nome');
+  // canais
+  const t = L.totaisPorCanal([{ operacaoId: 'o1', valorTotal: 10, quantidade: 1 }, { operacaoId: 'o1', valorTotal: 5, quantidade: 2 }, { operacaoId: 'o2', valorTotal: 20, quantidade: 1, origem: 'caixa-leitor' }, ...v.vendas]);
+  check(t.presencial.vendas === 2 && t.presencial.valor === 35 && t.presencial.itens === 4 && t.loja.vendas === 1 && t.loja.valor === 32.5 && t.loja.itens === 4, 'totais por canal: presencial x loja (uma operação = uma venda)');
+}
+// ---- saiu para entrega ----
+check(L.proximoStatus('pronto', { tipo: 'entrega' }) === 'saiu_entrega' && L.proximoStatus('pronto', { tipo: 'retirada' }) === 'finalizado' && L.proximoStatus('saiu_entrega') === 'finalizado' && L.rotuloProximo({ status: 'pronto', tipo: 'entrega' }) === 'Saiu para entrega' && L.rotuloProximo({ status: 'saiu_entrega', tipo: 'entrega' }) === 'Finalizar (entregue)', 'fluxo de entrega passa por "Saiu para entrega"');
+check(L.podeCancelar('saiu_entrega') && /saiu para entrega/.test(L.textoAvisoCliente({ numero: 3, tipo: 'entrega', total_centavos: 1000, status: 'saiu_entrega' }, 'saiu_entrega', 'Loja')), 'saiu para entrega: cancelável e com aviso ao cliente');
+check(L.agruparPedidos([{ status: 'saiu_entrega', criado_em: '2026-01-01' }]).andamento.length === 1, 'saiu para entrega conta como em andamento');
 
 console.log(`\nunit_loja_logica: ${ok} OK, ${falhas} falhas`); process.exit(falhas ? 1 : 0);

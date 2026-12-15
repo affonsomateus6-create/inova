@@ -17,6 +17,7 @@ import { usarKitOrcamentos, OrcamentosModule } from './OrcamentosUI.jsx';
 import { usarKitLoja, LojaModule, CartaoLoja, AcoesProdutoLoja } from './LojaDono.jsx';
 import * as LojaSvc from './lojaService.js';
 import * as LojaLg from './lojaLogica.js';
+import * as AvisosLoja from './avisosLoja.js';
 
 // A aba Orçamentos saiu do menu (substituída pela Loja). Os dados e a tela continuam no app: para mostrar de novo, defina VITE_ORCAMENTOS=1 na Vercel.
 const ORCAMENTOS_NO_MENU = String(import.meta.env.VITE_ORCAMENTOS || '') === '1';
@@ -543,20 +544,39 @@ function NovixAppInner() {
   const [lojaNovos, setLojaNovos] = useState(0);   // pedidos da loja online que o dono ainda não viu (selo no menu)
   const lojaNovosRef = useRef(null);   // última contagem conhecida (null = ainda não conferiu): o aviso só sai quando a contagem SOBE
   const lojaEstoqueTrava = useRef(false);
+  const dadosRef = useRef({}); dadosRef.current = { products, clients };   // versão mais recente para a rotina assíncrona abaixo
   const mudouNovos = useCallback((n) => {
     const antes = lojaNovosRef.current; lojaNovosRef.current = n; setLojaNovos(n);
-    if (antes !== null && n > antes) showToast(n - antes === 1 ? T('Novo pedido na loja online!') : T('{0} novos pedidos na loja online!', [n - antes]));
+    if (antes !== null && n > antes) { const msg = n - antes === 1 ? T('Novo pedido na loja online!') : T('{0} novos pedidos na loja online!', [n - antes]); showToast(msg); AvisosLoja.avisar(T('Loja online'), msg); }
   }, []);
   // Baixa/devolução de estoque dos pedidos da loja: o banco só ANOTA o que falta aplicar; quem mexe no estoque é este app (o dono é o autor do produto, e assim
   // nenhum aparelho com dados antigos sobrescreve a baixa). Cada pedido é reivindicado uma única vez no banco antes de aplicar aqui.
+  // Na baixa também nasce a VENDA no INOVA (origem "loja", com cliente e histórico de estoque); no cancelamento/estorno a venda é desfeita e o estoque volta.
   const absorverEstoqueLoja = useCallback(async () => {
     if (lojaEstoqueTrava.current) return; lojaEstoqueTrava.current = true;
     try {
       const r = await LojaSvc.estoquePendente(); if (!r.ok) return;
       for (const ped of r.itens) {
         const c = await LojaSvc.confirmarEstoque(ped.id, ped.acao); if (!c.ok) continue;
+        const agora = new Date(); const { products: prodsAtuais, clients: clientesAtuais } = dadosRef.current;
+        if (ped.acao === 'baixar') {
+          let cliente = LojaLg.acharClientePorTelefone(clientesAtuais, ped.cliente_telefone);
+          if (!cliente && !conferirLimite('clientes', clientesAtuais.length).bloqueado) {   // plano limitado não perde a venda: só deixa de cadastrar o cliente
+            cliente = LojaLg.clienteDoPedido(ped, { id: uid(), agora });
+            setClients(cs => (cs.some(x => x.id === cliente.id) ? cs : [...cs, cliente])); dadosRef.current = { ...dadosRef.current, clients: [...clientesAtuais, cliente] };
+          }
+          const v = LojaLg.vendasDoPedido(ped, { clienteId: cliente ? cliente.id : '', produtos: prodsAtuais, agora });
+          setSales(ss => (ss.some(x => x.operacaoId === v.operacaoId) ? ss : [...ss, ...v.vendas]));
+          setMovEstoque(ms => [...ms, ...v.movimentos.filter(m => !ms.some(x => x.id === m.id))]);
+          { const msg = T('Pagamento confirmado — pedido nº {0} ({1})', [ped.numero, brl((ped.total_centavos || 0) / 100)]); showToast(msg); AvisosLoja.avisar(T('Loja online'), msg); }
+        } else {
+          setSales(ss => LojaLg.semVendasDoPedido(ss, ped.id));
+          { const msg = T('Pedido nº {0} da loja online foi cancelado', [ped.numero]); showToast(msg); AvisosLoja.avisar(T('Loja online'), msg); }
+          setMovEstoque(ms => [...ms, ...LojaLg.movimentosDevolucao(ped, { produtos: prodsAtuais, agora }).filter(m => !ms.some(x => x.id === m.id))]);
+        }
         const aj = LojaLg.ajusteDeEstoque(ped.acao, ped.itens); if (!aj.size) continue;
         setProducts(ps => ps.map(p => (aj.has(p.id) ? { ...p, estoque: Math.max(0, (Number(p.estoque) || 0) + aj.get(p.id)) } : p)));
+        dadosRef.current = { ...dadosRef.current, products: dadosRef.current.products.map(p => (aj.has(p.id) ? { ...p, estoque: Math.max(0, (Number(p.estoque) || 0) + aj.get(p.id)) } : p)) };
       }
     } catch (e) { /* sem rede: tenta no próximo ciclo */ } finally { lojaEstoqueTrava.current = false; }
   }, []);
@@ -1986,6 +2006,7 @@ function NovixAppInner() {
               <MetricCard label={T('Total a receber')} value={brl(valorTotalAReceber)} />
             </div></MetricasRecolhiveis>
             <RecebiDeVendas sales={sales} payments={payments} hoje={todayISO()} inicioSemana={weekStart} mesAtual={monthStart} />
+            <VendasPorCanal sales={sales} hoje={todayISO()} inicioSemana={weekStart} mesAtual={monthStart} />
             <DespesasEquipeFinanceiro despesas={despesasEquipe} mes={monthStart} lucroVendasMes={lucroVendasMes} />
             <EntradasSection entradas={entradasCaixa} retiradas={retiradas} sales={sales} payments={payments} onAdicionar={adicionarEntrada} onExcluir={excluirEntrada} />
             <RetiradasSection retiradas={retiradas} onAdicionar={adicionarRetirada} onExcluir={excluirRetirada} />
@@ -2228,7 +2249,7 @@ function ClientDetail({ client, sales, payments, products, onBack, onEdit, onDel
           <div key={s.id} style={{ background: 'var(--k-white-bg,white)', border: '1px solid var(--k-f0eefa-line,#F0EEFA)', borderRadius: 12, padding: 12, display: 'flex', justifyContent: 'space-between' }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: 13.5 }}>{productName(s.produtoId)} ({s.quantidade} {T('un.)')}</div>
-              <div style={{ fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{formatDateTime(s.data, s.hora)} • {rotuloPagamento(s)}{s.tap ? ' • ' + tapResumo(s.tap) : ''}</div>
+              <div style={{ fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{formatDateTime(s.data, s.hora)} • {rotuloPagamento(s)}{s.tap ? ' • ' + tapResumo(s.tap) : ''}{s.origem === 'loja' && <span data-testid="venda-origem-loja" style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 800, color: PURPLE_TEXT, background: 'var(--k-f3ebff-bg,#F3EBFF)', borderRadius: 999, padding: '2px 8px' }}>{T('Loja online')}{s.pedidoLoja ? ' #' + s.pedidoLoja : ''}</span>}</div>
             </div>
             <div style={{ fontWeight: 700, fontSize: 14 }}>{brl(s.valorTotal)}</div>
           </div>
@@ -2944,6 +2965,30 @@ const cardBox = { background: 'var(--k-white-bg,white)', border: '1px solid var(
 
 function Chip({ s }) {
   return <span style={{ fontSize: 10.5, fontWeight: 700, color: s.cor, background: s.fundo, borderRadius: 99, padding: '3px 9px', whiteSpace: 'nowrap' }}>{s.label}</span>;
+}
+
+// Vendas separadas por canal: presencial (balcão, caixa com leitor...) x loja online. Alimenta o Financeiro; cada venda da loja tem origem "loja".
+function VendasPorCanal({ sales, hoje, inicioSemana, mesAtual }) {
+  const [per, setPer] = useState('mes');
+  const noPeriodo = (d) => (per === 'hoje' ? d === hoje : per === 'semana' ? d >= inicioSemana : d.startsWith(mesAtual));
+  const t = LojaLg.totaisPorCanal((sales || []).filter(v => noPeriodo(v.data)));
+  const total = t.presencial.valor + t.loja.valor;
+  const linha = (id, rotulo, c, cor) => (
+    <div data-testid={'canal-' + id} style={{ flex: '1 1 140px', minWidth: 0, background: 'var(--k-f6f5fc-bg,#F6F5FC)', borderRadius: 12, padding: '12px 14px' }}>
+      <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{rotulo}</div>
+      <div data-testid={'canal-' + id + '-valor'} style={{ fontSize: 19, fontWeight: 800, color: cor, margin: '3px 0' }}>{brl(c.valor)}</div>
+      <div style={{ fontSize: 11.5, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{c.vendas === 1 ? T('1 venda') : T('{0} vendas', [c.vendas])} · {c.itens === 1 ? T('1 item') : T('{0} itens', [c.itens])}{total > 0 ? ' · ' + Math.round((c.valor / total) * 100) + '%' : ''}</div>
+    </div>
+  );
+  return (
+    <div data-testid="vendas-por-canal" style={{ background: 'var(--k-white-bg,white)', borderRadius: 14, border: '1px solid var(--k-f0eefa-line,#F0EEFA)', padding: 18, marginBottom: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <div style={{ fontSize: 13.5, fontWeight: 700 }}>{T('Vendas por canal')}</div>
+        <div style={{ display: 'flex', gap: 4 }}>{[['hoje', T('Hoje')], ['semana', T('Semana')], ['mes', T('Mês')]].map(([k, r]) => <button key={k} type="button" data-testid={'canal-per-' + k} aria-pressed={per === k} onClick={() => setPer(k)} style={{ border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, borderRadius: 999, padding: '5px 12px', background: per === k ? PURPLE : 'var(--k-f6f5fc-bg,#F6F5FC)', color: per === k ? 'white' : 'var(--k-4b4560-text,#4B4560)' }}>{r}</button>)}</div>
+      </div>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>{linha('presencial', T('Presenciais'), t.presencial, 'var(--k-1f1b33-text,#1F1B33)')}{linha('loja', T('Loja online'), t.loja, PURPLE_TEXT)}</div>
+    </div>
+  );
 }
 
 // Cabeçalho da aba Produtos: título à esquerda; buscar, ler código de barras e menu (⋮) à direita.
@@ -4257,6 +4302,74 @@ function T(texto, args) {
 const I18N_TXT = {
   en: {
   // ---- Loja online ----
+    "Pagamento confirmado — pedido nº {0} ({1})": "Payment confirmed — order #{0} ({1})",
+    "Pedido nº {0} da loja online foi cancelado": "Online store order #{0} was cancelled",
+    "Som de aviso": "Alert sound",
+    "Avisos no aparelho": "Device alerts",
+    "Ativar avisos": "Turn on alerts",
+    "Os avisos aparecem com o app aberto. Para receber com o app fechado seria preciso um serviço de notificações do celular, que ainda não está ligado.": "Alerts show while the app is open. Receiving them with the app closed would need a phone push service, which is not turned on yet.",
+    "Instagram": "Instagram",
+    "Link copiado. No Instagram, cole o link na bio, nos stories (adesivo de link) ou numa mensagem.": "Link copied. On Instagram, paste it in your bio, in stories (link sticker) or in a message.",
+    "Adicionar banner": "Add banner",
+    "Aparência da loja": "Store appearance",
+    "Arredondada": "Rounded",
+    "Aviso no topo (opcional)": "Top notice (optional)",
+    "Banner sem imagem não aparece na loja.": "A banner without an image does not show in the store.",
+    "Banners promocionais (até 3)": "Promotional banners (up to 3)",
+    "Cartões grandes": "Large cards",
+    "Centralizado": "Centered",
+    "Clássica (serifada)": "Classic (serif)",
+    "Clássico": "Classic",
+    "Como mostrar os produtos": "How to show products",
+    "Compacta": "Compact",
+    "Compacto": "Compact",
+    "Cor de fundo": "Background color",
+    "Cor dos botões": "Button color",
+    "Cor principal": "Main color",
+    "Cores prontas": "Ready-made colors",
+    "Cores, capa, banners, fonte, layout e textos — com prévia ao vivo.": "Colors, cover, banners, font, layout and texts — with live preview.",
+    "Código da cor": "Color code",
+    "Endereço da loja (para retirada, opcional)": "Store address (for pickup, optional)",
+    "Escolher capa": "Choose cover",
+    "Escolher cor": "Pick color",
+    "Ex.: Entrega grátis acima de R$ 50": "E.g.: Free delivery over R$ 50",
+    "Ex.: Obrigado pela preferência!": "E.g.: Thanks for choosing us!",
+    "Ex.: Rua das Flores, 120 - Centro": "E.g.: 120 Flower St - Downtown",
+    "Ex.: Seg a sáb, 8h às 20h": "E.g.: Mon to Sat, 8am to 8pm",
+    "Fonte": "Font",
+    "Grade": "Grid",
+    "Horário de funcionamento / retirada (opcional)": "Opening / pickup hours (optional)",
+    "Imagem de capa (opcional)": "Cover image (optional)",
+    "Instagram (opcional)": "Instagram (optional)",
+    "Layout do cabeçalho": "Header layout",
+    "Lista": "List",
+    "Mostrar prévia": "Show preview",
+    "Nome da sua loja": "Your store name",
+    "Não consegui usar essa imagem. Tente outra foto.": "I could not use that image. Try another photo.",
+    "O Instagram aceita só letras, números, ponto e sublinhado (até 30).": "Instagram accepts only letters, numbers, dots and underscores (up to 30).",
+    "Ocultar prévia": "Hide preview",
+    "Padrão": "Default",
+    "Prévia ao vivo": "Live preview",
+    "Texto curto (opcional)": "Short text (optional)",
+    "Texto do rodapé (opcional)": "Footer text (optional)",
+    "Trocar capa": "Change cover",
+    "Título (ex.: Promoção da semana)": "Title (e.g.: Deal of the week)",
+    "Use uma cor no formato #RRGGBB (ex.: #7C3AED).": "Use a color in #RRGGBB format (e.g.: #7C3AED).",
+    "Voltar ao visual padrão": "Back to the default look",
+    "Roxo": "Purple",
+    "Azul": "Blue",
+    "Verde": "Green",
+    "Vermelho": "Red",
+    "Laranja": "Orange",
+    "Rosa": "Pink",
+    "Preto": "Black",
+    "Vendas por canal": "Sales by channel",
+    "Semana": "Week",
+    "Presenciais": "In person",
+    "Venda na loja online": "Online store sale",
+    "Estorno da loja online": "Online store refund",
+    "1 venda": "1 sale",
+    "{0} vendas": "{0} sales",
     "Notificações": "Notifications",
     "Recolher": "Collapse",
     "Expandir": "Expand",
@@ -6412,6 +6525,74 @@ const I18N_TXT = {
   },
   es: {
   // ---- Loja online ----
+    "Pagamento confirmado — pedido nº {0} ({1})": "Pago confirmado — pedido n.º {0} ({1})",
+    "Pedido nº {0} da loja online foi cancelado": "El pedido n.º {0} de la tienda en línea fue cancelado",
+    "Som de aviso": "Sonido de aviso",
+    "Avisos no aparelho": "Avisos en el dispositivo",
+    "Ativar avisos": "Activar avisos",
+    "Os avisos aparecem com o app aberto. Para receber com o app fechado seria preciso um serviço de notificações do celular, que ainda não está ligado.": "Los avisos aparecen con la app abierta. Para recibirlos con la app cerrada haría falta un servicio de notificaciones del móvil, que aún no está activado.",
+    "Instagram": "Instagram",
+    "Link copiado. No Instagram, cole o link na bio, nos stories (adesivo de link) ou numa mensagem.": "Enlace copiado. En Instagram, pégalo en tu biografía, en stories (sticker de enlace) o en un mensaje.",
+    "Adicionar banner": "Añadir banner",
+    "Aparência da loja": "Apariencia de la tienda",
+    "Arredondada": "Redondeada",
+    "Aviso no topo (opcional)": "Aviso superior (opcional)",
+    "Banner sem imagem não aparece na loja.": "Un banner sin imagen no aparece en la tienda.",
+    "Banners promocionais (até 3)": "Banners promocionales (hasta 3)",
+    "Cartões grandes": "Tarjetas grandes",
+    "Centralizado": "Centrado",
+    "Clássica (serifada)": "Clásica (serif)",
+    "Clássico": "Clásico",
+    "Como mostrar os produtos": "Cómo mostrar los productos",
+    "Compacta": "Compacta",
+    "Compacto": "Compacto",
+    "Cor de fundo": "Color de fondo",
+    "Cor dos botões": "Color de los botones",
+    "Cor principal": "Color principal",
+    "Cores prontas": "Colores listos",
+    "Cores, capa, banners, fonte, layout e textos — com prévia ao vivo.": "Colores, portada, banners, fuente, diseño y textos — con vista previa en vivo.",
+    "Código da cor": "Código del color",
+    "Endereço da loja (para retirada, opcional)": "Dirección de la tienda (para recoger, opcional)",
+    "Escolher capa": "Elegir portada",
+    "Escolher cor": "Elegir color",
+    "Ex.: Entrega grátis acima de R$ 50": "Ej.: Envío gratis desde R$ 50",
+    "Ex.: Obrigado pela preferência!": "Ej.: ¡Gracias por tu preferencia!",
+    "Ex.: Rua das Flores, 120 - Centro": "Ej.: Calle de las Flores 120 - Centro",
+    "Ex.: Seg a sáb, 8h às 20h": "Ej.: Lun a sáb, 8h a 20h",
+    "Fonte": "Fuente",
+    "Grade": "Cuadrícula",
+    "Horário de funcionamento / retirada (opcional)": "Horario de atención / recogida (opcional)",
+    "Imagem de capa (opcional)": "Imagen de portada (opcional)",
+    "Instagram (opcional)": "Instagram (opcional)",
+    "Layout do cabeçalho": "Diseño del encabezado",
+    "Lista": "Lista",
+    "Mostrar prévia": "Mostrar vista previa",
+    "Nome da sua loja": "Nombre de tu tienda",
+    "Não consegui usar essa imagem. Tente outra foto.": "No pude usar esa imagen. Prueba con otra foto.",
+    "O Instagram aceita só letras, números, ponto e sublinhado (até 30).": "Instagram acepta solo letras, números, puntos y guiones bajos (hasta 30).",
+    "Ocultar prévia": "Ocultar vista previa",
+    "Padrão": "Predeterminada",
+    "Prévia ao vivo": "Vista previa en vivo",
+    "Texto curto (opcional)": "Texto corto (opcional)",
+    "Texto do rodapé (opcional)": "Texto del pie (opcional)",
+    "Trocar capa": "Cambiar portada",
+    "Título (ex.: Promoção da semana)": "Título (ej.: Oferta de la semana)",
+    "Use uma cor no formato #RRGGBB (ex.: #7C3AED).": "Usa un color en formato #RRGGBB (ej.: #7C3AED).",
+    "Voltar ao visual padrão": "Volver al aspecto predeterminado",
+    "Roxo": "Morado",
+    "Azul": "Azul",
+    "Verde": "Verde",
+    "Vermelho": "Rojo",
+    "Laranja": "Naranja",
+    "Rosa": "Rosa",
+    "Preto": "Negro",
+    "Vendas por canal": "Ventas por canal",
+    "Semana": "Semana",
+    "Presenciais": "Presenciales",
+    "Venda na loja online": "Venta en la tienda en línea",
+    "Estorno da loja online": "Reembolso de la tienda en línea",
+    "1 venda": "1 venta",
+    "{0} vendas": "{0} ventas",
     "Notificações": "Notificaciones",
     "Recolher": "Contraer",
     "Expandir": "Expandir",

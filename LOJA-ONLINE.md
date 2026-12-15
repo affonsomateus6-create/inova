@@ -15,8 +15,29 @@ põe no carrinho, escolhe retirar ou receber, paga (online ou na loja) e envia o
 - A aba **Orçamentos** saiu do menu (código e dados preservados; `VITE_ORCAMENTOS=1` a religa).
 
 ## Situações do pedido
-Novo pedido · Aguardando pagamento · Pago · Em preparação · Pronto para retirada · Finalizado · Cancelado.
+Novo pedido · Aguardando pagamento · Pago · Em preparação · Pronto para retirada (ou **Pronto para entrega**) · **Saiu para entrega** (só pedido de entrega) · Finalizado · Cancelado.
 Pagamento: `pendente` · `pago` · `estornado`.
+
+## Aparência da loja (migração 0034)
+Em **Loja → Configurar loja → Aparência da loja** (com **prévia ao vivo** da própria página do cliente, antes de publicar):
+cor principal, cor dos botões, cor de fundo (e 7 cores prontas), imagem de capa, até 3 banners promocionais (imagem + título + texto), fonte (4 opções do sistema, sem baixar fonte de fora),
+layout do cabeçalho (clássico, compacto, centralizado), estilo dos produtos (grade, lista, cartões grandes), aviso no topo, texto do rodapé e Instagram.
+Também: **endereço da loja** e **horário de funcionamento/retirada** (aparecem no rodapé, nas Informações e no checkout de quem escolhe retirar). "Voltar ao visual padrão" restaura tudo.
+Capa e banners são reduzidos no próprio aparelho e vêm de uma função separada (`loja_midia`), depois da primeira tela: a loja abre rápido mesmo com imagens.
+Tudo é validado no banco (cores `#RRGGBB`, listas fechadas, tamanhos, imagens só jpeg/png/webp em data URL): ninguém injeta HTML/script pelo tema.
+
+## Integração com o resto do INOVA
+Quando o pedido é **pago** (online confirmado ou marcado "Pago" pelo dono), o app do dono — junto com a baixa de estoque, uma única vez por pedido — cria:
+- **Vendas** (uma por produto, `origem: "loja"`, id fixo `L:<pedido>:<produto>`, forma de pagamento Pix/Dinheiro/Cartão) → entram no Financeiro, relatórios, caixa e histórico do cliente;
+- **Cliente**: procurado pelo telefone (com/sem +55, máscara); se não existe, é cadastrado ("Cadastrado pela loja online"). Se o plano limita clientes e o limite acabou, a venda é registrada **sem** cliente (nunca perde a venda);
+- **Movimento de estoque** (saída, "Venda na loja online").
+Se o pedido é **cancelado/estornado depois de pago**, as vendas dele somem e o estoque volta (entrada "Estorno da loja online"). Repetir/reabrir o app **não duplica** nada (id fixo + baixa reivindicada uma vez no banco).
+**Financeiro → Vendas por canal** separa **Presenciais** x **Loja online** (hoje / semana / mês). Nas vendas do cliente aparece o selo "Loja online #n".
+A **taxa de entrega não entra como venda** (não é produto; em geral vai para o entregador): fica visível no pedido.
+
+## Avisos ao dono
+Novo pedido, **pagamento confirmado** e **pedido cancelado** geram aviso na tela + **som** (liga/desliga em Pedidos da loja) + aviso do aparelho (se o navegador permitir). Funciona **com o app aberto**: o app confere a loja a cada minuto.
+Aviso com o app **fechado** (push de verdade) exige um serviço de notificações do celular (Firebase/OneSignal) que **não está ligado**.
 
 ## Pagamento
 - **Na loja** (Pix copia e cola da chave do dono, dinheiro, cartão na maquininha): o pedido nasce "Novo" com pagamento **pendente**; o dono marca "Pago" quando receber.
@@ -32,8 +53,8 @@ Pagamento: `pendente` · `pago` · `estornado`.
 - Pagamento que chega **depois do prazo**: se ainda há estoque, o pedido reabre como "Pago"; se não há (ou o dono cancelou à mão), o pedido fica cancelado e marcado **"devolva o valor ao cliente"**.
 
 ## Segurança
-Migrações `0031` (loja), `0032` (pedidos, estoque, 7 situações) e `0033` (pagamento online).
-- `anon` só chama funções SECURITY DEFINER: `loja_publica`, `loja_fotos`, `loja_criar_pedido`, `loja_pedido_situacao`. Nunca lê tabela.
+Migrações `0031` (loja), `0032` (pedidos, estoque), `0033` (pagamento online) e `0034` (aparência, horário/endereço/Instagram, situação "Saiu para entrega", dados extras para criar a venda).
+- `anon` só chama funções SECURITY DEFINER: `loja_publica`, `loja_fotos`, `loja_midia`, `loja_criar_pedido`, `loja_pedido_situacao`. Nunca lê tabela.
 - Preço, estoque, pedido mínimo, taxa, produto escondido e forma de pagamento são **recalculados no banco**; o navegador só manda produto e quantidade.
 - Chave da API e token do webhook ficam no **Vault** do Supabase; tabela `loja_asaas` sem política e sem grant; só `service_role` lê.
 - Webhook (`supabase/functions/loja-asaas`, `verify_jwt=false`): confere o token em tempo constante, **confirma o pagamento no Asaas** antes de aceitar (um webhook falso não paga nada), valida valor ≥ total, ignora eventos repetidos (`loja_pagamento_eventos`) e responde 2xx rápido.
@@ -42,7 +63,9 @@ Migrações `0031` (loja), `0032` (pedidos, estoque, 7 situações) e `0033` (pa
 
 ## Limites conhecidos (sem rodeio)
 - **Não foi validado contra o Asaas de verdade** (o ambiente de desenvolvimento não tem rede nem chave): o fluxo foi testado com um Asaas **simulado** que segue a documentação. O primeiro teste real deve ser no **sandbox** do Asaas (escolher "Teste" ao conectar).
-- Pedido da loja **não cria venda nem lançamento financeiro** sozinho: o estoque baixa, mas a venda continua sendo registrada em Nova venda (ou o dono usa os relatórios da loja).
+- A venda da loja é criada **pelo app do dono** (não pelo servidor): se o app ficar fechado, a venda aparece na próxima vez que abrir. A taxa de entrega não vira venda.
+- **Produtos sem variações** (tamanho/cor): o INOVA não tem variação de produto; cada item é um produto.
+- Aviso com app fechado (push) não está ligado (ver "Avisos ao dono").
 - Cancelar à mão um pedido online ainda não pago **não apaga a cobrança no Asaas**; se o cliente pagar depois, o sistema marca "devolva o valor".
 - Estorno é feito pelo dono no painel do Asaas; o app avisa e atualiza quando o Asaas avisa de volta.
 - Entre o banco liberar a baixa e o app do dono aplicá-la há uma janela de segundos/minutos (o app aplica ao abrir a aba e a cada 60 s).
@@ -50,5 +73,5 @@ Migrações `0031` (loja), `0032` (pedidos, estoque, 7 situações) e `0033` (pa
 
 ## Testes
 `unit_loja_logica` (regras puras), `unit_loja_asaas` (função de pagamento: conexão, cobrança, webhook, estorno, falhas), `e2e_loja` (loja, pedido, estoque, atendimento, ataques),
-`e2e_loja_online` (conectar Asaas, Pix/cartão, webhook, estorno, expiração, pagamento tardio, isolamento) e `e2e_loja_atalhos` (cartão no Início/Produtos, ações do produto, imagem, link do produto, aviso piscando).
-As regras do banco (0032 e 0033, com 40 verificações na 0033: cofre, reserva, expiração, pagamento tardio, estorno, isolamento entre lojistas) foram testadas no Postgres real do projeto com tudo desfeito no fim. **Falta validar contra o Asaas de verdade** (feito só com simulação): o primeiro teste deve ser no ambiente Sandbox do Asaas.
+`e2e_loja_online` (conectar Asaas, Pix/cartão, webhook, estorno, expiração, pagamento tardio, isolamento) `e2e_loja_integracao` (pedido pago vira venda, cliente, estoque, estorno, Financeiro por canal), `e2e_loja_aparencia` (prévia ao vivo, tema, capa, banners, o cliente vê o mesmo) e `e2e_loja_atalhos` (cartão no Início/Produtos, ações do produto, imagem, link do produto, aviso piscando).
+As regras do banco (0032, 0033 e 0034 — esta com 40 verificações: tema, `loja_midia`, "saiu para entrega", dados extras do estoque —, com 40 verificações na 0033: cofre, reserva, expiração, pagamento tardio, estorno, isolamento entre lojistas) foram testadas no Postgres real do projeto com tudo desfeito no fim. **Falta validar contra o Asaas de verdade** (feito só com simulação): o primeiro teste deve ser no ambiente Sandbox do Asaas.

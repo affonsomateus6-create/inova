@@ -2,8 +2,29 @@
 // do pedido só se muda a situação) e as 4 funções loja_publica, loja_fotos, loja_criar_pedido e loja_slug_livre. O banco real é conferido por testes SQL próprios.
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 const UNIDADES = ['un', 'cx', 'pct', 'fd', 'dz', 'par', 'sc', 'kg', 'g', 'l', 'ml', 'm'];
-const STATUS = ['novo', 'aguardando_pagamento', 'pago', 'preparando', 'pronto', 'finalizado', 'cancelado'];
-const PASSA = { novo: ['aguardando_pagamento', 'pago', 'preparando', 'pronto', 'finalizado', 'cancelado'], aguardando_pagamento: ['pago', 'cancelado'], pago: ['preparando', 'pronto', 'finalizado', 'cancelado'], preparando: ['pronto', 'finalizado', 'cancelado'], pronto: ['preparando', 'finalizado', 'cancelado'] };
+const STATUS = ['novo', 'aguardando_pagamento', 'pago', 'preparando', 'pronto', 'saiu_entrega', 'finalizado', 'cancelado'];
+const PASSA = { novo: ['aguardando_pagamento', 'pago', 'preparando', 'pronto', 'saiu_entrega', 'finalizado', 'cancelado'], aguardando_pagamento: ['pago', 'cancelado'], pago: ['preparando', 'pronto', 'saiu_entrega', 'finalizado', 'cancelado'], preparando: ['pronto', 'saiu_entrega', 'finalizado', 'cancelado'], pronto: ['preparando', 'saiu_entrega', 'finalizado', 'cancelado'], saiu_entrega: ['pronto', 'finalizado', 'cancelado'] };   // 0034: saiu_entrega só em pedido de entrega
+// 0034: padrões e regras da personalização (espelham os checks do banco)
+const TEMA0 = { cor_principal: '#7C3AED', cor_botao: '#7C3AED', cor_fundo: '#FFFFFF', fonte: 'padrao', layout: 'classico', estilo_produtos: 'grade', texto_cabecalho: '', texto_rodape: '', capa: '', endereco_loja: '', horario: '', instagram: '', banners: [] };
+const IMG = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+function temaInvalido(v) {
+  for (const k of ['cor_principal', 'cor_botao', 'cor_fundo']) if (v[k] != null && !/^#[0-9A-Fa-f]{6}$/.test(v[k])) return 'lojas_' + k + '_chk';
+  if (v.fonte != null && !['padrao', 'serifada', 'arredondada', 'condensada'].includes(v.fonte)) return 'lojas_fonte_chk';
+  if (v.layout != null && !['classico', 'compacto', 'centralizado'].includes(v.layout)) return 'lojas_layout_chk';
+  if (v.estilo_produtos != null && !['grade', 'lista', 'grande'].includes(v.estilo_produtos)) return 'lojas_estilo_chk';
+  if (v.texto_cabecalho != null && String(v.texto_cabecalho).length > 120) return 'lojas_texto_cabecalho_chk';
+  if (v.texto_rodape != null && String(v.texto_rodape).length > 200) return 'lojas_texto_rodape_chk';
+  if (v.endereco_loja != null && String(v.endereco_loja).length > 200) return 'lojas_endereco_chk';
+  if (v.horario != null && String(v.horario).length > 200) return 'lojas_horario_chk';
+  if (v.instagram != null && !/^[A-Za-z0-9._]{0,30}$/.test(v.instagram)) return 'lojas_instagram_chk';
+  if (v.capa != null && !(v.capa === '' || (IMG.test(v.capa) && v.capa.length <= 150000))) return 'lojas_capa_chk';
+  if (v.banners != null) {
+    const b = v.banners;
+    if (!Array.isArray(b) || b.length > 3 || JSON.stringify(b).length > 360000) return 'lojas_banners_ok';
+    for (const e of b) { if (!e || typeof e !== 'object' || Object.keys(e).some((k) => !['imagem', 'titulo', 'texto'].includes(k)) || typeof e.imagem !== 'string' || !IMG.test(e.imagem) || (e.titulo != null && String(e.titulo).length > 60) || (e.texto != null && String(e.texto).length > 120)) return 'lojas_banners_ok'; }
+  }
+  return '';
+}
 const PAGS = ['pix', 'dinheiro', 'cartao', 'pix_online', 'cartao_online'];
 const ONLINE = ['pix_online', 'cartao_online'];
 const num = (v) => { if (v == null) return null; const s = String(v).trim().replace(',', '.'); return /^-?[0-9]+(\.[0-9]{1,25})?$/.test(s) ? Number(s) : null; };
@@ -33,7 +54,7 @@ function criar(S, { uidDoToken, acessoDe, perfilDe, agoraMs }) {
       return { id: p.id, nome: String(d.nome || '').slice(0, 120), categoria: (String(d.categoria || '').trim() || 'Outros').slice(0, 60), marca: String(d.marca || '').slice(0, 60), descricao: limpaCtl(d.descricao).slice(0, 300), preco: Math.round(num(d.valorVenda) * 100), unidade: un(d), estoque: Math.min(Math.max((num(d.estoque) || 0) - reservado(l.user_id, p.id), 0), 999), foto: String(d.foto || '').startsWith('data:image/') };
     }).sort((a, b) => (a.categoria < b.categoria ? -1 : a.categoria > b.categoria ? 1 : a.nome < b.nome ? -1 : a.nome > b.nome ? 1 : 0)).slice(0, 500);
     const pix = l.pagamentos.includes('pix') ? pixDe(l.user_id) : null;
-    return { ok: true, loja: { nome: l.nome, descricao: l.descricao, logo: l.logo || '', whatsapp: l.whatsapp, pagamentos: l.pagamentos.filter((x) => (x !== 'pix' || pix) && (!ONLINE.includes(x) || L.conexoes.has(l.user_id))), retirada: l.retirada, entrega: l.entrega, taxa_entrega: l.taxa_entrega_centavos, pedido_minimo: l.pedido_minimo_centavos, area_entrega: l.area_entrega }, produtos: prods };
+    return { ok: true, loja: { nome: l.nome, descricao: l.descricao, logo: l.logo || '', whatsapp: l.whatsapp, pagamentos: l.pagamentos.filter((x) => (x !== 'pix' || pix) && (!ONLINE.includes(x) || L.conexoes.has(l.user_id))), retirada: l.retirada, entrega: l.entrega, taxa_entrega: l.taxa_entrega_centavos, pedido_minimo: l.pedido_minimo_centavos, area_entrega: l.area_entrega, endereco_loja: l.endereco_loja || '', horario: l.horario || '', instagram: l.instagram || '', tema: { cor_principal: l.cor_principal || TEMA0.cor_principal, cor_botao: l.cor_botao || TEMA0.cor_botao, cor_fundo: l.cor_fundo || TEMA0.cor_fundo, fonte: l.fonte || 'padrao', layout: l.layout || 'classico', estilo_produtos: l.estilo_produtos || 'grade', texto_cabecalho: l.texto_cabecalho || '', texto_rodape: l.texto_rodape || '', tem_capa: !!l.capa, banners: (l.banners || []).length } }, produtos: prods };
   }
   function fotos(slug, ids) {
     const l = doSlug(slug); if (!l || !Array.isArray(ids) || !ids.length || ids.length > 12) return {};
@@ -92,6 +113,7 @@ function criar(S, { uidDoToken, acessoDe, perfilDe, agoraMs }) {
   function rpcPublico(nome, a) {
     if (nome === 'loja_publica') return ok(publica(String(a.p_slug)));
     if (nome === 'loja_fotos') return ok(fotos(String(a.p_slug), a.p_ids));
+    if (nome === 'loja_midia') { const l = doSlug(String(a.p_slug)); return ok(l ? { ok: true, capa: l.capa || '', banners: l.banners || [] } : { ok: false, erro: 'nao_encontrada' }); }
     if (nome === 'loja_criar_pedido') return ok(criarPedido(String(a.p_slug), a.p_cliente, a.p_itens, a.p_tipo, a.p_endereco, a.p_pagamento, a.p_troco_para == null ? null : a.p_troco_para, a.p_obs));
     if (nome === 'loja_pedido_situacao') { const p = L.pedidos.find((x) => x.id === String(a.p_id)); return ok(p ? { ok: true, numero: p.numero, status: p.status, pagamento_status: p.pagamento_status, total: p.total_centavos, pagamento: p.pagamento, expirado: (p.status === 'aguardando_pagamento' && p.pagamento_status === 'pendente' && !!p.expira_em && Date.parse(p.expira_em) < agoraMs()) || p.status === 'cancelado' } : { ok: false, erro: 'nao_encontrado' }); }
     return undefined;
@@ -102,7 +124,7 @@ function criar(S, { uidDoToken, acessoDe, perfilDe, agoraMs }) {
     const copia = (p) => JSON.parse(JSON.stringify(p));
     if (nome === 'loja_pedido_status') {
       const p = meu(a.p_id); if (!p) return ok({ ok: false, erro: 'nao_encontrado' });
-      if (!(PASSA[p.status] || []).includes(a.p_status) || (ONLINE.includes(p.pagamento) && p.pagamento_status !== 'pago' && a.p_status !== 'cancelado')) return ok({ ok: false, erro: 'passagem_invalida' });
+      if (!(PASSA[p.status] || []).includes(a.p_status) || (a.p_status === 'saiu_entrega' && p.tipo !== 'entrega') || (ONLINE.includes(p.pagamento) && p.pagamento_status !== 'pago' && a.p_status !== 'cancelado')) return ok({ ok: false, erro: 'passagem_invalida' });
       if (a.p_status === 'pago' || (a.p_status === 'finalizado' && p.pagamento_status === 'pendente')) { p.pagamento_status = 'pago'; p.pago_em = p.pago_em || agora(); }
       p.status = a.p_status; p.visto_em = p.visto_em || agora(); p.atualizado_em = agora(); p.precisa_estorno = a.p_status === 'cancelado' && ONLINE.includes(p.pagamento) && p.pagamento_status === 'pago';
       return ok({ ok: true, pedido: copia(p) });
@@ -120,7 +142,7 @@ function criar(S, { uidDoToken, acessoDe, perfilDe, agoraMs }) {
     if (nome === 'loja_estoque_pendente') {
       expirar(uid);
       return ok(L.pedidos.filter((p) => p.user_id === uid && ((p.pagamento_status === 'pago' && p.status !== 'cancelado' && !p.estoque_baixado_em) || (p.status === 'cancelado' && p.estoque_baixado_em && !p.estoque_devolvido_em)))
-        .sort((x, y) => (x.criado_em < y.criado_em ? -1 : 1)).map((p) => ({ id: p.id, numero: p.numero, acao: p.status === 'cancelado' ? 'devolver' : 'baixar', itens: copia(p.itens) })));
+        .sort((x, y) => (x.criado_em < y.criado_em ? -1 : 1)).map((p) => ({ id: p.id, numero: p.numero, acao: p.status === 'cancelado' ? 'devolver' : 'baixar', itens: copia(p.itens), cliente_nome: p.cliente_nome, cliente_telefone: p.cliente_telefone, tipo: p.tipo, pagamento: p.pagamento, endereco: copia(p.endereco || null), subtotal_centavos: p.subtotal_centavos, taxa_entrega_centavos: p.taxa_entrega_centavos, total_centavos: p.total_centavos, pago_em: p.pago_em, criado_em: p.criado_em })));
     }
     if (nome === 'loja_estoque_confirmar') {
       const p = meu(a.p_id); if (a.p_acao !== 'baixar' && a.p_acao !== 'devolver') return ok({ ok: false, erro: 'acao_invalida' });
@@ -150,8 +172,9 @@ function criar(S, { uidDoToken, acessoDe, perfilDe, agoraMs }) {
         if (!Array.isArray(v.pagamentos) || !v.pagamentos.every((p) => PAGS.includes(p))) return erro('23514', 'violates check constraint "lojas_pagamentos_chk"');
         if (v.logo != null && String(v.logo).length > 60000) return erro('23514', 'violates check constraint "lojas_logo_chk"');
         if (!(v.taxa_entrega_centavos >= 0 && v.taxa_entrega_centavos <= 100000) || !(v.pedido_minimo_centavos >= 0 && v.pedido_minimo_centavos <= 1000000)) return erro('23514', 'violates check constraint');
+        { const e = temaInvalido(v); if (e) return erro('23514', `violates check constraint "${e}"`); }
         const i = L.lojas.findIndex((x) => x.user_id === uid);
-        const base = { ativa: true, descricao: '', logo: '', whatsapp: '', retirada: true, entrega: false, taxa_entrega_centavos: 0, pedido_minimo_centavos: 0, area_entrega: '' };
+        const base = { ativa: true, descricao: '', logo: '', whatsapp: '', retirada: true, entrega: false, taxa_entrega_centavos: 0, pedido_minimo_centavos: 0, area_entrega: '', ...TEMA0 };
         if (i >= 0) L.lojas[i] = { ...L.lojas[i], ...v, user_id: uid, atualizado_em: agora() }; else L.lojas.push({ ...base, ...v, criado_em: agora(), atualizado_em: agora() });
         return saida(L.lojas.filter((r) => r.user_id === uid));
       }

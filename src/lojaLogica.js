@@ -126,6 +126,12 @@ export function numeroWhatsapp(tel) { const d = soDigitos(tel); if (d.length < 1
 export const linkWhatsapp = (tel, texto) => { const n = numeroWhatsapp(tel); return n ? `https://wa.me/${n}?text=${encodeURIComponent(texto)}` : ''; };
 const linhaItem = (i) => `• ${i.qtd}x ${i.nome} — ${brlCent(i.preco_centavos * i.qtd)}`;
 const enderecoTexto = (e) => e ? [[e.rua, e.numero].filter(Boolean).join(', '), e.complemento, e.bairro, e.cidade].filter(Boolean).join(' - ') + (e.referencia ? ` (ref.: ${e.referencia})` : '') : '';
+// Mensagem "já paguei": o cliente avisa a loja, pelo WhatsApp, que pagou o Pix do pedido (a loja confere no banco e confirma).
+export function textoPagamentoFeito(pedido, { loja = '', cliente = {} } = {}) {
+  const nome = String((cliente && cliente.nome) || '').trim();
+  return [`Olá! Já paguei o pedido nº ${pedido.numero}${loja ? ` da loja ${loja}` : ''} por Pix.`, `Valor: ${brlCent(pedido.total)}`, nome ? `Nome: ${nome}` : '', 'Pode conferir o pagamento, por favor? Obrigado!'].filter(Boolean).join('\n');
+}
+
 // Mensagem que o CLIENTE manda para o dono depois de fazer o pedido (o pedido já está salvo na loja; isto é um aviso extra).
 export function textoPedidoParaLoja(pedido, { loja = '', cliente = {}, obs = '', troco = 0 } = {}) {
   const L = [`Olá! Acabei de fazer o pedido nº ${pedido.numero}${loja ? ` na loja ${loja}` : ''}.`, ''];

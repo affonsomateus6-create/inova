@@ -111,12 +111,15 @@ const novoProduto = async (p, nome, cat, estoque, preco, desc) => { await btn(p,
   check(/Atendimento/.test(await tid(c, 'loja-produto-loja').innerText()) && /\(21\) 99999-1234/.test(await tid(c, 'loja-produto-atendimento').innerText()) && /wa\.me\/5521999991234/.test(await tid(c, 'loja-produto-atendimento').getAttribute('href')), 'página do produto: Atendimento com o WhatsApp formatado e link para conversar');
   await tid(c, 'loja-produto-voltar').click(); await c.waitForTimeout(150);
   await tid(c, 'loja-add-' + idAgua).click(); await tid(c, 'loja-mais-' + idAgua).click(); await tid(c, 'loja-add-' + idCoca).click();
+  { const vidro = await c.evaluate(() => { const f = (e) => { if (!e) return ''; const cs = getComputedStyle(e); return (cs.backdropFilter || cs.webkitBackdropFilter || ''); }; return { topo: f(document.querySelector('header')), barra: f(document.querySelector('[data-testid="loja-ver-carrinho"]')) }; });
+    check(/blur/.test(vidro.topo) && /blur/.test(vidro.barra), 'visual de vidro: o topo e o botão do carrinho flutuante têm o desfoque do INOVA', JSON.stringify(vidro)); }
   for (let i = 0; i < 6; i++) await tid(c, 'loja-mais-' + idCoca).click().catch(() => {});
   check((await tid(c, 'loja-qtd-' + idCoca).innerText()).trim() === '3', 'não deixa passar do estoque (Coca: 3)');
   check((await tid(c, 'loja-carrinho-contador').innerText()).trim() === '5', 'contador do carrinho = 5 itens');
   await tid(c, 'loja-ver-carrinho').click(); await tid(c, 'loja-linha-' + idAgua).waitFor();
   check((await tid(c, 'loja-subtotal').innerText()).replace(/\s/g, ' ') === 'R$ 37,50', 'subtotal: 2×3,00 + 3×10,50 = R$ 37,50');
   await c.screenshot({ path: SAIDA + '/04-cliente-carrinho.png' });
+  check(await c.evaluate(() => { const d = document.querySelector('[role="dialog"]'); const p = d && d.firstElementChild; const f = (e) => e ? (getComputedStyle(e).backdropFilter || getComputedStyle(e).webkitBackdropFilter || '') : ''; return /blur/.test(f(d)) && /blur/.test(f(p)); }), 'visual de vidro: o carrinho abre num painel de vidro sobre fundo desfocado');
   // pedido mínimo: tira a Coca e fica abaixo de R$ 10
   const menosCarr = c.locator('[data-testid="loja-linha-' + idCoca + '"] [data-testid="loja-menos-' + idCoca + '"]'); await menosCarr.click(); await menosCarr.click(); await menosCarr.click();
   check((await tid(c, 'loja-aviso-minimo').count()) === 1 && await tid(c, 'loja-continuar').isDisabled(), 'abaixo do pedido mínimo: avisa e trava o "Continuar"');
@@ -160,6 +163,11 @@ const novoProduto = async (p, nome, cat, estoque, preco, desc) => { await btn(p,
   const codigo = await tid(c, 'loja-pix-codigo').inputValue();
   check(codigo.startsWith('000201') && codigo.includes('12345678901') && codigo.includes('12.90') && /6304[0-9A-F]{4}$/.test(codigo), 'Pix copia e cola: chave, valor R$ 12,90 e CRC no final');
   await tid(c, 'loja-pix-copiar').click(); await c.waitForTimeout(200); check((await c.evaluate(() => navigator.clipboard.readText())) === codigo, '"Copiar código Pix" copia o código');
+  { const arq = '/tmp/sb/qr_pix.png'; await tid(c, 'loja-pix-qr').screenshot({ path: arq });
+    const lido = require('child_process').execFileSync('python3', ['-I', '-c', 'import cv2,sys; t,_,_=cv2.QRCodeDetector().detectAndDecode(cv2.imread(sys.argv[1])); print(t)', arq]).toString().trim();
+    check(lido === codigo.trim() && /^000201/.test(lido) && /BR\.GOV\.BCB\.PIX/.test(lido), 'o QR Code do Pix é lido por um leitor de verdade e é o mesmo código do copia e cola', lido.slice(0, 60)); }
+  check((await tid(c, 'loja-pix-qr').count()) === 1 && (await tid(c, 'loja-pix-qr').locator('path').count()) === 1 && ((await tid(c, 'loja-pix-qr').locator('path').getAttribute('d')) || '').length > 200, 'Pix: aparece o QR Code do Pix da loja (desenhado no aparelho)');
+  { const hz = await tid(c, 'loja-pix-paguei').getAttribute('href'); check(/wa\.me\/5521999991234/.test(hz) && /J%C3%A1%20paguei|Já paguei/.test(decodeURIComponent(hz)) === true || /paguei/.test(decodeURIComponent(hz)), 'Pix: botão "Já paguei, avisar a loja" abre o WhatsApp da loja com o aviso', hz.slice(0, 120)); }
   const ped2 = servidor.S.loja.pedidos[1]; check(ped2.numero === 2 && ped2.tipo === 'retirada' && ped2.taxa_entrega_centavos === 0 && ped2.total_centavos === 1290, '2º pedido: número 2, retirada, sem taxa, R$ 12,90');
   await c.screenshot({ path: SAIDA + '/07-cliente-pix.png', fullPage: true });
 

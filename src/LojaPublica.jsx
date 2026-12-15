@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import * as L from './lojaLogica.js';
 import { carregarLoja, carregarFotos, carregarMidia, enviarPedido, pedidoSituacao, cobrarPedido } from './lojaService.js';
 import { montarPayloadPix } from './pix.js';
+import { qrParaSvg } from './qrcode.js';
 
 // Cores e fonte vêm do tema da loja (variáveis CSS definidas no elemento .lj); sem tema valem os padrões abaixo.
 const COR = 'var(--lj-cor, #7C3AED)'; const COR_ESCURA = 'var(--lj-escura, #5D2BB2)'; const COR_SUAVE = 'var(--lj-suave, #EFE8FD)'; const COR_BTN = 'var(--lj-btn, #7C3AED)'; const TXT_BTN = 'var(--lj-txtbtn, #fff)'; const TXT_COR = 'var(--lj-txtcor, #fff)'; const TEXTO = '#1F1B33'; const MUDO = '#6B6580'; const LINHA = '#E9E6F2'; const FUNDO = 'var(--lj-fundo2, #F5F4F6)'; const FUNDO_PAGINA = 'var(--lj-fundo, #FFFFFF)'; const ERRO = '#B0472D'; const OK = '#0F6E56';
@@ -30,6 +31,13 @@ const CSS = `
 .lj-banners figcaption{position:absolute;left:0;right:0;bottom:0;padding:22px 14px 10px;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.62));color:#fff}
 .lj-previa .lj-grade{grid-template-columns:repeat(2,minmax(0,1fr))}
 .lj-previa .lj-grande{grid-template-columns:minmax(0,1fr)}
+/* ===== Vidro (mesmo visual do INOVA) nas partes que flutuam: topo, botão do carrinho e painéis ===== */
+.lj-vidro-topo{background:rgba(255,255,255,.78);background:color-mix(in srgb,var(--lj-fundo,#fff) 72%,transparent);-webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);border-bottom:1px solid rgba(255,255,255,.55);box-shadow:0 10px 28px -16px rgba(31,27,51,.35)}
+.lj-vidro-botao{background:var(--lj-btn,#7C3AED);background:color-mix(in srgb,var(--lj-btn,#7C3AED) 82%,transparent)!important;-webkit-backdrop-filter:blur(16px) saturate(180%);backdrop-filter:blur(16px) saturate(180%);border:1px solid rgba(255,255,255,.42)!important;box-shadow:0 12px 30px -10px var(--lj-sombra,rgba(124,58,237,.4)),inset 0 1px 0 rgba(255,255,255,.5)!important}
+.lj-vidro-fundo{background:rgba(20,16,40,.38);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)}
+.lj-vidro-painel{background:rgba(255,255,255,.9);background:color-mix(in srgb,var(--lj-fundo,#fff) 40%,rgba(255,255,255,.62));-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);border:1px solid rgba(255,255,255,.65);border-bottom:none;box-shadow:0 -14px 40px -18px rgba(31,27,51,.4),inset 0 1px 0 rgba(255,255,255,.7)}
+.lj-vidro-redondo{background:rgba(255,255,255,.55)!important;-webkit-backdrop-filter:blur(12px) saturate(180%);backdrop-filter:blur(12px) saturate(180%);border:1px solid rgba(255,255,255,.7)!important;box-shadow:0 4px 14px -6px rgba(31,27,51,.3)}
+@media (prefers-reduced-transparency:reduce){.lj-vidro-topo,.lj-vidro-botao,.lj-vidro-fundo,.lj-vidro-painel,.lj-vidro-redondo{-webkit-backdrop-filter:none;backdrop-filter:none}.lj-vidro-topo{background:var(--lj-fundo,#fff)}.lj-vidro-botao{background:var(--lj-btn,#7C3AED)!important}.lj-vidro-painel{background:#fff}}
 @keyframes lj-sobe{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.lj *{animation:none!important;transition:none!important}}
 `;
@@ -91,6 +99,12 @@ function Cartao({ produto, qtd, foto, estilo, onAbrir, onVisivel, onMais, onMeno
 
 // Página de um produto (estilo vitrine): foto grande, nome, preço, estoque, quantidade + "Adicionar ao carrinho", compartilhar e informações da loja.
 const IC_SHARE = { zap: ICONE.zap, link: 'M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1', compartilhar: 'M18 8a3 3 0 100-6 3 3 0 000 6zM6 15a3 3 0 100-6 3 3 0 000 6zM18 22a3 3 0 100-6 3 3 0 000 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4' };
+// QR Code desenhado no próprio aparelho (sem internet, sem serviço externo)
+function QrPix({ texto, testid }) {
+  const q = useMemo(() => qrParaSvg(texto, { cor: '#1B1036', fundo: '#FFFFFF' }), [texto]);
+  if (!q) return null;
+  return <div style={{ textAlign: 'center', marginBottom: 12 }}><svg data-testid={testid} role="img" aria-label="QR Code do Pix" viewBox={`0 0 ${q.tam} ${q.tam}`} shapeRendering="crispEdges" style={{ width: 210, height: 210, maxWidth: '100%', background: '#fff', borderRadius: 14, border: `1px solid ${LINHA}` }}><path d={q.caminho} fill={q.cor} /></svg></div>;
+}
 const telefoneBonito = (t) => { let d = String(t || '').replace(/\D/g, ''); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`; if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`; return String(t || ''); };
 function PaginaProduto({ produto, loja, foto, qtdNoCarrinho, qtd, setQtd, adicionado, onAdicionar, onVoltar, onVerCarrinho, linkCopiado, onCopiar }) {
   const max = L.maximoDoItem(produto); const tem = L.disponivel(produto);
@@ -350,9 +364,11 @@ export default function LojaPublica({ slug, previa }) {
         {pix && (
           <div data-testid="loja-pix" style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: 20, padding: 18, marginTop: 14 }}>
             <h2 style={{ fontSize: 16, margin: '0 0 4px' }}>Pague com Pix</h2>
-            <p style={{ margin: '0 0 10px', fontSize: 13.5, color: MUDO, lineHeight: 1.45 }}>Copie o código e cole no app do seu banco, em Pix → Pix copia e cola. O valor ({L.brlCent(pedido.total)}) já vai preenchido.</p>
+            <p style={{ margin: '0 0 10px', fontSize: 13.5, color: MUDO, lineHeight: 1.45 }}>Abra o app do seu banco, escolha Pix → ler QR Code e aponte para o código abaixo (ou use o copia e cola). O valor ({L.brlCent(pedido.total)}) já vai preenchido. Seu pedido já foi enviado para a loja.</p>
+            <QrPix texto={pix} testid="loja-pix-qr" />
             <textarea readOnly aria-label="Código Pix copia e cola" data-testid="loja-pix-codigo" value={pix} rows={4} onFocus={(e) => e.target.select()} style={{ ...campo, fontSize: 12.5, fontFamily: 'ui-monospace, monospace', resize: 'none' }} />
             <button type="button" data-testid="loja-pix-copiar" onClick={() => copiarPix(pix)} style={btnPrim({ marginTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 })}><Icone d={ICONE.copiar} size={18} />{copiado ? 'Código copiado!' : 'Copiar código Pix'}</button>
+            {loja.whatsapp && <a data-testid="loja-pix-paguei" href={L.linkWhatsapp(loja.whatsapp, L.textoPagamentoFeito(pedido, { loja: loja.nome, cliente: pedido.cliente }))} target="_blank" rel="noopener noreferrer" style={{ ...btnSec({ marginTop: 10 }), display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, textDecoration: 'none', color: TEXTO }}><Icone d={ICONE.ok} size={18} />Já paguei, avisar a loja</a>}
           </div>
         )}
         {pedido.pagamento === 'pix' && !pix && <div style={{ marginTop: 14, fontSize: 13.5, color: MUDO, lineHeight: 1.5 }}>A loja vai te passar a chave Pix pelo WhatsApp.</div>}
@@ -373,7 +389,7 @@ export default function LojaPublica({ slug, previa }) {
           {midia.capa ? <img src={midia.capa} alt="" style={{ width: '100%', height: tema.layout === 'compacto' ? 110 : 170, objectFit: 'cover', display: 'block', borderRadius: '0 0 18px 18px' }} /> : <div aria-hidden="true" style={{ width: '100%', height: tema.layout === 'compacto' ? 110 : 170, background: COR_SUAVE, borderRadius: '0 0 18px 18px' }} />}
         </div>
       )}
-      <header data-layout={tema.layout} style={{ background: '#fff', borderBottom: `1px solid ${LINHA}`, position: 'sticky', top: 0, zIndex: 20 }}>
+      <header className="lj-vidro-topo" data-layout={tema.layout} style={{ position: 'sticky', top: 0, zIndex: 20 }}>
         {(() => {
           const compacto = tema.layout === 'compacto'; const central = tema.layout === 'centralizado'; const tam = compacto ? 36 : central ? 64 : 44;
           const identidade = (
@@ -444,17 +460,17 @@ export default function LojaPublica({ slug, previa }) {
       </main>
 
       {nItens > 0 && !painel && (
-        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, padding: '10px 16px calc(10px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(180deg, transparent, var(--lj-fundo, #FFFFFF) 35%)', zIndex: 25 }}>
-          <button type="button" data-testid="loja-ver-carrinho" onClick={() => setPainel('carrinho')} style={{ ...btnPrim({ maxWidth: 520, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: '0 8px 24px var(--lj-sombra, rgba(124,58,237,.35))' }) }}><span>Ver carrinho ({nItens})</span><span data-testid="loja-ver-carrinho-total">{L.brlCent(resumo.subtotal)}</span></button>
+        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, padding: '10px 16px calc(10px + env(safe-area-inset-bottom, 0px))', zIndex: 25, pointerEvents: 'none' }}>
+          <button type="button" className="lj-vidro-botao" data-testid="loja-ver-carrinho" onClick={() => setPainel('carrinho')} style={{ ...btnPrim({ maxWidth: 520, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', pointerEvents: 'auto' }) }}><span>Ver carrinho ({nItens})</span><span data-testid="loja-ver-carrinho-total">{L.brlCent(resumo.subtotal)}</span></button>
         </div>
       )}
 
       {painel && (
-        <div role="dialog" aria-modal="true" aria-label={painel === 'info' ? 'Informações da loja' : painel === 'finalizar' ? 'Finalizar pedido' : 'Carrinho'} style={{ position: 'fixed', inset: 0, zIndex: 40, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', background: 'rgba(20,16,40,.5)' }} onClick={(e) => { if (e.target === e.currentTarget) setPainel(null); }}>
-          <div style={{ background: '#fff', width: '100%', maxWidth: 560, maxHeight: '92vh', overflowY: 'auto', borderRadius: '22px 22px 0 0', padding: '18px 18px calc(22px + env(safe-area-inset-bottom, 0px))', animation: 'lj-sobe .22s ease-out' }}>
+        <div role="dialog" aria-modal="true" aria-label={painel === 'info' ? 'Informações da loja' : painel === 'finalizar' ? 'Finalizar pedido' : 'Carrinho'} style={{ position: 'fixed', inset: 0, zIndex: 40, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }} className="lj-vidro-fundo" onClick={(e) => { if (e.target === e.currentTarget) setPainel(null); }}>
+          <div className="lj-vidro-painel" style={{ width: '100%', maxWidth: 560, maxHeight: '92vh', overflowY: 'auto', borderRadius: '22px 22px 0 0', padding: '18px 18px calc(22px + env(safe-area-inset-bottom, 0px))', animation: 'lj-sobe .22s ease-out' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
               <h2 style={{ margin: 0, fontSize: 19 }}>{painel === 'info' ? 'Informações da loja' : painel === 'finalizar' ? 'Finalizar pedido' : 'Seu carrinho'}</h2>
-              <button type="button" data-testid="loja-fechar-painel" aria-label="Fechar" onClick={() => setPainel(null)} style={{ border: 'none', background: FUNDO, borderRadius: 999, width: 38, height: 38, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone d={ICONE.fechar} size={18} /></button>
+              <button type="button" data-testid="loja-fechar-painel" aria-label="Fechar" onClick={() => setPainel(null)} className="lj-vidro-redondo" style={{ border: 'none', background: FUNDO, borderRadius: 999, width: 38, height: 38, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone d={ICONE.fechar} size={18} /></button>
             </div>
 
             {painel === 'info' && (
@@ -531,9 +547,9 @@ export default function LojaPublica({ slug, previa }) {
 
                 <div style={rotulo}>Forma de pagamento</div>
                 <div role="radiogroup" aria-label="Forma de pagamento" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {[['Pagar agora, pelo celular', loja.pagamentos.filter(L.ehPagamentoOnline)], ['Pagar na loja', loja.pagamentos.filter((p) => !L.ehPagamentoOnline(p))]].filter(([, l]) => l.length).map(([titulo, lista]) => (
+                  {[['Pagar agora, pelo celular', loja.pagamentos.filter(L.ehPagamentoOnline)], [tipoEfetivo === 'entrega' ? 'Pagar na entrega' : 'Pagar na retirada', loja.pagamentos.filter((p) => !L.ehPagamentoOnline(p))]].filter(([, l]) => l.length).map(([titulo, lista]) => (
                     <React.Fragment key={titulo}>
-                      {loja.pagamentos.some(L.ehPagamentoOnline) && <div data-testid={`loja-pag-grupo-${titulo === 'Pagar na loja' ? 'loja' : 'agora'}`} style={{ fontSize: 12, fontWeight: 800, color: MUDO, textTransform: 'uppercase', letterSpacing: '.04em', marginTop: 4 }}>{titulo}</div>}
+                      {loja.pagamentos.some(L.ehPagamentoOnline) && <div data-testid={`loja-pag-grupo-${titulo === 'Pagar agora, pelo celular' ? 'agora' : 'loja'}`} style={{ fontSize: 12, fontWeight: 800, color: MUDO, textTransform: 'uppercase', letterSpacing: '.04em', marginTop: 4 }}>{titulo}</div>}
                       {lista.map((p) => (
                         <button key={p} type="button" role="radio" aria-checked={pagamentoEfetivo === p} data-testid={`loja-pag-${p}`} onClick={() => setF('pagamento', p)} style={{ ...btnSec({ textAlign: 'left', padding: '13px 14px', borderRadius: 12, borderColor: pagamentoEfetivo === p ? COR : LINHA, background: pagamentoEfetivo === p ? COR_SUAVE : '#fff', fontWeight: pagamentoEfetivo === p ? 800 : 600 }) }}>{L.ROTULO_PAGAMENTO[p]}</button>
                       ))}
@@ -542,7 +558,7 @@ export default function LojaPublica({ slug, previa }) {
                 </div>
                 {L.ehPagamentoOnline(pagamentoEfetivo) && (<><label style={rotulo} htmlFor="lj-doc-fin">CPF ou CNPJ de quem vai pagar</label><input id="lj-doc-fin" data-testid="loja-documento" inputMode="numeric" autoComplete="off" value={L.formatarDocumento(documento)} onChange={(e) => setDocumento(e.target.value.replace(/\D/g, '').slice(0, 14))} style={campo} placeholder="000.000.000-00" /><div style={{ fontSize: 12.5, color: MUDO, marginTop: 6, lineHeight: 1.45 }}>Exigido pelo banco para gerar o pagamento. Não fica guardado na loja. Seus itens ficam reservados por 30 minutos até o pagamento.</div></>)}
                 {pagamentoEfetivo === 'dinheiro' && (<><label style={rotulo} htmlFor="lj-troco">Precisa de troco? Para quanto (opcional)</label><input id="lj-troco" data-testid="loja-troco" inputMode="decimal" value={form.troco} onChange={(e) => setF('troco', e.target.value)} style={campo} placeholder="Ex.: 100,00" /></>)}
-                {pagamentoEfetivo === 'pix' && <div style={{ fontSize: 12.5, color: MUDO, marginTop: 8 }}>O código Pix aparece assim que você enviar o pedido.</div>}
+                {pagamentoEfetivo === 'pix' && <div style={{ fontSize: 12.5, color: MUDO, marginTop: 8 }}>Você envia o pedido e, na tela seguinte, aparece o QR Code do Pix da loja para pagar.</div>}
 
                 <label style={rotulo} htmlFor="lj-obs">Observações (opcional)</label>
                 <textarea id="lj-obs" data-testid="loja-obs" rows={2} maxLength={300} value={form.obs} onChange={(e) => setF('obs', e.target.value)} style={{ ...campo, resize: 'vertical' }} placeholder="Ex.: sem cebola, deixar na portaria…" />

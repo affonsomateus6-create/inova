@@ -37,6 +37,7 @@ export function createClient(url, chave, opcoes) {
     in(c, vals) { this.req.filtros.push({ op: 'in', col: c, vals }); return this; }
     order(c, o) { this.req.ordens.push([c, !(o && o.ascending === false)]); return this; }
     range(a, b) { this.req.faixa = [a, b]; return this; }
+    limit(n) { this.req.faixa = [0, Math.max(0, Number(n) - 1)]; return this; }
     maybeSingle() { this.req.single = true; return this; }
     then(res, rej) { return (async () => { try { return await rpc('db', { token: token(), req: this.req }); } catch (e) { return { data: null, error: { message: 'TypeError: Failed to fetch' } }; } })().then(res, rej); }
   }

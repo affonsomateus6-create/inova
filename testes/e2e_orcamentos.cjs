@@ -1,7 +1,8 @@
+// ATENÇÃO: a aba Orçamentos está fora do menu. Este teste usa o pacote feito com ela ligada: VITE_ORCAMENTOS=1 node testes/construir-supabase.mjs /tmp/sb/bundle_orc.js
 // APP REAL + SUPABASE SIMULADO: orçamentos de venda (PDF, WhatsApp) e pedidos. REAL: o app inteiro num Chromium e o PDF gerado de verdade. SIMULADO: o servidor Supabase e o window.open do WhatsApp (nenhuma mensagem é enviada).
 const { chromium } = require('playwright'); const fs = require('fs'); const { execFileSync } = require('child_process');
 const { criarServidor } = require('./fake-supabase/servidor.cjs');
-const BUNDLE = process.env.BUNDLE || '/tmp/sb/bundle.js'; const HTML = '/tmp/sb/idx_orc.html'; const SAIDA = '/tmp/cb/e2e'; fs.mkdirSync(SAIDA, { recursive: true });
+const BUNDLE = process.env.BUNDLE || '/tmp/sb/bundle_orc.js'; const HTML = '/tmp/sb/idx_orc.html'; const SAIDA = '/tmp/cb/e2e'; fs.mkdirSync(SAIDA, { recursive: true });
 fs.writeFileSync(HTML, '<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div><script src="' + BUNDLE + '"></script></body></html>');
 let ok = 0, falhas = 0; const check = (c, n, extra = '') => { if (c) { ok++; console.log('OK    ' + n); } else { falhas++; console.log('FALHOU ' + n + ' ' + extra); } };
 const servidor = criarServidor(); const J = JSON.stringify;

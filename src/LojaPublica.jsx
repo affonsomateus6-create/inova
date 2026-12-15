@@ -1,0 +1,323 @@
+// =====================================================================================================================
+// LOJA ONLINE — PÁGINA DO CLIENTE (endereço /loja/<nome-da-loja>). Abre SEM login: o cliente vê os produtos por categoria, põe no carrinho,
+// escolhe retirar ou receber em casa e a forma de pagamento, e envia o pedido. Fala só com as funções públicas do banco (lojaService.js);
+// quem manda no preço e no estoque é o banco. Em português do Brasil (o cliente da loja não escolhe idioma).
+// =====================================================================================================================
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import * as L from './lojaLogica.js';
+import { carregarLoja, carregarFotos, enviarPedido } from './lojaService.js';
+import { montarPayloadPix } from './pix.js';
+
+const COR = '#8B2FF5'; const COR_ESCURA = '#6B1FD8'; const COR_SUAVE = '#F1E7FE'; const TEXTO = '#1F1B33'; const MUDO = '#6B6580'; const LINHA = '#E9E6F2'; const FUNDO = '#F7F6FB'; const ERRO = '#B0472D'; const OK = '#0F6E56';
+const FONTE = "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+const CSS = `
+.lj *{box-sizing:border-box}
+.lj button,.lj input,.lj textarea,.lj select{font-family:inherit}
+.lj button:focus-visible,.lj input:focus-visible,.lj textarea:focus-visible,.lj select:focus-visible{outline:3px solid rgba(139,47,245,.35);outline-offset:1px}
+.lj-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:640px){.lj-grade{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:900px){.lj-grade{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.lj-chips{display:flex;gap:8px;overflow-x:auto;padding:2px 16px 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.lj-chips::-webkit-scrollbar{display:none}
+@keyframes lj-sobe{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.lj *{animation:none!important;transition:none!important}}
+`;
+const campo = { width: '100%', border: `1px solid ${LINHA}`, borderRadius: 12, padding: '12px 14px', fontSize: 16, color: TEXTO, background: '#fff', outline: 'none' };
+const rotulo = { display: 'block', fontSize: 12.5, fontWeight: 700, color: MUDO, margin: '12px 0 5px' };
+const btnPrim = (extra) => ({ border: 'none', background: COR, color: '#fff', borderRadius: 14, padding: '14px 18px', fontSize: 16, fontWeight: 800, cursor: 'pointer', width: '100%', ...extra });
+const btnSec = (extra) => ({ border: `1px solid ${LINHA}`, background: '#fff', color: TEXTO, borderRadius: 14, padding: '13px 18px', fontSize: 15, fontWeight: 700, cursor: 'pointer', width: '100%', ...extra });
+const chip = (ativo) => ({ flex: '0 0 auto', border: ativo ? `1px solid ${COR}` : `1px solid ${LINHA}`, background: ativo ? COR : '#fff', color: ativo ? '#fff' : TEXTO, borderRadius: 999, padding: '8px 15px', fontSize: 14, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' });
+const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sem armazenamento: segue sem lembrar */ } };
+const ler = (k, padrao) => { try { const t = localStorage.getItem(k); return t ? JSON.parse(t) : padrao; } catch (e) { return padrao; } };
+const Icone = ({ d, size = 20, cor = 'currentColor' }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={cor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+const ICONE = { carrinho: 'M6 6h15l-1.5 9h-12zM6 6L5 3H2M9 20a1 1 0 100-2 1 1 0 000 2zM18 20a1 1 0 100-2 1 1 0 000 2z', busca: 'M21 21l-4.3-4.3M11 18a7 7 0 100-14 7 7 0 000 14z', fechar: 'M18 6L6 18M6 6l12 12', mais: 'M12 5v14M5 12h14', menos: 'M5 12h14', zap: 'M21 11.5a8.5 8.5 0 01-12.5 7.5L3 20.5l1.5-5A8.5 8.5 0 1121 11.5z', ok: 'M20 6L9 17l-5-5', copiar: 'M9 9h11v11H9zM5 15V4h11' };
+
+function Miniatura({ produto, foto, onVisivel }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!produto.foto || foto || !ref.current) return undefined;
+    if (typeof IntersectionObserver === 'undefined') { onVisivel(produto.id); return undefined; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { onVisivel(produto.id); io.disconnect(); } }, { rootMargin: '300px' });
+    io.observe(ref.current); return () => io.disconnect();
+  }, [produto.id, produto.foto, foto, onVisivel]);
+  return (
+    <div ref={ref} style={{ aspectRatio: '1 / 1', background: '#fff', borderBottom: `1px solid ${LINHA}`, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+      {foto ? <img src={foto} alt={produto.nome} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+        : <span aria-hidden="true" style={{ fontSize: 34, fontWeight: 800, color: '#CFC8E3' }}>{String(produto.nome || '?').trim().charAt(0).toUpperCase()}</span>}
+    </div>
+  );
+}
+
+function Passo({ produto, qtd, onMais, onMenos }) {
+  const max = L.maximoDoItem(produto);
+  if (!L.disponivel(produto)) return <div style={{ fontSize: 13, fontWeight: 800, color: ERRO, padding: '9px 0', textAlign: 'center' }}>Esgotado</div>;
+  if (!qtd) return <button type="button" data-testid={`loja-add-${produto.id}`} onClick={onMais} style={btnPrim({ padding: '10px 12px', fontSize: 14, borderRadius: 12 })}>Adicionar</button>;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', border: `1px solid ${COR}`, borderRadius: 12, overflow: 'hidden' }}>
+      <button type="button" aria-label={`Tirar um ${produto.nome}`} data-testid={`loja-menos-${produto.id}`} onClick={onMenos} style={{ border: 'none', background: COR_SUAVE, color: COR_ESCURA, width: 40, height: 40, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone d={ICONE.menos} size={18} /></button>
+      <span data-testid={`loja-qtd-${produto.id}`} style={{ fontWeight: 800, fontSize: 15 }}>{qtd}</span>
+      <button type="button" aria-label={`Colocar mais um ${produto.nome}`} data-testid={`loja-mais-${produto.id}`} disabled={qtd >= max} onClick={onMais} style={{ border: 'none', background: COR_SUAVE, color: COR_ESCURA, width: 40, height: 40, cursor: qtd >= max ? 'not-allowed' : 'pointer', opacity: qtd >= max ? 0.4 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone d={ICONE.mais} size={18} /></button>
+    </div>
+  );
+}
+
+function Cartao({ produto, qtd, foto, onVisivel, onMais, onMenos }) {
+  return (
+    <article data-testid={`loja-produto-${produto.id}`} style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', opacity: L.disponivel(produto) ? 1 : 0.7 }}>
+      <Miniatura produto={produto} foto={foto} onVisivel={onVisivel} />
+      <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
+        <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{produto.nome}</h3>
+        {produto.marca && <div style={{ fontSize: 12, color: MUDO }}>{produto.marca}</div>}
+        <div style={{ fontSize: 17, fontWeight: 800, color: TEXTO, marginTop: 2 }}>{L.brlCent(produto.preco)}{produto.unidade && produto.unidade !== 'un' && <span style={{ fontSize: 12, fontWeight: 600, color: MUDO }}> / {produto.unidade}</span>}</div>
+        <div style={{ marginTop: 'auto', paddingTop: 8 }}><Passo produto={produto} qtd={qtd} onMais={onMais} onMenos={onMenos} /></div>
+      </div>
+    </article>
+  );
+}
+
+export default function LojaPublica({ slug }) {
+  const chaveLS = `inova-loja-${slug}`;
+  const [estado, setEstado] = useState('carregando');   // carregando | ok | nao_encontrada | rede
+  const [dados, setDados] = useState(null);
+  const [fotos, setFotos] = useState({});
+  const [busca, setBusca] = useState('');
+  const [categoria, setCategoria] = useState('');
+  const [carrinho, setCarrinho] = useState(() => (ler(chaveLS, {}).carrinho || {}));
+  const [painel, setPainel] = useState(null);           // null | 'carrinho' | 'finalizar' | 'info'
+  const [form, setForm] = useState(() => ({ nome: '', telefone: '', tipo: '', pagamento: '', troco: '', obs: '', endereco: { rua: '', numero: '', bairro: '', cidade: '', complemento: '', referencia: '' }, ...(ler(chaveLS, {}).form || {}) }));
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState('');
+  const [pedido, setPedido] = useState(null);           // pedido confirmado
+  const [copiado, setCopiado] = useState(false);
+  const fila = useRef(new Set()); const pedidos = useRef(new Set()); const timer = useRef(null);
+
+  const carregar = useCallback(async () => {
+    setEstado('carregando');
+    const r = await carregarLoja(slug);
+    if (r.ok) { setDados(r); setEstado('ok'); } else setEstado(r.erro === 'rede' || r.erro === 'interno' ? 'rede' : 'nao_encontrada');
+  }, [slug]);
+  useEffect(() => { carregar(); }, [carregar]);
+  useEffect(() => { if (dados && dados.loja) document.title = `${dados.loja.nome || 'Loja'} — pedidos online`; }, [dados]);
+  useEffect(() => { guardar(chaveLS, { carrinho, form: { ...form, troco: '' } }); }, [chaveLS, carrinho, form]);
+
+  const produtos = dados ? dados.produtos : [];
+  const loja = dados ? dados.loja : null;
+  // fotos em lotes de 12, só dos produtos que apareceram na tela
+  const pedirFoto = useCallback((id) => {
+    if (pedidos.current.has(id)) return; pedidos.current.add(id); fila.current.add(id);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      const ids = [...fila.current]; fila.current = new Set();
+      for (let i = 0; i < ids.length; i += 12) { const r = await carregarFotos(slug, ids.slice(i, i + 12)); setFotos((f) => ({ ...f, ...r })); }
+    }, 120);
+  }, [slug]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const categorias = useMemo(() => L.agruparPorCategoria(produtos).map((g) => g.categoria), [produtos]);
+  const visiveis = useMemo(() => L.filtrarCatalogo(produtos, { busca, categoria }), [produtos, busca, categoria]);
+  const grupos = useMemo(() => L.agruparPorCategoria(visiveis), [visiveis]);
+  const tipoEfetivo = loja && form.tipo === 'entrega' && loja.entrega ? 'entrega' : loja && form.tipo === 'retirada' && loja.retirada ? 'retirada' : loja && loja.retirada ? 'retirada' : 'entrega';
+  const resumo = useMemo(() => L.resumoCarrinho(carrinho, produtos, { tipo: tipoEfetivo, taxaEntrega: loja ? loja.taxa_entrega : 0, pedidoMinimo: loja ? loja.pedido_minimo : 0 }), [carrinho, produtos, tipoEfetivo, loja]);
+  const mudar = (p, n) => setCarrinho((c) => L.somarQtd(c, p, n));
+  const setF = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const setEnd = (k, v) => setForm((f) => ({ ...f, endereco: { ...f.endereco, [k]: v } }));
+  const pagamentoEfetivo = form.pagamento && loja && loja.pagamentos.includes(form.pagamento) ? form.pagamento : (loja ? loja.pagamentos[0] : '');
+  const temAviso = resumo.avisos.some((a) => a.motivo === 'estoque' || a.motivo === 'sumiu');
+
+  async function finalizar(e) {
+    e.preventDefault(); if (enviando) return; setErro('');
+    if (!resumo.linhas.length) { setErro(L.mensagemErroPedido('carrinho_invalido')); return; }
+    if (temAviso) { setErro('Ajuste o carrinho: algum item acabou ou mudou.'); return; }
+    const aviso = resumo.avisos.find((a) => a.motivo === 'minimo'); if (aviso) { setErro(L.mensagemErroPedido('abaixo_do_minimo', { minimo: aviso.minimo })); return; }
+    const troco = pagamentoEfetivo === 'dinheiro' ? L.reaisParaCent(form.troco) : 0;
+    setEnviando(true);
+    const r = await enviarPedido(slug, { cliente: { nome: form.nome, telefone: form.telefone }, itens: L.itensParaPedido(carrinho), tipo: tipoEfetivo, endereco: form.endereco, pagamento: pagamentoEfetivo, trocoPara: troco, obs: form.obs });
+    setEnviando(false);
+    if (r.ok) { setPedido({ ...r, troco, obs: form.obs, cliente: { nome: form.nome, endereco: form.endereco } }); setCarrinho({}); setPainel(null); setErro(''); if (typeof window !== 'undefined') window.scrollTo(0, 0); return; }
+    setErro(L.mensagemErroPedido(r.erro, r));
+    if (r.erro === 'sem_estoque' || r.erro === 'produto_indisponivel') carregar();   // atualiza estoque/produtos
+  }
+
+  const copiarPix = async (codigo) => { try { await navigator.clipboard.writeText(codigo); setCopiado(true); setTimeout(() => setCopiado(false), 2500); } catch (e) { setCopiado(false); } };
+
+  // ---------- estados da página ----------
+  const casca = (filhos) => <div className="lj" style={{ minHeight: '100vh', background: FUNDO, color: TEXTO, fontFamily: FONTE }}><style>{CSS}</style>{filhos}</div>;
+  if (estado === 'carregando') return casca(<div role="status" data-testid="loja-carregando" style={{ padding: 60, textAlign: 'center', color: MUDO, fontWeight: 600 }}>Abrindo a loja…</div>);
+  if (estado === 'nao_encontrada') return casca(<main data-testid="loja-nao-encontrada" style={{ maxWidth: 420, margin: '0 auto', padding: '90px 24px', textAlign: 'center' }}><h1 style={{ fontSize: 22, margin: '0 0 8px' }}>Loja não encontrada</h1><p style={{ color: MUDO, lineHeight: 1.5, margin: 0 }}>Este endereço não existe ou a loja não está recebendo pedidos agora. Confira o link com quem enviou.</p></main>);
+  if (estado === 'rede') return casca(<main data-testid="loja-erro-rede" style={{ maxWidth: 420, margin: '0 auto', padding: '90px 24px', textAlign: 'center' }}><h1 style={{ fontSize: 22, margin: '0 0 8px' }}>Sem conexão</h1><p style={{ color: MUDO, lineHeight: 1.5, margin: '0 0 18px' }}>Não consegui abrir a loja. Confira a internet e tente de novo.</p><button type="button" onClick={carregar} style={btnPrim({ width: 'auto' })}>Tentar de novo</button></main>);
+
+  // ---------- pedido enviado ----------
+  if (pedido) {
+    const pix = pedido.pagamento === 'pix' && pedido.pix && pedido.pix.chave ? montarPayloadPix({ chave: pedido.pix.chave, nome: pedido.pix.nome || loja.nome, cidade: pedido.pix.cidade || 'BRASIL', valor: pedido.total / 100, txid: `PED${pedido.numero}` }) : '';
+    const zap = loja.whatsapp ? L.linkWhatsapp(loja.whatsapp, L.textoPedidoParaLoja(pedido, { loja: loja.nome, cliente: pedido.cliente, obs: pedido.obs, troco: pedido.troco })) : '';
+    return casca(
+      <main data-testid="loja-confirmacao" style={{ maxWidth: 520, margin: '0 auto', padding: '32px 18px 60px' }}>
+        <div style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: 20, padding: 22, textAlign: 'center' }}>
+          <div aria-hidden="true" style={{ width: 54, height: 54, borderRadius: 999, background: '#E1F5EE', color: OK, margin: '0 auto 10px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone d={ICONE.ok} size={28} /></div>
+          <h1 data-testid="loja-pedido-numero" style={{ fontSize: 22, margin: '0 0 4px' }}>Pedido nº {pedido.numero} enviado!</h1>
+          <p style={{ margin: 0, color: MUDO, lineHeight: 1.5 }}>{pedido.tipo === 'entrega' ? 'A loja vai preparar e entregar no endereço informado.' : 'A loja vai separar o seu pedido para você retirar.'}</p>
+          <div style={{ textAlign: 'left', marginTop: 16, borderTop: `1px solid ${LINHA}`, paddingTop: 12, fontSize: 14 }}>
+            {pedido.itens.map((i) => <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '3px 0' }}><span>{i.qtd}x {i.nome}</span><span>{L.brlCent(i.preco_centavos * i.qtd)}</span></div>)}
+            {pedido.taxa_entrega > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', color: MUDO }}><span>Entrega</span><span>{L.brlCent(pedido.taxa_entrega)}</span></div>}
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0 0', fontWeight: 800, fontSize: 17 }}><span>Total</span><span data-testid="loja-pedido-total">{L.brlCent(pedido.total)}</span></div>
+            <div style={{ color: MUDO, marginTop: 4 }}>Pagamento: {L.ROTULO_PAGAMENTO[pedido.pagamento]}{pedido.pagamento === 'dinheiro' && pedido.troco > 0 ? ` (troco para ${L.brlCent(pedido.troco)})` : ''}</div>
+          </div>
+        </div>
+        {pix && (
+          <div data-testid="loja-pix" style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: 20, padding: 18, marginTop: 14 }}>
+            <h2 style={{ fontSize: 16, margin: '0 0 4px' }}>Pague com Pix</h2>
+            <p style={{ margin: '0 0 10px', fontSize: 13.5, color: MUDO, lineHeight: 1.45 }}>Copie o código e cole no app do seu banco, em Pix → Pix copia e cola. O valor ({L.brlCent(pedido.total)}) já vai preenchido.</p>
+            <textarea readOnly aria-label="Código Pix copia e cola" data-testid="loja-pix-codigo" value={pix} rows={4} onFocus={(e) => e.target.select()} style={{ ...campo, fontSize: 12.5, fontFamily: 'ui-monospace, monospace', resize: 'none' }} />
+            <button type="button" data-testid="loja-pix-copiar" onClick={() => copiarPix(pix)} style={btnPrim({ marginTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 })}><Icone d={ICONE.copiar} size={18} />{copiado ? 'Código copiado!' : 'Copiar código Pix'}</button>
+          </div>
+        )}
+        {pedido.pagamento === 'pix' && !pix && <div style={{ marginTop: 14, fontSize: 13.5, color: MUDO, lineHeight: 1.5 }}>A loja vai te passar a chave Pix pelo WhatsApp.</div>}
+        {zap && <a data-testid="loja-avisar-zap" href={zap} target="_blank" rel="noopener noreferrer" style={{ ...btnPrim({ marginTop: 14, background: '#1FA855' }), display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, textDecoration: 'none' }}><Icone d={ICONE.zap} size={18} />Avisar a loja no WhatsApp</a>}
+        <button type="button" data-testid="loja-novo-pedido" onClick={() => setPedido(null)} style={btnSec({ marginTop: 10 })}>Voltar para a loja</button>
+      </main>
+    );
+  }
+
+  // ---------- loja ----------
+  const nItens = resumo.qtdItens;
+  return casca(
+    <>
+      <header style={{ background: '#fff', borderBottom: `1px solid ${LINHA}`, position: 'sticky', top: 0, zIndex: 20 }}>
+        <div style={{ maxWidth: 1000, margin: '0 auto', padding: '12px 16px 6px', display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h1 data-testid="loja-nome" style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: '-0.01em', overflowWrap: 'anywhere' }}>{loja.nome}</h1>
+            {loja.descricao && <div style={{ fontSize: 12.5, color: MUDO, marginTop: 1, overflowWrap: 'anywhere' }}>{loja.descricao}</div>}
+          </div>
+          <button type="button" data-testid="loja-info-abrir" onClick={() => setPainel('info')} style={{ border: `1px solid ${LINHA}`, background: '#fff', borderRadius: 12, padding: '9px 12px', fontSize: 13, fontWeight: 700, color: TEXTO, cursor: 'pointer' }}>Informações</button>
+          <button type="button" data-testid="loja-carrinho-abrir" aria-label={`Abrir carrinho, ${nItens} ${nItens === 1 ? 'item' : 'itens'}`} onClick={() => setPainel('carrinho')} style={{ position: 'relative', border: 'none', background: COR, color: '#fff', borderRadius: 12, width: 46, height: 42, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Icone d={ICONE.carrinho} />{nItens > 0 && <span data-testid="loja-carrinho-contador" style={{ position: 'absolute', top: -6, right: -6, background: '#fff', color: COR_ESCURA, border: `2px solid ${COR}`, borderRadius: 999, minWidth: 22, height: 22, fontSize: 12, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>{nItens}</span>}
+          </button>
+        </div>
+        <div style={{ maxWidth: 1000, margin: '0 auto', padding: '4px 16px 8px', position: 'relative' }}>
+          <span style={{ position: 'absolute', left: 28, top: 17, color: MUDO, pointerEvents: 'none' }}><Icone d={ICONE.busca} size={18} /></span>
+          <input type="search" data-testid="loja-busca" aria-label="Buscar produto" placeholder="Buscar produto" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ ...campo, paddingLeft: 42, background: FUNDO }} />
+        </div>
+        {categorias.length > 1 && (
+          <nav aria-label="Categorias" className="lj-chips" style={{ maxWidth: 1000, margin: '0 auto' }}>
+            <button type="button" data-testid="loja-cat-todas" aria-pressed={!categoria} style={chip(!categoria)} onClick={() => setCategoria('')}>Todos</button>
+            {categorias.map((c) => <button key={c} type="button" data-testid={`loja-cat-${c}`} aria-pressed={categoria === c} style={chip(categoria === c)} onClick={() => setCategoria(c)}>{c}</button>)}
+          </nav>
+        )}
+      </header>
+
+      <main style={{ maxWidth: 1000, margin: '0 auto', padding: '16px 16px 120px' }}>
+        {!produtos.length && <div data-testid="loja-vazia" style={{ textAlign: 'center', color: MUDO, padding: '60px 10px' }}>Esta loja ainda não tem produtos à venda.</div>}
+        {!!produtos.length && !grupos.length && <div data-testid="loja-sem-resultado" style={{ textAlign: 'center', color: MUDO, padding: '50px 10px' }}>Nenhum produto encontrado para "{busca}".</div>}
+        {grupos.map((g) => (
+          <section key={g.categoria} data-testid={`loja-secao-${g.categoria}`} style={{ marginBottom: 26 }} aria-label={g.categoria}>
+            <h2 style={{ fontSize: 16, fontWeight: 800, margin: '0 0 10px' }}>{g.categoria} <span style={{ fontSize: 12.5, fontWeight: 600, color: MUDO }}>({g.itens.length})</span></h2>
+            <div className="lj-grade">{g.itens.map((p) => <Cartao key={p.id} produto={p} qtd={carrinho[p.id] || 0} foto={fotos[p.id]} onVisivel={pedirFoto} onMais={() => mudar(p, 1)} onMenos={() => mudar(p, -1)} />)}</div>
+          </section>
+        ))}
+      </main>
+
+      {nItens > 0 && !painel && (
+        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, padding: '10px 16px calc(10px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(180deg, rgba(247,246,251,0), #F7F6FB 35%)', zIndex: 25 }}>
+          <button type="button" data-testid="loja-ver-carrinho" onClick={() => setPainel('carrinho')} style={{ ...btnPrim({ maxWidth: 520, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: '0 8px 24px rgba(139,47,245,.35)' }) }}><span>Ver carrinho ({nItens})</span><span data-testid="loja-ver-carrinho-total">{L.brlCent(resumo.subtotal)}</span></button>
+        </div>
+      )}
+
+      {painel && (
+        <div role="dialog" aria-modal="true" aria-label={painel === 'info' ? 'Informações da loja' : painel === 'finalizar' ? 'Finalizar pedido' : 'Carrinho'} style={{ position: 'fixed', inset: 0, zIndex: 40, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', background: 'rgba(20,16,40,.5)' }} onClick={(e) => { if (e.target === e.currentTarget) setPainel(null); }}>
+          <div style={{ background: '#fff', width: '100%', maxWidth: 560, maxHeight: '92vh', overflowY: 'auto', borderRadius: '22px 22px 0 0', padding: '18px 18px calc(22px + env(safe-area-inset-bottom, 0px))', animation: 'lj-sobe .22s ease-out' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <h2 style={{ margin: 0, fontSize: 19 }}>{painel === 'info' ? 'Informações da loja' : painel === 'finalizar' ? 'Finalizar pedido' : 'Seu carrinho'}</h2>
+              <button type="button" data-testid="loja-fechar-painel" aria-label="Fechar" onClick={() => setPainel(null)} style={{ border: 'none', background: FUNDO, borderRadius: 999, width: 38, height: 38, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone d={ICONE.fechar} size={18} /></button>
+            </div>
+
+            {painel === 'info' && (
+              <div style={{ fontSize: 14.5, lineHeight: 1.55 }}>
+                {loja.descricao && <p style={{ margin: '4px 0 12px', color: MUDO }}>{loja.descricao}</p>}
+                <h3 style={{ fontSize: 13, color: MUDO, margin: '12px 0 4px' }}>Como receber</h3>
+                <div>{[loja.retirada && 'Retirar na loja', loja.entrega && `Entrega${loja.taxa_entrega > 0 ? ` (taxa ${L.brlCent(loja.taxa_entrega)})` : ' (sem taxa)'}`].filter(Boolean).join(' • ')}</div>
+                {loja.entrega && loja.area_entrega && <div style={{ color: MUDO }}>{loja.area_entrega}</div>}
+                {loja.pedido_minimo > 0 && <div style={{ color: MUDO }}>Pedido mínimo: {L.brlCent(loja.pedido_minimo)}</div>}
+                <h3 style={{ fontSize: 13, color: MUDO, margin: '12px 0 4px' }}>Formas de pagamento</h3>
+                <div>{loja.pagamentos.map((p) => L.ROTULO_PAGAMENTO[p]).join(' • ')}</div>
+                {loja.whatsapp && <><h3 style={{ fontSize: 13, color: MUDO, margin: '12px 0 4px' }}>Atendimento</h3><a href={L.linkWhatsapp(loja.whatsapp, `Olá! Vim pela loja ${loja.nome}.`)} target="_blank" rel="noopener noreferrer" style={{ color: OK, fontWeight: 700 }}>Falar no WhatsApp</a></>}
+              </div>
+            )}
+
+            {painel === 'carrinho' && (
+              <div>
+                {!resumo.linhas.length ? <p data-testid="loja-carrinho-vazio" style={{ color: MUDO, padding: '26px 0', textAlign: 'center' }}>Seu carrinho está vazio.</p> : (
+                  <>
+                    {resumo.linhas.map((l) => (
+                      <div key={l.id} data-testid={`loja-linha-${l.id}`} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 0', borderBottom: `1px solid ${LINHA}` }}>
+                        <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 700, fontSize: 14.5, overflowWrap: 'anywhere' }}>{l.produto.nome}</div><div style={{ fontSize: 13, color: MUDO }}>{L.brlCent(l.preco)} cada</div></div>
+                        <div style={{ width: 118 }}><Passo produto={l.produto} qtd={l.qtd} onMais={() => mudar(l.produto, 1)} onMenos={() => mudar(l.produto, -1)} /></div>
+                        <div style={{ width: 78, textAlign: 'right', fontWeight: 800, fontSize: 14 }}>{L.brlCent(l.total)}</div>
+                      </div>
+                    ))}
+                    {resumo.avisos.filter((a) => a.motivo === 'estoque').map((a) => <div key={a.id} role="alert" style={{ color: ERRO, fontSize: 13, fontWeight: 600, marginTop: 8 }}>"{a.produto}": só temos {a.disponivel} em estoque.</div>)}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 18, padding: '14px 0 4px' }}><span>Subtotal</span><span data-testid="loja-subtotal">{L.brlCent(resumo.subtotal)}</span></div>
+                    {resumo.avisos.some((a) => a.motivo === 'minimo') && <div role="alert" data-testid="loja-aviso-minimo" style={{ color: ERRO, fontSize: 13, fontWeight: 600 }}>Pedido mínimo: {L.brlCent(loja.pedido_minimo)} (faltam {L.brlCent(resumo.avisos.find((a) => a.motivo === 'minimo').falta)}).</div>}
+                    <button type="button" data-testid="loja-continuar" disabled={temAviso || resumo.avisos.some((a) => a.motivo === 'minimo')} onClick={() => { setErro(''); setPainel('finalizar'); }} style={btnPrim({ marginTop: 12, opacity: temAviso || resumo.avisos.some((a) => a.motivo === 'minimo') ? 0.5 : 1 })}>Continuar</button>
+                  </>
+                )}
+              </div>
+            )}
+
+            {painel === 'finalizar' && (
+              <form onSubmit={finalizar} data-testid="loja-form" noValidate>
+                <label style={rotulo} htmlFor="lj-nome">Seu nome</label>
+                <input id="lj-nome" data-testid="loja-nome-cliente" autoComplete="name" maxLength={80} value={form.nome} onChange={(e) => setF('nome', e.target.value)} style={campo} placeholder="Como podemos te chamar?" />
+                <label style={rotulo} htmlFor="lj-tel">Seu WhatsApp (com DDD)</label>
+                <input id="lj-tel" data-testid="loja-telefone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={form.telefone} onChange={(e) => setF('telefone', e.target.value)} style={campo} placeholder="21 99999-9999" />
+
+                <div style={rotulo}>Como você quer receber?</div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {loja.retirada && <button type="button" data-testid="loja-tipo-retirada" aria-pressed={tipoEfetivo === 'retirada'} onClick={() => setF('tipo', 'retirada')} style={{ ...chip(tipoEfetivo === 'retirada'), flex: 1, padding: '12px 8px', borderRadius: 12 }}>Retirar na loja</button>}
+                  {loja.entrega && <button type="button" data-testid="loja-tipo-entrega" aria-pressed={tipoEfetivo === 'entrega'} onClick={() => setF('tipo', 'entrega')} style={{ ...chip(tipoEfetivo === 'entrega'), flex: 1, padding: '12px 8px', borderRadius: 12 }}>Receber em casa</button>}
+                </div>
+                {tipoEfetivo === 'entrega' && (
+                  <div data-testid="loja-endereco">
+                    {loja.area_entrega && <div style={{ fontSize: 12.5, color: MUDO, marginTop: 8 }}>{loja.area_entrega}</div>}
+                    <label style={rotulo} htmlFor="lj-rua">Rua</label>
+                    <input id="lj-rua" data-testid="loja-end-rua" autoComplete="address-line1" maxLength={120} value={form.endereco.rua} onChange={(e) => setEnd('rua', e.target.value)} style={campo} />
+                    <div style={{ display: 'flex', gap: 10 }}>
+                      <div style={{ flex: '0 0 90px' }}><label style={rotulo} htmlFor="lj-num">Número</label><input id="lj-num" data-testid="loja-end-numero" maxLength={20} value={form.endereco.numero} onChange={(e) => setEnd('numero', e.target.value)} style={campo} /></div>
+                      <div style={{ flex: 1, minWidth: 0 }}><label style={rotulo} htmlFor="lj-bairro">Bairro</label><input id="lj-bairro" data-testid="loja-end-bairro" maxLength={80} value={form.endereco.bairro} onChange={(e) => setEnd('bairro', e.target.value)} style={campo} /></div>
+                    </div>
+                    <label style={rotulo} htmlFor="lj-cidade">Cidade</label>
+                    <input id="lj-cidade" data-testid="loja-end-cidade" maxLength={80} value={form.endereco.cidade} onChange={(e) => setEnd('cidade', e.target.value)} style={campo} />
+                    <label style={rotulo} htmlFor="lj-comp">Complemento (opcional)</label>
+                    <input id="lj-comp" maxLength={80} value={form.endereco.complemento} onChange={(e) => setEnd('complemento', e.target.value)} style={campo} />
+                    <label style={rotulo} htmlFor="lj-ref">Ponto de referência (opcional)</label>
+                    <input id="lj-ref" maxLength={100} value={form.endereco.referencia} onChange={(e) => setEnd('referencia', e.target.value)} style={campo} />
+                  </div>
+                )}
+
+                <div style={rotulo}>Forma de pagamento</div>
+                <div role="radiogroup" aria-label="Forma de pagamento" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {loja.pagamentos.map((p) => (
+                    <button key={p} type="button" role="radio" aria-checked={pagamentoEfetivo === p} data-testid={`loja-pag-${p}`} onClick={() => setF('pagamento', p)} style={{ ...btnSec({ textAlign: 'left', padding: '13px 14px', borderRadius: 12, borderColor: pagamentoEfetivo === p ? COR : LINHA, background: pagamentoEfetivo === p ? COR_SUAVE : '#fff', fontWeight: pagamentoEfetivo === p ? 800 : 600 }) }}>{L.ROTULO_PAGAMENTO[p]}</button>
+                  ))}
+                </div>
+                {pagamentoEfetivo === 'dinheiro' && (<><label style={rotulo} htmlFor="lj-troco">Precisa de troco? Para quanto (opcional)</label><input id="lj-troco" data-testid="loja-troco" inputMode="decimal" value={form.troco} onChange={(e) => setF('troco', e.target.value)} style={campo} placeholder="Ex.: 100,00" /></>)}
+                {pagamentoEfetivo === 'pix' && <div style={{ fontSize: 12.5, color: MUDO, marginTop: 8 }}>O código Pix aparece assim que você enviar o pedido.</div>}
+
+                <label style={rotulo} htmlFor="lj-obs">Observações (opcional)</label>
+                <textarea id="lj-obs" data-testid="loja-obs" rows={2} maxLength={300} value={form.obs} onChange={(e) => setF('obs', e.target.value)} style={{ ...campo, resize: 'vertical' }} placeholder="Ex.: sem cebola, deixar na portaria…" />
+
+                <div style={{ borderTop: `1px solid ${LINHA}`, marginTop: 16, paddingTop: 12, fontSize: 14.5 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Subtotal</span><span>{L.brlCent(resumo.subtotal)}</span></div>
+                  {tipoEfetivo === 'entrega' && <div style={{ display: 'flex', justifyContent: 'space-between', color: MUDO }}><span>Entrega</span><span>{L.brlCent(resumo.taxa)}</span></div>}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 19, marginTop: 4 }}><span>Total</span><span data-testid="loja-total">{L.brlCent(resumo.total)}</span></div>
+                </div>
+                {erro && <div role="alert" data-testid="loja-erro" style={{ background: '#FAECE7', color: ERRO, borderRadius: 12, padding: '10px 12px', marginTop: 12, fontSize: 13.5, fontWeight: 600, lineHeight: 1.45 }}>{erro}</div>}
+                <button type="submit" data-testid="loja-enviar" disabled={enviando} style={btnPrim({ marginTop: 14, opacity: enviando ? 0.6 : 1 })}>{enviando ? 'Enviando…' : 'Enviar pedido'}</button>
+                <button type="button" onClick={() => setPainel('carrinho')} style={btnSec({ marginTop: 8 })}>Voltar ao carrinho</button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

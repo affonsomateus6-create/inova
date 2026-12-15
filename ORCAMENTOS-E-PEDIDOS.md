@@ -1,3 +1,5 @@
+> **Atenção:** a aba Orçamentos foi retirada do menu (substituída pela aba Loja, ver `LOJA-ONLINE.md`). Os dados e o código continuam no app. Para mostrar a aba de novo, defina `VITE_ORCAMENTOS=1` nas variáveis da Vercel (e refaça o deploy); os testes `e2e_orcamentos` e `e2e_whatsapp_direto` rodam com essa variável.
+
 # Orçamentos e pedidos
 
 Aba nova no menu: **Orçamentos** (fica logo depois de Produtos). Dentro dela há duas abas: **Orçamentos** e **Pedidos**.

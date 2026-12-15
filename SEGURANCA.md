@@ -167,3 +167,6 @@ Webhook: 85 verificações em `testes/unit_assinaturas.mjs` (inclui R$ 0 e R$ 1 
 **Riscos que continuam:** cupons e limites de uso ficam na Cakto (o INOVA não tem sistema de cupom); a Edge Function `passkey` é pública
 (necessário para login) e cria um desafio por chamada — vale um limite no Firewall da Vercel/Supabase; CSP ainda permite `style-src 'unsafe-inline'`;
 sem MFA obrigatório para administrador (ainda não existe nenhum admin cadastrado); chaves/senhas coladas em chat devem ser trocadas.
+
+## Loja online (migração 0031)
+Três funções ficam liberadas para `anon` de propósito: `loja_publica`, `loja_fotos` e `loja_criar_pedido` (a página da loja não tem login). Elas não leem nada além do catálogo permitido, recalculam preço no banco e têm limites contra spam. Detalhes e testes em `LOJA-ONLINE.md`. Qualquer outra função executável por `anon` continua sendo um problema.

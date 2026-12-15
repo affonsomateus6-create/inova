@@ -14,12 +14,19 @@ import { usarKitGestao, BuscaProduto, CampoCategoria, FornecedoresDoProduto, Cam
 import { usarKitCustos, CustosProducaoView, DespesasFuncionario, ResumoDespesasEquipe, RecebiDeVendas, DespesasEquipeFinanceiro } from './CustosEquipeUI.jsx';
 import * as CE from './custosEquipe.js';
 import { usarKitOrcamentos, OrcamentosModule } from './OrcamentosUI.jsx';
+import { usarKitLoja, LojaModule } from './LojaDono.jsx';
+import * as LojaSvc from './lojaService.js';
+import * as LojaLg from './lojaLogica.js';
+
+// A aba Orçamentos saiu do menu (substituída pela Loja). Os dados e a tela continuam no app: para mostrar de novo, defina VITE_ORCAMENTOS=1 na Vercel.
+const ORCAMENTOS_NO_MENU = String(import.meta.env.VITE_ORCAMENTOS || '') === '1';
 import { usarKitBoletos, BoletosModule } from './BoletosUI.jsx';
 import { resumoBoletos } from './boleto.js';
 import * as PCAMPOS from './produtoCampos.js';
 import { I18N_BOLETOS_PRODUTOS } from './i18nBoletosProdutos.js';
 import { prepararFoto } from './imagemProduto.js';
 import { LINK_SUPORTE } from './suporte.js';
+import { montarPayloadPix } from './pix.js';
 import { gerarFotoProfissional, reduzirParaProduto, adivinharCategoria, estiloPadraoDaCategoria, estilosDaCategoria, CATEGORIAS_FP, ESTILOS_FP, mensagemDeErro } from './fotoProfissional.js';
 import { usarKitAssinatura, MeuPlanoSb, AdminAssinaturas, TelaPlanosSb } from './AssinaturaUI.jsx';
 import { souAdmin } from './assinaturaService.js';
@@ -78,46 +85,6 @@ const onlyDigits = (s) => (s || '').replace(/\D/g, '');
 // montar o QR Code. Isso é feito inteiramente aqui no app — não depende de
 // nenhum servidor, porque é só uma formatação de texto com um checksum.
 // -----------------------------------------------------------------------
-function semAcentos(txt) {
-  return (txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-}
-function campoPix(id, valor) {
-  const tamanho = String(valor.length).padStart(2, '0');
-  return `${id}${tamanho}${valor}`;
-}
-function crc16Pix(str) {
-  let crc = 0xFFFF;
-  for (let i = 0; i < str.length; i++) {
-    crc ^= str.charCodeAt(i) << 8;
-    for (let j = 0; j < 8; j++) {
-      crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
-      crc &= 0xFFFF;
-    }
-  }
-  return crc.toString(16).toUpperCase().padStart(4, '0');
-}
-function montarPayloadPix({ chave, nome, cidade, valor, txid }) {
-  if (!chave) return '';
-  const nomeLimpo = semAcentos(nome || BRAND).slice(0, 25) || BRAND;
-  const cidadeLimpa = semAcentos(cidade || 'BRASIL').slice(0, 15) || 'BRASIL';
-  const txidLimpo = (txid || '***').replace(/[^A-Za-z0-9]/g, '').slice(0, 25) || '***';
-
-  const contaPix = campoPix('00', 'BR.GOV.BCB.PIX') + campoPix('01', chave);
-  const semCRC =
-    campoPix('00', '01') +
-    campoPix('26', contaPix) +
-    campoPix('52', '0000') +
-    campoPix('53', '986') +
-    (valor > 0 ? campoPix('54', Number(valor).toFixed(2)) : '') +
-    campoPix('58', 'BR') +
-    campoPix('59', nomeLimpo) +
-    campoPix('60', cidadeLimpa) +
-    campoPix('62', campoPix('05', txidLimpo)) +
-    '6304';
-
-  return semCRC + crc16Pix(semCRC);
-}
-
 // COBRANCA-ROBO-JUNTOS: texto do botão "Cobrar". Se a pessoa salvou a "Mensagem de cobrança" (a MESMA que o robô usa), vale ela;
 // sem modelo salvo, mantém o texto original.
 function cobrancaTextoManual(client, saldo, pixKey, extra) {
@@ -229,6 +196,7 @@ usarKit({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, bt
 usarKitAssinatura({ T: (a, b) => T(a, b), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, ConfirmDialog, locale: () => CURRENT_LOCALE });
 usarKitBoletos({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, ConfirmDialog, EmptyState, fmtData: (d) => fmtData(d), hojeLocal: () => hojeLocal(), uid: () => uid() });
 usarKitOrcamentos({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, ConfirmDialog, EmptyState, fmtData: (d) => fmtData(d), hojeLocal: () => hojeLocal(), uid: () => uid(), nowHM: () => nowHM(), comprimirFoto: (f, m, q) => comprimirFoto(f, m, q), zap: { disponivel: ZAP.whatsappDiretoDisponivel, status: ZAP.statusWhatsapp, conectar: ZAP.conectarWhatsapp, desconectar: ZAP.desconectarWhatsapp, enviar: ZAP.enviarOrcamentoWhatsapp, base64: ZAP.bytesParaBase64 } });
+usarKitLoja({ T: (a, b) => T(a, b), Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, SegTabs: (p) => SegTabs(p), EmptyState, ConfirmDialog });
 usarKitGestao({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, SegTabs, EmptyState, ConfirmDialog, fmtData: (d) => fmtData(d), hojeLocal: () => hojeLocal(), uid: () => uid(), nowHM: () => nowHM() });
 usarKitCaixa({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, SegTabs, EmptyState, fmtData: (d) => fmtData(d), uid: () => uid() });
 usarKitCustos({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, SegTabs, EmptyState, ConfirmDialog, fmtData: (d) => fmtData(d), hojeLocal: () => hojeLocal(), rotuloMes: (m) => eqRotuloMes(m) });
@@ -509,6 +477,14 @@ function NovixAppInner() {
   }
 
   const [tab, setTab] = useState('dashboard');
+  const [lojaNovos, setLojaNovos] = useState(0);   // pedidos novos da loja online (selo no menu)
+  useEffect(() => {   // confere pedidos novos da loja a cada minuto (fora da aba Loja, que se atualiza sozinha)
+    if (!account.loggedIn) return undefined;
+    let vivo = true;
+    const conferir = async () => { if (document.hidden || tab === 'loja') return; try { const r = await LojaSvc.listarPedidos(60); if (vivo && r.ok) setLojaNovos(LojaLg.contarNovos(r.pedidos)); } catch (e) { /* sem rede: tenta no próximo minuto */ } };
+    const t0 = setTimeout(conferir, 4000); const id = setInterval(conferir, 60000);
+    return () => { vivo = false; clearTimeout(t0); clearInterval(id); };
+  }, [account.loggedIn, tab]);
   const [investView, setInvestView] = useState('produtos');   // Investimentos: 'produtos' | 'producao' (custos de produção)
   useEffect(() => { if (ehFunc && !acessoPermite(funcAtual, tab)) setTab('dashboard'); }, [ehFunc, tab, funcAtual]);
   useEffect(() => {   // funcionário sai sozinho depois de um tempo sem usar (aparelho compartilhado)
@@ -1328,7 +1304,8 @@ function NovixAppInner() {
     { id: 'dashboard', label: t('nav.home'), icon: LayoutDashboard },
     { id: 'clientes', label: t('nav.clients'), icon: Users },
     { id: 'produtos', label: t('nav.products'), icon: Package },
-    { id: 'orcamentos', label: T('Orçamentos'), icon: FileText },
+    { id: 'loja', label: T('Loja'), icon: Store },
+    ...(ORCAMENTOS_NO_MENU ? [{ id: 'orcamentos', label: T('Orçamentos'), icon: FileText }] : []),
     { id: 'investimentos', label: t('nav.investments'), icon: TrendingUp },
     { id: 'cobranca', label: t('nav.billing'), icon: MessageCircle },
     { id: 'financeiro', label: t('nav.financial'), icon: Wallet },
@@ -1338,7 +1315,7 @@ function NovixAppInner() {
     { id: 'cofre', label: T('Cofre'), icon: Archive },
     { id: 'caixa', label: T('Caixa'), icon: Calculator },
   ];
-  const alertas = { cobranca: !!(isEndOfMonth && clientesDevendo.some(c => !jaCobradoEsteMes(c.id))) || enviosRobo.some(e => e.status === 'pronta') };
+  const alertas = { loja: lojaNovos > 0, cobranca: !!(isEndOfMonth && clientesDevendo.some(c => !jaCobradoEsteMes(c.id))) || enviosRobo.some(e => e.status === 'pronta') };
   const irParaAba = (id) => { setTab(id === 'robo' ? 'cobranca' : id); setSelectedClientId(null); };
   const nomeDe = (x) => String(x.nome || x.razaoSocial || x.empresa || x.id || '').slice(0, 80);
   const vinculosCofre = { fornecedores: fornecedores.map(x => ({ id: x.id, nome: nomeDe(x) })), clientes: clients.map(x => ({ id: x.id, nome: nomeDe(x) })), funcionarios: funcionarios.map(x => ({ id: x.id, nome: nomeDe(x) })), contas: contasPagar.filter(c => c.status !== 'cancelado').slice(-200).map(c => ({ id: c.id, nome: `${String(c.nome || '').slice(0, 50)} (${c.vencimento})` })) };
@@ -1646,6 +1623,9 @@ function NovixAppInner() {
             {prodVisao === 'vendas' && <HistoricoVendasView sales={sales} products={products} clients={clients} onAcrescentar={acrescentarVenda} />}
             {prodVisao === 'giro' && <GiroView sales={sales} products={products} onAbrirProduto={(p) => setProductModal(p)} />}
             {prodVisao === 'lista' && <>
+            <button type="button" data-testid="produtos-atalho-loja" onClick={() => setTab('loja')} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', border: '1px solid var(--k-f0eefa-line,#F0EEFA)', background: 'var(--k-white-bg,white)', borderRadius: 14, padding: '12px 14px', marginBottom: 14, cursor: 'pointer', fontFamily: 'inherit', color: 'inherit' }}>
+              <Store size={20} color={PURPLE} /><span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontWeight: 800, fontSize: 14 }}>{T('Sua loja online')}</span><span style={{ display: 'block', fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{T('Envie o link dos seus produtos no WhatsApp e receba pedidos.')}</span></span><ChevronRight size={18} />
+            </button>
             <EstoqueGraficos products={products} />
             <CodigosHub onAbrir={(aba) => (aba === 'etiquetas' ? usarRecurso('etiquetas', () => setCodigosView({ aba, n: Date.now() })) : (aba === 'escanear' || aba === 'vender') ? usarRecurso('scanner', () => setCodigosView({ aba, n: Date.now() })) : setCodigosView({ aba, n: Date.now() }))} />
             {produtosVencendoLista.length > 0 && (
@@ -1918,7 +1898,8 @@ function NovixAppInner() {
             precos={precosCompra} setPrecos={setPrecosCompra} contasPagar={contasPagar} setContasPagar={setContasPagar} notify={showToast}
           />
         )}
-        {tabRender === 'orcamentos' && <OrcamentosModule orcamentos={orcamentos} setOrcamentos={setOrcamentos} pedidos={pedidosVenda} setPedidos={setPedidosVenda} clients={clients} products={products} empresa={O_limparEmpresa(settings.empresa)} setEmpresa={(e) => setSettings(st => ({ ...st, empresa: e }))} loja={account.nomeLoja || ''} notify={showToast} />}
+        {tabRender === 'loja' && <LojaModule products={products} account={account} settings={settings} onNovos={setLojaNovos} abrirProdutos={() => setTab('produtos')} />}
+        {ORCAMENTOS_NO_MENU && tabRender === 'orcamentos' && <OrcamentosModule orcamentos={orcamentos} setOrcamentos={setOrcamentos} pedidos={pedidosVenda} setPedidos={setPedidosVenda} clients={clients} products={products} empresa={O_limparEmpresa(settings.empresa)} setEmpresa={(e) => setSettings(st => ({ ...st, empresa: e }))} loja={account.nomeLoja || ''} notify={showToast} />}
         {tabRender === 'cofre' && <CofreComBoletos boletos={boletos} setBoletos={setBoletos} contasPagar={contasPagar} setContasPagar={setContasPagar} fornecedores={fornecedores} cofre={{ escopo: cofreEscopo(account.email), vinculos: vinculosCofre, senhaAtiva: protAtiva && areaProtegida(protecao, 'cofre'), onProteger: () => setSettingsOpen(true), notify: showToast }} />}
         {tabRender === 'caixa' && <CaixaModule caixas={caixas} setCaixas={setCaixas} sales={sales} payments={payments} entradas={entradasCaixa} retiradas={retiradas} clients={clients} products={products} onEntrada={adicionarEntrada} onRetirada={adicionarRetirada} quem={ehFunc ? funcAtual.nome : ''} notificar={showToast} />}
 
@@ -2413,6 +2394,10 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
           <datalist id="inova-marcas">{PCAMPOS.sugestoes(products, 'marca').map(v => <option key={v} value={v} />)}</datalist>
         </Field>
       </div>
+      <label data-testid="produto-loja-linha" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'var(--k-f6f5fc-bg,#F6F5FC)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer', marginBottom: 14 }}>
+        <input type="checkbox" data-testid="produto-loja-mostrar" checked={!form.lojaOculto} onChange={e => setForm({ ...form, lojaOculto: !e.target.checked })} style={{ width: 20, height: 20, accentColor: PURPLE }} />
+        <span>{T('Mostrar na loja online')}<span style={{ display: 'block', fontWeight: 500, fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{T('Aparece no link da sua loja, se ela estiver aberta.')}</span></span>
+      </label>
       <Field label={T('Localização')}>
         <input data-testid="produto-localizacao" list="inova-locais" maxLength={60} style={inputStyle} value={form.localizacao || ''} onChange={e => setForm({ ...form, localizacao: e.target.value })} placeholder={T('Ex.: Corredor 2, prateleira B, depósito')} />
         <datalist id="inova-locais">{PCAMPOS.sugestoes(products, 'localizacao').map(v => <option key={v} value={v} />)}</datalist>
@@ -4173,6 +4158,90 @@ function T(texto, args) {
 }
 const I18N_TXT = {
   en: {
+  // ---- Loja online ----
+    "A loja está fechada: quem abrir o link verá \"Loja não encontrada\". Abra a loja para receber pedidos.": "The store is closed: anyone opening the link will see \"Store not found\". Open the store to receive orders.",
+    "A taxa de entrega vai de R$ 0 a R$ 1.000.": "The delivery fee goes from R$ 0 to R$ 1,000.",
+    "Aberta": "Open",
+    "Abrir loja": "Open store",
+    "Aceitar e preparar": "Accept and prepare",
+    "Aparece no link da sua loja, se ela estiver aberta.": "Shows on your store link, if the store is open.",
+    "Aparecem na loja os produtos com nome e preço de venda. Produtos sem estoque aparecem como \"Esgotado\". Para esconder um produto, abra o produto e desligue \"Mostrar na loja\".": "Products with a name and sale price show in the store. Products out of stock show as \"Sold out\". To hide a product, open it and turn off \"Show in the store\".",
+    "Atualizar": "Refresh",
+    "Avisar no WhatsApp": "Notify on WhatsApp",
+    "Cancelar o pedido #{0}?": "Cancel order #{0}?",
+    "Carregando a loja…": "Loading the store…",
+    "Cartão (na entrega ou retirada)": "Card (on delivery or pickup)",
+    "Como o cliente recebe": "How the customer receives it",
+    "Concluído": "Completed",
+    "Concluídos": "Completed",
+    "Configurar loja": "Set up store",
+    "Confira a internet e tente de novo.": "Check your internet and try again.",
+    "Copiar link": "Copy link",
+    "Criar minha loja": "Create my store",
+    "Crie sua loja online": "Create your online store",
+    "Crie sua loja para começar a receber pedidos.": "Create your store to start receiving orders.",
+    "Dê um nome para a loja para poder abri-la.": "Give the store a name to be able to open it.",
+    "Em preparo": "Preparing",
+    "Endereço disponível": "Address available",
+    "Endereço do link da loja": "Store link address",
+    "Entrega": "Delivery",
+    "Entrega em casa": "Home delivery",
+    "Envie o link dos seus produtos no WhatsApp e receba pedidos.": "Send your products link on WhatsApp and receive orders.",
+    "Escolha um endereço para a loja: de 3 a 40 letras minúsculas, números ou hífen.": "Choose an address for the store: 3 to 40 lowercase letters, numbers or hyphens.",
+    "Esse endereço já é de outra loja. Escolha outro.": "That address already belongs to another store. Choose another.",
+    "Ex.: Centro e bairros vizinhos": "E.g.: Downtown and nearby neighborhoods",
+    "Ex.: Entregamos em toda a região. Seg a sáb, 8h às 20h.": "E.g.: We deliver across the region. Mon to Sat, 8am to 8pm.",
+    "Ex.: Mercadinho do Zé": "E.g.: Joe's Market",
+    "Faça seu pedido na {0}: {1}": "Place your order at {0}: {1}",
+    "Fechada": "Closed",
+    "Fechar loja": "Close store",
+    "Formas de pagamento": "Payment methods",
+    "Link copiado!": "Link copied!",
+    "Loja": "Store",
+    "Loja aberta para receber pedidos": "Store open to receive orders",
+    "Loja online": "Online store",
+    "Mande o link da sua loja por WhatsApp. O cliente escolhe os produtos, faz o pedido e ele aparece aqui.": "Send your store link on WhatsApp. The customer picks products, places the order and it shows up here.",
+    "Marque pelo menos uma forma de pagamento.": "Select at least one payment method.",
+    "Marque pelo menos uma forma de receber: retirar ou entregar.": "Select at least one way to receive: pickup or delivery.",
+    "Minha loja": "My store",
+    "Mostrar na loja online": "Show in the online store",
+    "Nenhum pedido aqui": "No orders here",
+    "Nenhum pedido novo": "No new orders",
+    "Novo": "New",
+    "Novos": "New",
+    "Não consegui carregar a loja.": "Couldn't load the store.",
+    "Não foi possível atualizar o pedido agora. Tente de novo.": "Couldn't update the order right now. Try again.",
+    "Não foi possível salvar agora. Tente de novo.": "Couldn't save right now. Try again.",
+    "O WhatsApp precisa ter DDD + número.": "WhatsApp needs area code + number.",
+    "O cliente não é avisado sozinho. Use \"Avisar no WhatsApp\" depois de cancelar.": "The customer is not notified automatically. Use \"Notify on WhatsApp\" after canceling.",
+    "O cliente usa este número para avisar você do pedido.": "The customer uses this number to tell you about the order.",
+    "O pedido mínimo vai de R$ 0 a R$ 10.000.": "The minimum order goes from R$ 0 to R$ 10,000.",
+    "Onde você entrega (opcional)": "Where you deliver (optional)",
+    "Pedido mínimo (R$, opcional)": "Minimum order (R$, optional)",
+    "Pronto para retirar": "Ready for pickup",
+    "Quando um cliente fizer um pedido na loja, ele aparece aqui.": "When a customer places an order in the store, it shows up here.",
+    "Retirada": "Pickup",
+    "Retirar na loja": "Pick up at the store",
+    "Saiu para entrega": "Out for delivery",
+    "Salvando…": "Saving…",
+    "Salvar loja": "Save store",
+    "Se você mudar o endereço, o link antigo deixa de funcionar. Envie o novo link aos clientes.": "If you change the address, the old link stops working. Send the new link to your customers.",
+    "Sem conexão. Tente de novo.": "No connection. Try again.",
+    "Seus produtos viram um catálogo por categoria, com carrinho, retirada ou entrega e pagamento.": "Your products become a catalog by category, with a cart, pickup or delivery and payment.",
+    "Sua loja online": "Your online store",
+    "Só letras minúsculas, números e hífen.": "Only lowercase letters, numbers and hyphens.",
+    "Taxa de entrega (R$)": "Delivery fee (R$)",
+    "Troco para {0}": "Change for {0}",
+    "Ver loja": "View store",
+    "Ver produtos": "View products",
+    "Você ainda não cadastrou sua chave Pix. Cadastre em Configurações → Pix e recebimentos; até lá o Pix não aparece na loja.": "You haven't registered your Pix key yet. Register it in Settings → Pix and payments; until then Pix won't show in the store.",
+    "WhatsApp de atendimento (com DDD)": "Support WhatsApp (with area code)",
+    "agora": "now",
+    "há {0} h": "{0} h ago",
+    "há {0} min": "{0} min ago",
+    "nossa loja": "our store",
+    "ref.": "ref.",
+    "{0} de {1} produtos aparecem na loja (precisam de nome e preço de venda).": "{0} of {1} products show in the store (they need a name and sale price).",
   // ---- Código de barras, etiquetas e caixa com leitor ----
     "A Meta não aceitou esse ID/token. Confira se o ID é o \"Phone number ID\" e se o token tem permissão para enviar mensagens.": "Meta didn't accept that ID/token. Check that the ID is the \"Phone number ID\" and the token can send messages.",
     "Cole o token completo, sem espaços.": "Paste the full token, without spaces.",
@@ -6154,6 +6223,90 @@ const I18N_TXT = {
     "Ver mais vendas": "See more sales",
   },
   es: {
+  // ---- Loja online ----
+    "A loja está fechada: quem abrir o link verá \"Loja não encontrada\". Abra a loja para receber pedidos.": "La tienda está cerrada: quien abra el enlace verá \"Tienda no encontrada\". Abre la tienda para recibir pedidos.",
+    "A taxa de entrega vai de R$ 0 a R$ 1.000.": "La tarifa de entrega va de R$ 0 a R$ 1.000.",
+    "Aberta": "Abierta",
+    "Abrir loja": "Abrir tienda",
+    "Aceitar e preparar": "Aceptar y preparar",
+    "Aparece no link da sua loja, se ela estiver aberta.": "Aparece en el enlace de tu tienda, si está abierta.",
+    "Aparecem na loja os produtos com nome e preço de venda. Produtos sem estoque aparecem como \"Esgotado\". Para esconder um produto, abra o produto e desligue \"Mostrar na loja\".": "En la tienda aparecen los productos con nombre y precio de venta. Los productos sin stock aparecen como \"Agotado\". Para ocultar un producto, ábrelo y desactiva \"Mostrar en la tienda\".",
+    "Atualizar": "Actualizar",
+    "Avisar no WhatsApp": "Avisar por WhatsApp",
+    "Cancelar o pedido #{0}?": "¿Cancelar el pedido #{0}?",
+    "Carregando a loja…": "Cargando la tienda…",
+    "Cartão (na entrega ou retirada)": "Tarjeta (en la entrega o retiro)",
+    "Como o cliente recebe": "Cómo recibe el cliente",
+    "Concluído": "Completado",
+    "Concluídos": "Completados",
+    "Configurar loja": "Configurar tienda",
+    "Confira a internet e tente de novo.": "Revisa tu internet e inténtalo de nuevo.",
+    "Copiar link": "Copiar enlace",
+    "Criar minha loja": "Crear mi tienda",
+    "Crie sua loja online": "Crea tu tienda en línea",
+    "Crie sua loja para começar a receber pedidos.": "Crea tu tienda para empezar a recibir pedidos.",
+    "Dê um nome para a loja para poder abri-la.": "Ponle un nombre a la tienda para poder abrirla.",
+    "Em preparo": "En preparación",
+    "Endereço disponível": "Dirección disponible",
+    "Endereço do link da loja": "Dirección del enlace de la tienda",
+    "Entrega": "Entrega",
+    "Entrega em casa": "Entrega a domicilio",
+    "Envie o link dos seus produtos no WhatsApp e receba pedidos.": "Envía el enlace de tus productos por WhatsApp y recibe pedidos.",
+    "Escolha um endereço para a loja: de 3 a 40 letras minúsculas, números ou hífen.": "Elige una dirección para la tienda: de 3 a 40 letras minúsculas, números o guion.",
+    "Esse endereço já é de outra loja. Escolha outro.": "Esa dirección ya es de otra tienda. Elige otra.",
+    "Ex.: Centro e bairros vizinhos": "Ej.: Centro y barrios cercanos",
+    "Ex.: Entregamos em toda a região. Seg a sáb, 8h às 20h.": "Ej.: Entregamos en toda la región. Lun a sáb, 8h a 20h.",
+    "Ex.: Mercadinho do Zé": "Ej.: Minimercado de José",
+    "Faça seu pedido na {0}: {1}": "Haz tu pedido en {0}: {1}",
+    "Fechada": "Cerrada",
+    "Fechar loja": "Cerrar tienda",
+    "Formas de pagamento": "Formas de pago",
+    "Link copiado!": "¡Enlace copiado!",
+    "Loja": "Tienda",
+    "Loja aberta para receber pedidos": "Tienda abierta para recibir pedidos",
+    "Loja online": "Tienda en línea",
+    "Mande o link da sua loja por WhatsApp. O cliente escolhe os produtos, faz o pedido e ele aparece aqui.": "Envía el enlace de tu tienda por WhatsApp. El cliente elige los productos, hace el pedido y aparece aquí.",
+    "Marque pelo menos uma forma de pagamento.": "Marca al menos una forma de pago.",
+    "Marque pelo menos uma forma de receber: retirar ou entregar.": "Marca al menos una forma de recibir: retirar o entregar.",
+    "Minha loja": "Mi tienda",
+    "Mostrar na loja online": "Mostrar en la tienda en línea",
+    "Nenhum pedido aqui": "Ningún pedido aquí",
+    "Nenhum pedido novo": "Ningún pedido nuevo",
+    "Novo": "Nuevo",
+    "Novos": "Nuevos",
+    "Não consegui carregar a loja.": "No pude cargar la tienda.",
+    "Não foi possível atualizar o pedido agora. Tente de novo.": "No fue posible actualizar el pedido ahora. Inténtalo de nuevo.",
+    "Não foi possível salvar agora. Tente de novo.": "No fue posible guardar ahora. Inténtalo de nuevo.",
+    "O WhatsApp precisa ter DDD + número.": "El WhatsApp necesita código de área + número.",
+    "O cliente não é avisado sozinho. Use \"Avisar no WhatsApp\" depois de cancelar.": "El cliente no recibe aviso automático. Usa \"Avisar por WhatsApp\" después de cancelar.",
+    "O cliente usa este número para avisar você do pedido.": "El cliente usa este número para avisarte del pedido.",
+    "O pedido mínimo vai de R$ 0 a R$ 10.000.": "El pedido mínimo va de R$ 0 a R$ 10.000.",
+    "Onde você entrega (opcional)": "Dónde entregas (opcional)",
+    "Pedido mínimo (R$, opcional)": "Pedido mínimo (R$, opcional)",
+    "Pronto para retirar": "Listo para retirar",
+    "Quando um cliente fizer um pedido na loja, ele aparece aqui.": "Cuando un cliente haga un pedido en la tienda, aparece aquí.",
+    "Retirada": "Retiro",
+    "Retirar na loja": "Retirar en la tienda",
+    "Saiu para entrega": "Salió a entrega",
+    "Salvando…": "Guardando…",
+    "Salvar loja": "Guardar tienda",
+    "Se você mudar o endereço, o link antigo deixa de funcionar. Envie o novo link aos clientes.": "Si cambias la dirección, el enlace anterior deja de funcionar. Envía el nuevo enlace a tus clientes.",
+    "Sem conexão. Tente de novo.": "Sin conexión. Inténtalo de nuevo.",
+    "Seus produtos viram um catálogo por categoria, com carrinho, retirada ou entrega e pagamento.": "Tus productos se vuelven un catálogo por categoría, con carrito, retiro o entrega y pago.",
+    "Sua loja online": "Tu tienda en línea",
+    "Só letras minúsculas, números e hífen.": "Solo letras minúsculas, números y guion.",
+    "Taxa de entrega (R$)": "Tarifa de entrega (R$)",
+    "Troco para {0}": "Cambio para {0}",
+    "Ver loja": "Ver tienda",
+    "Ver produtos": "Ver productos",
+    "Você ainda não cadastrou sua chave Pix. Cadastre em Configurações → Pix e recebimentos; até lá o Pix não aparece na loja.": "Aún no registraste tu clave Pix. Regístrala en Configuración → Pix y cobros; hasta entonces el Pix no aparece en la tienda.",
+    "WhatsApp de atendimento (com DDD)": "WhatsApp de atención (con código de área)",
+    "agora": "ahora",
+    "há {0} h": "hace {0} h",
+    "há {0} min": "hace {0} min",
+    "nossa loja": "nuestra tienda",
+    "ref.": "ref.",
+    "{0} de {1} produtos aparecem na loja (precisam de nome e preço de venda).": "{0} de {1} productos aparecen en la tienda (necesitan nombre y precio de venta).",
   // ---- Código de barras, etiquetas e caixa com leitor ----
     "A Meta não aceitou esse ID/token. Confira se o ID é o \"Phone number ID\" e se o token tem permissão para enviar mensagens.": "Meta no aceptó ese ID/token. Verifica que el ID sea el \"Phone number ID\" y que el token pueda enviar mensajes.",
     "Cole o token completo, sem espaços.": "Pega el token completo, sin espacios.",
@@ -9694,7 +9847,7 @@ function Sidebar({ NAV, tab, onSelect, alertas, onSettings, onSair, modoFunc, no
       </div>
       <nav className="nav-scroll" style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 0, marginTop: 20 }}>
         {(() => {
-          const GRUPOS = [[T('Principal'), ['dashboard', 'clientes', 'produtos', 'orcamentos']], [T('Finanças'), ['investimentos', 'cobranca', 'financeiro', 'caixa', 'contas', 'fornecedores']], [T('Equipe e documentos'), ['equipe', 'cofre']]];
+          const GRUPOS = [[T('Principal'), ['dashboard', 'clientes', 'produtos', 'loja', ...(ORCAMENTOS_NO_MENU ? ['orcamentos'] : [])]], [T('Finanças'), ['investimentos', 'cobranca', 'financeiro', 'caixa', 'contas', 'fornecedores']], [T('Equipe e documentos'), ['equipe', 'cofre']]];
           const usados = new Set(GRUPOS.flatMap(g => g[1])); const resto = NAV.filter(n => !usados.has(n.id)).map(n => n.id); if (resto.length) GRUPOS.push([T('Mais'), resto]);
           return GRUPOS.map(([rot, ids]) => (
             <div key={rot} style={{ marginBottom: 6 }}>
@@ -10401,13 +10554,13 @@ const RECURSOS_APP = [
   { id: 'dashboard', grupo: 'modulo' }, { id: 'clientes', grupo: 'modulo' }, { id: 'produtos', grupo: 'modulo' }, { id: 'cobranca', grupo: 'modulo' },
   { id: 'financeiro', grupo: 'modulo' }, { id: 'investimentos', grupo: 'modulo' }, { id: 'contas', grupo: 'modulo' }, { id: 'fornecedores', grupo: 'modulo' }, { id: 'equipe', grupo: 'modulo' },
   { id: 'cartao_tap', grupo: 'funcao' }, { id: 'etiquetas', grupo: 'funcao' }, { id: 'exportar_dados', grupo: 'funcao' }, { id: 'protecao_senha', grupo: 'funcao' },
-  { id: 'cofre', grupo: 'modulo' }, { id: 'caixa', grupo: 'modulo' }, { id: 'robo_mensagens', grupo: 'modulo' }, { id: 'acesso_funcionarios', grupo: 'recurso' },
+  { id: 'cofre', grupo: 'modulo' }, { id: 'caixa', grupo: 'modulo' }, { id: 'loja', grupo: 'modulo' }, { id: 'robo_mensagens', grupo: 'modulo' }, { id: 'acesso_funcionarios', grupo: 'recurso' },
 ];
 const IDS_RECURSOS_APP = RECURSOS_APP.map(r => r.id);
-const ABA_RECURSO = { orcamentos: 'orcamentos', dashboard: 'dashboard', clientes: 'clientes', produtos: 'produtos', investimentos: 'investimentos', cobranca: 'cobranca', financeiro: 'financeiro', contas: 'contas', fornecedores: 'fornecedores', equipe: 'equipe', cofre: 'cofre', caixa: 'caixa' };
+const ABA_RECURSO = { loja: 'loja', orcamentos: 'orcamentos', dashboard: 'dashboard', clientes: 'clientes', produtos: 'produtos', investimentos: 'investimentos', cobranca: 'cobranca', financeiro: 'financeiro', contas: 'contas', fornecedores: 'fornecedores', equipe: 'equipe', cofre: 'cofre', caixa: 'caixa' };
 const PLANO_CACHE_MS = 72 * 3600e3;   // sem internet: usa a última confirmação do servidor por até 72 h (só conforto; ver aviso na tela)
 const rotuloRecurso = (id) => ({
-  orcamentos: T('Orçamentos e pedidos'), dashboard: T('Início (painel)'), clientes: T('Clientes'), produtos: T('Produtos'), cobranca: T('Cobranças'), financeiro: T('Financeiro'), investimentos: T('Investimentos'),
+  loja: T('Loja online'), orcamentos: T('Orçamentos e pedidos'), dashboard: T('Início (painel)'), clientes: T('Clientes'), produtos: T('Produtos'), cobranca: T('Cobranças'), financeiro: T('Financeiro'), investimentos: T('Investimentos'),
   contas: T('Contas a pagar e receber'), fornecedores: T('Fornecedores e pedidos'), equipe: T('Equipe e folha'), cartao_tap: T('Cartão na maquininha do celular (Tap to Pay)'),
   scanner: T('Leitor de código de barras'), etiquetas: T('Etiquetas de produtos'), exportar_dados: T('Exportar dados'), protecao_senha: T('Proteção do financeiro por senha'), cofre: T('Cofre de documentos'), caixa: T('Caixa (abrir, fechar e conferir)'), robo_mensagens: T('Robô de cobrança'), acesso_funcionarios: T('Acesso de funcionários'),
 }[id] || id);
@@ -11429,7 +11582,7 @@ function PastaCofreModal({ pasta, onSalvar, onClose }) {
 // O QUE É: separar quem usa o MESMO aparelho (caixa, atendente). O QUE NÃO É: segurança de servidor: os dados ficam gravados no
 // aparelho e quem tem acesso técnico a ele consegue ler o armazenamento. Cada senha é guardada só como PBKDF2-SHA256 com sal.
 // =====================================================================
-const ACESSO_ABAS = ['clientes', 'produtos', 'orcamentos', 'investimentos', 'cobranca', 'financeiro', 'contas', 'fornecedores', 'equipe', 'cofre', 'caixa'];
+const ACESSO_ABAS = ['clientes', 'produtos', 'loja', ...(ORCAMENTOS_NO_MENU ? ['orcamentos'] : []), 'investimentos', 'cobranca', 'financeiro', 'contas', 'fornecedores', 'equipe', 'cofre', 'caixa'];
 const ACESSO_ABAS_PADRAO = ['clientes', 'produtos'];
 const ACESSO_INATIVIDADE = [5, 10, 15, 30, 0];   // minutos sem uso até sair sozinho; 0 = nunca
 const acessoVazio = () => ({ v: 1, itens: [], inatividadeMin: 10 });
@@ -12614,7 +12767,7 @@ function SettingsScreen({ account, contaCtl, settings, setSettings, lang, setLan
   const Grupo = ({ titulo, children }) => (<div style={{ marginTop: 20 }}><div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--k-a39dba-text,#A39DBA)', padding: '0 4px 2px' }}>{titulo}</div>{children}</div>);
 
   // ---- Busca de funções: telas do app + ajustes. Ignora acento/maiúscula e aceita só parte da palavra. Tocar no resultado leva direto à tela/função.
-  const SIN_ABA = { dashboard: 'inicio home resumo painel vendas de hoje faturamento total recebido', clientes: 'cliente cadastro cadastrar telefone fiado', produtos: 'produto estoque mercadoria codigo de barras etiqueta preco', orcamentos: 'orcamento proposta pedido', investimentos: 'investimento investido retorno lucro', cobranca: 'cobrar cobranca devedor devendo whatsapp lembrete fiado', financeiro: 'financeiro relatorio relatorios lucro recebido vendido semana mes', contas: 'contas a pagar boleto despesa vencimento', fornecedores: 'fornecedor compras', equipe: 'equipe funcionario funcionarios salario folha custos', cofre: 'cofre documentos arquivos senha guardar', caixa: 'caixa abrir fechar troco sangria contador dinheiro' };
+  const SIN_ABA = { dashboard: 'inicio home resumo painel vendas de hoje faturamento total recebido', clientes: 'cliente cadastro cadastrar telefone fiado', produtos: 'produto estoque mercadoria codigo de barras etiqueta preco', loja: 'loja online link catalogo cardapio pedidos cliente carrinho whatsapp compartilhar entrega retirada', investimentos: 'investimento investido retorno lucro', cobranca: 'cobrar cobranca devedor devendo whatsapp lembrete fiado', financeiro: 'financeiro relatorio relatorios lucro recebido vendido semana mes', contas: 'contas a pagar boleto despesa vencimento', fornecedores: 'fornecedor compras', equipe: 'equipe funcionario funcionarios salario folha custos', cofre: 'cofre documentos arquivos senha guardar', caixa: 'caixa abrir fechar troco sangria contador dinheiro' };
   const fecharEIr = (fn) => () => { setBuscaFuncao(''); fn(); };
   const indiceBusca = [
     ...(navAcesso || []).map(n => ({ id: 'aba-' + n.id, tipo: T('Tela'), rotulo: n.label, icone: n.icon, kw: SIN_ABA[n.id] || '', ir: fecharEIr(() => onAbrirAba && onAbrirAba(n.id)) })),

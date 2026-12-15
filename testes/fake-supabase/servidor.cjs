@@ -111,8 +111,10 @@ function criarServidor() {
     if (t === 'vendas' && d.operacaoId != null && linhas.some(x => x.user_id === r.user_id && x.id !== r.id && x.dados && x.dados.operacaoId === d.operacaoId && x.dados.produtoId === d.produtoId)) return { code: '23505', message: 'duplicate key value violates unique constraint "vendas_operacao_unica_idx"' };
     return null;
   }
+  const LOJA = require('./loja.cjs').criar(S, { uidDoToken, acessoDe: (u) => acessoDe(u), perfilDe, agoraMs });
   function db(token, req) {
     if (S.config.offline || S.config.dbOffline) throw rede();
+    if (req.tabela === 'lojas' || req.tabela === 'pedidos_loja') return LOJA.db(token, req);
     const t = req.tabela; const linhas = S.tabelas[t];
     if (t === 'assinatura_ciclos') { if (!uidDoToken(token)) return permNegada(t); return { data: PLANOS_FAKE().filter((x) => x.ativo && x.ciclo).map((x) => ({ plano: x.plano, ciclo: x.ciclo, valor_centavos: x.valor_centavos, ativo: x.ativo })), error: null }; }
     if (t === 'assinatura_planos') { if (!uidDoToken(token)) return permNegada(t); return { data: PLANOS_FAKE().filter((x) => x.ativo && !x.ciclo).map((x) => ({ plano: x.plano, nome: x.nome, valor_centavos: x.valor_centavos, ordem: x.ordem, ativo: x.ativo })), error: null }; }
@@ -162,7 +164,9 @@ function criarServidor() {
   const PLANOS_FAKE = () => (S.mundo ? S.mundo.planos() : []);
   function rpc(token, nome, args) {
     if (S.config.offline || (S.config.dbOffline && !/^inova_(meu_acesso|iniciar_teste)$/.test(nome))) throw rede();   // dbOffline = só a leitura/gravação das TABELAS falha (a verificação de acesso responde)
+    const publico = LOJA.rpcPublico(nome, args || {}); if (publico !== undefined) return publico;   // loja online: as 3 funções liberadas sem login
     const uid = uidDoToken(token); if (!uid) return permNegada(nome);
+    const logado = LOJA.rpcLogado(nome, args || {}, uid); if (logado !== undefined) return logado;
     if (S.config.acessoFora && /^inova_(meu_acesso|iniciar_teste)$/.test(nome)) throw rede();
     if (nome === 'inova_meu_acesso') return { data: { ...acessoDe(uid), agora: new Date(agoraMs()).toISOString() }, error: null };
     if (nome === 'inova_iniciar_teste') { const p = perfilDe(uid); const a0 = acessoDe(uid); if (S.config.testeGratis && p && !p.teste_inicio && !p.assinante_ate && !a0.teste_disponivel) return { data: { ...a0, teste_indisponivel: true, motivo: 'teste_desabilitado', agora: new Date(agoraMs()).toISOString() }, error: null }; if (S.config.testeGratis && p && !p.teste_inicio && !p.assinante_ate) { const ini = agoraMs(); p.teste_inicio = new Date(ini).toISOString(); p.teste_ate = new Date(ini + 7 * 86400000).toISOString(); } return { data: { ...acessoDe(uid), agora: new Date(agoraMs()).toISOString() }, error: null }; }
@@ -261,7 +265,7 @@ function criarServidor() {
     S, async iniciar() { S.mundo = await require('./assinaturas.cjs').criar(S, { perfilDe, agoraMs, uidDoToken }); return S.mundo; }, get cakto() { return S.mundo; },
     // chamada vinda da página (page.exposeFunction)
     rpc(op, p) { S.chamadas.push({ op, token: p && p.token, dono: uidDoToken(p && p.token), req: p && p.req }); if (op.startsWith('auth.')) return auth(op.slice(5), p); if (op === 'db') return db(p.token, p.req); if (op === 'rpc') return rpc(p.token, p.nome, p.args); if (op === 'functions') return funcao(p.token, p.nome, p.body, p.origem); throw new Error('op desconhecida ' + op); },
-    whatsapp: WA, TOKEN_WA, passkeys: PK,
+    whatsapp: WA, TOKEN_WA, passkeys: PK, loja: LOJA.estado,
     // utilitários dos testes
     linhas: (t, uid) => S.tabelas[t].filter(r => !uid || r.user_id === uid), uidPorEmail: (e) => S.porEmail.get(String(e).toLowerCase()), configurar: (o) => Object.assign(S.config, o),
     ultimoEmail: (tipo, para) => [...S.emails].reverse().find(e => e.tipo === tipo && (!para || e.para === para.toLowerCase())), tabelas: TABELAS,

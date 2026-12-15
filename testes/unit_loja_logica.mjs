@@ -1,0 +1,114 @@
+// LOJA ONLINE — regras puras (src/lojaLogica.js): endereço, catálogo, carrinho, totais, textos do WhatsApp, configuração e pedidos.
+import * as L from '../src/lojaLogica.js';
+let ok = 0, falhas = 0; const check = (c, n) => { if (c) { ok++; console.log('OK    ' + n); } else { falhas++; console.log('FALHOU ' + n); } };
+
+// ---- endereço ----
+check(L.slugDeNome('Mercadinho do Zé!') === 'mercadinho-do-ze', 'slugDeNome tira acento e símbolos');
+check(L.slugDeNome('  --Loja  da   Maria--  ') === 'loja-da-maria', 'slugDeNome limpa espaços e hífens das pontas');
+check(L.slugDeNome('!!') === '' && L.slugDeNome('a') === '' && L.slugDeNome('') === '' && L.slugDeNome(null) === '', 'slugDeNome vazio quando sobra pouco');
+check(L.slugDeNome('x'.repeat(80)).length <= 40 && L.slugValido(L.slugDeNome('x'.repeat(80))), 'slugDeNome limita o tamanho e continua válido');
+for (const s of ['abc', 'mercado-ze', 'a1b', 'loja-123']) check(L.slugValido(s), `slug válido: ${s}`);
+for (const s of ['ab', '-abc', 'abc-', 'a--b', 'ABC', 'a b', 'a_b', 'a/b', '../x', 'x'.repeat(41), '', null, undefined, 12]) check(!L.slugValido(s), `slug inválido: ${String(s).slice(0, 12)}`);
+check(L.limparSlugDigitado('Loja Do Zé') === 'loja-do-ze' && L.limparSlugDigitado('--A__B') === 'a-b', 'limparSlugDigitado');
+check(L.urlDaLoja('mercado-ze', 'https://x.com/') === 'https://x.com/loja/mercado-ze' && L.urlDaLoja('mercado-ze') === 'https://inova-blue.vercel.app/loja/mercado-ze', 'urlDaLoja com e sem origem');
+check(L.urlDaLoja('inválido!') === '', 'urlDaLoja vazia para slug inválido');
+check(L.slugDoCaminho('/loja/mercado-ze') === 'mercado-ze' && L.slugDoCaminho('/loja/Mercado-ZE/') === 'mercado-ze', 'slugDoCaminho aceita barra final e maiúscula');
+for (const c of ['/', '/loja', '/loja/', '/loja/a', '/loja/a/b', '/outra/mercado', '/loja/ab c', '/loja/../x', '', null, undefined, '/loja/' + 'x'.repeat(41)]) check(L.slugDoCaminho(c) === null, `slugDoCaminho null: ${String(c).slice(0, 20)}`);
+
+// ---- dinheiro ----
+check(L.reaisParaCent('12,50') === 1250 && L.reaisParaCent('1.234,56') === 123456 && L.reaisParaCent('0') === 0 && L.reaisParaCent('') === 0 && L.reaisParaCent('abc') === 0 && L.reaisParaCent('-5') === 0, 'reaisParaCent');
+check(L.centParaCampo(1250) === '12,50' && L.centParaCampo(0) === '0,00' && L.centParaCampo(undefined) === '0,00', 'centParaCampo');
+check(L.brlCent(1250).replace(/\s/g, ' ') === 'R$ 12,50' && L.brlCent(0).replace(/\s/g, ' ') === 'R$ 0,00', 'brlCent');
+
+// ---- catálogo ----
+const P = [
+  { id: 'a', nome: 'Água 500ml', categoria: 'Bebidas', marca: 'Cristal', preco: 300, estoque: 10 },
+  { id: 'b', nome: 'Coca-Cola 2L', categoria: 'Bebidas', marca: 'Coca-Cola', preco: 1000, estoque: 3 },
+  { id: 'c', nome: 'Arroz 5kg', categoria: 'Mercearia', marca: '', preco: 2500, estoque: 0 },
+  { id: 'd', nome: 'Sabão', categoria: 'Outros', marca: '', preco: 500, estoque: 1 },
+  { id: 'e', nome: 'Açúcar', categoria: 'Mercearia', marca: 'União', preco: 450, estoque: 5 },
+  { id: 'f', nome: 'Água de coco', categoria: 'Bebidas', marca: '', preco: 600, estoque: 2 },
+];
+const g = L.agruparPorCategoria(P);
+check(g.map((x) => x.categoria).join() === 'Bebidas,Mercearia,Outros', 'categorias em ordem e "Outros" por último');
+check(g[0].itens.map((i) => i.id).join() === 'a,f,b', 'itens da categoria em ordem de nome (acento ok)');
+check(L.agruparPorCategoria([]).length === 0 && L.agruparPorCategoria(null).length === 0, 'catálogo vazio');
+check(L.agruparPorCategoria([{ id: 'x', nome: 'Sem cat' }])[0].categoria === 'Outros', 'sem categoria cai em Outros');
+check(L.filtrarCatalogo(P, { busca: 'agua' }).map((p) => p.id).join() === 'a,f', 'busca sem acento acha "Água"');
+check(L.filtrarCatalogo(P, { busca: 'COCA 2l' }).map((p) => p.id).join() === 'b', 'busca com várias palavras e maiúsculas');
+check(L.filtrarCatalogo(P, { busca: 'uniao' }).map((p) => p.id).join() === 'e', 'busca acha pela marca');
+check(L.filtrarCatalogo(P, { categoria: 'Mercearia' }).length === 2 && L.filtrarCatalogo(P, { busca: 'zzz' }).length === 0 && L.filtrarCatalogo(P).length === 6, 'filtro por categoria / sem resultado / sem filtro');
+check(L.disponivel(P[0]) && !L.disponivel(P[2]) && !L.disponivel(null), 'disponivel');
+check(L.maximoDoItem({ estoque: 500 }) === 99 && L.maximoDoItem({ estoque: 3.7 }) === 3 && L.maximoDoItem({ estoque: -2 }) === 0 && L.maximoDoItem({ estoque: 'x' }) === 0 && L.maximoDoItem(null) === 0, 'maximoDoItem (teto 99, inteiro, nunca negativo)');
+
+// ---- carrinho ----
+let c = {};
+c = L.somarQtd(c, P[1]); c = L.somarQtd(c, P[1]); check(c.b === 2, 'somar dois');
+c = L.somarQtd(c, P[1], 10); check(c.b === 3, 'não passa do estoque (3)');
+const c0 = c; c = L.definirQtd(c, P[1], 0); check(!('b' in c) && c0.b === 3, 'definir 0 tira do carrinho sem alterar o anterior');
+c = L.definirQtd({}, P[2], 5); check(Object.keys(c).length === 0, 'produto sem estoque não entra');
+c = L.definirQtd({}, P[0], 2.9); check(c.a === 2, 'quantidade quebrada vira inteira');
+c = L.definirQtd({}, P[0], -4); check(Object.keys(c).length === 0, 'quantidade negativa não entra');
+c = L.definirQtd({}, P[0], 'abc'); check(Object.keys(c).length === 0, 'quantidade texto não entra');
+check(L.qtdNoCarrinho({ a: 2, b: 1 }) === 3 && L.qtdNoCarrinho(null) === 0, 'qtdNoCarrinho');
+let r = L.resumoCarrinho({ a: 2, b: 1 }, P, { tipo: 'retirada' });
+check(r.subtotal === 1600 && r.taxa === 0 && r.total === 1600 && r.qtdItens === 3 && r.linhas.length === 2 && r.avisos.length === 0, 'resumo: retirada sem taxa');
+r = L.resumoCarrinho({ a: 2, b: 1 }, P, { tipo: 'entrega', taxaEntrega: 500 });
+check(r.taxa === 500 && r.total === 2100, 'resumo: entrega soma a taxa');
+r = L.resumoCarrinho({ a: 1 }, P, { tipo: 'retirada', taxaEntrega: 500, pedidoMinimo: 1000 });
+check(r.taxa === 0 && r.avisos.some((x) => x.motivo === 'minimo' && x.falta === 700), 'resumo: aviso de pedido mínimo com quanto falta');
+r = L.resumoCarrinho({ zz: 2, a: 1 }, P); check(r.linhas.length === 1 && r.avisos.some((x) => x.motivo === 'sumiu' && x.id === 'zz'), 'resumo: produto que sumiu vira aviso');
+r = L.resumoCarrinho({ b: 5 }, P); check(r.avisos.some((x) => x.motivo === 'estoque' && x.disponivel === 3), 'resumo: estoque diminuiu vira aviso');
+r = L.resumoCarrinho({}, P, { pedidoMinimo: 1000 }); check(r.linhas.length === 0 && r.total === 0 && r.avisos.length === 0, 'carrinho vazio não reclama do mínimo');
+check(JSON.stringify(L.itensParaPedido({ a: 2, b: 0, c: 1.9 })) === JSON.stringify([{ id: 'a', qtd: 2 }, { id: 'c', qtd: 1 }]), 'itensParaPedido manda só id e quantidade (nunca preço)');
+check(!JSON.stringify(L.itensParaPedido({ a: 2 })).includes('preco'), 'itensParaPedido sem preço');
+
+// ---- mensagens de erro ----
+for (const e of ['sem_estoque', 'produto_indisponivel', 'quantidade_invalida', 'carrinho_invalido', 'abaixo_do_minimo', 'nome_invalido', 'telefone_invalido', 'endereco_invalido', 'tipo_indisponivel', 'pagamento_indisponivel', 'troco_invalido', 'muitos_pedidos', 'nao_encontrada', 'rede', 'xyz', undefined]) {
+  const m = L.mensagemErroPedido(e, {}); check(typeof m === 'string' && m.length > 10 && !/undefined|null|NaN|\[object/.test(m), `mensagem de erro legível: ${e}`);
+}
+check(L.mensagemErroPedido('sem_estoque', { produto: 'Coca', disponivel: 2.5 }).includes('"Coca"') && L.mensagemErroPedido('sem_estoque', { produto: 'Coca', disponivel: 2.5 }).includes('2,5'), 'erro de estoque cita produto e quantidade');
+check(L.mensagemErroPedido('abaixo_do_minimo', { minimo: 2000 }).replace(/\s/g, ' ').includes('R$ 20,00'), 'erro de mínimo cita o valor');
+
+// ---- WhatsApp ----
+check(L.numeroWhatsapp('(21) 99999-1234') === '5521999991234' && L.numeroWhatsapp('5521999991234') === '5521999991234' && L.numeroWhatsapp('999') === '' && L.numeroWhatsapp(null) === '', 'numeroWhatsapp põe 55 e rejeita curto');
+check(L.linkWhatsapp('21999991234', 'olá & tudo?') === 'https://wa.me/5521999991234?text=ol%C3%A1%20%26%20tudo%3F' && L.linkWhatsapp('1', 'x') === '', 'linkWhatsapp codifica o texto');
+const ped = { numero: 7, itens: [{ nome: 'Água', qtd: 2, preco_centavos: 300 }, { nome: 'Coca', qtd: 1, preco_centavos: 1000 }], taxa_entrega: 500, total: 2100, pagamento: 'dinheiro', tipo: 'entrega' };
+const tx = L.textoPedidoParaLoja(ped, { loja: 'Mercado', cliente: { nome: 'Ana', endereco: { rua: 'Rua A', numero: '10', bairro: 'Centro', referencia: 'portão azul' } }, obs: 'sem gelo', troco: 5000 }).replace(/ /g, ' ');
+check(tx.includes('nº 7') && tx.includes('2x Água') && tx.includes('R$ 6,00') && tx.includes('Total: R$ 21,00') && tx.includes('troco para R$ 50,00') && tx.includes('Rua A, 10') && tx.includes('portão azul') && tx.includes('Obs.: sem gelo') && tx.includes('Nome: Ana'), 'texto do pedido para a loja tem tudo');
+check(L.textoPedidoParaLoja({ ...ped, tipo: 'retirada', taxa_entrega: 0, pagamento: 'pix' }, {}).includes('retirar na loja') && !L.textoPedidoParaLoja({ ...ped, tipo: 'retirada', taxa_entrega: 0 }, {}).includes('Entrega:'), 'retirada: sem linha de entrega');
+for (const s of ['novo', 'preparando', 'pronto', 'concluido', 'cancelado']) { const m = L.textoAvisoCliente({ numero: 3, cliente_nome: 'Maria Souza', tipo: 'retirada', total_centavos: 1000 }, s, 'Mercado'); check(m.includes('Olá, Maria!') && m.includes('nº 3') && !/undefined|null/.test(m), `aviso ao cliente: ${s}`); }
+check(L.textoAvisoCliente({ numero: 1, cliente_nome: 'A', tipo: 'entrega', total_centavos: 100 }, 'pronto').includes('entrega') && L.textoAvisoCliente({ numero: 1, cliente_nome: 'A', tipo: 'retirada', total_centavos: 100 }, 'pronto').includes('retirada'), 'aviso "pronto" muda com entrega/retirada');
+
+// ---- configuração ----
+let v = L.validarConfigLoja({ slug: 'Mercado Ze', nome: '  Mercado  do Zé ', whatsapp: '(21) 99999-1234', pagamentos: ['pix', 'dinheiro', 'hack'], retirada: true, entrega: false, ativa: true });
+check(v.ok && v.valor.slug === 'mercado-ze' && v.valor.nome === 'Mercado do Zé' && v.valor.whatsapp === '21999991234' && v.valor.pagamentos.join() === 'pix,dinheiro', 'configuração válida é limpa (slug, nome, telefone, pagamentos)');
+check(!L.validarConfigLoja({ slug: 'a', nome: 'x' }).ok && L.validarConfigLoja({ slug: 'a' }).erros.slug === 'slug', 'slug curto é recusado');
+check(L.validarConfigLoja({ slug: 'loja-x', pagamentos: [] }).erros.pagamentos === 'pagamentos', 'sem pagamento é recusado');
+check(L.validarConfigLoja({ slug: 'loja-x', retirada: false, entrega: false }).erros.receber === 'receber', 'sem retirada e sem entrega é recusado');
+check(L.validarConfigLoja({ slug: 'loja-x', whatsapp: '123' }).erros.whatsapp === 'whatsapp' && L.validarConfigLoja({ slug: 'loja-x', whatsapp: '' }).ok, 'WhatsApp curto recusado; vazio permitido');
+check(L.validarConfigLoja({ slug: 'loja-x', taxa_entrega_centavos: 100001 }).erros.taxa === 'taxa' && L.validarConfigLoja({ slug: 'loja-x', taxa_entrega_centavos: -1 }).erros.taxa === 'taxa' && L.validarConfigLoja({ slug: 'loja-x', taxa_entrega_centavos: 100000 }).ok, 'taxa de 0 a R$ 1.000');
+check(L.validarConfigLoja({ slug: 'loja-x', pedido_minimo_centavos: 1000001 }).erros.minimo === 'minimo', 'mínimo até R$ 10.000');
+check(L.validarConfigLoja({ slug: 'loja-x', ativa: true, nome: '   ' }).erros.nome === 'nome' && L.validarConfigLoja({ slug: 'loja-x', ativa: false, nome: '' }).ok, 'loja aberta precisa de nome; fechada não');
+const longo = L.validarConfigLoja({ slug: 'loja-x', nome: 'n'.repeat(100), descricao: 'd'.repeat(500), area_entrega: 'a'.repeat(500) }).valor;
+check(longo.nome.length === 60 && longo.descricao.length === 200 && longo.area_entrega.length === 200, 'textos longos são cortados nos limites do banco');
+check(L.validarConfigLoja(null).erros.slug === 'slug' && L.validarConfigLoja(undefined).ok === false, 'config nula não quebra');
+check(L.validarConfigLoja({ slug: 'loja-x', nome: 'A\u0000B\nC' }).valor.nome === 'A B C', 'caracteres de controle viram espaço');
+
+// ---- pedidos ----
+const PD = [
+  { id: '1', numero: 1, status: 'novo', criado_em: '2026-12-15T10:00:00Z' }, { id: '2', numero: 2, status: 'preparando', criado_em: '2026-12-15T11:00:00Z' },
+  { id: '3', numero: 3, status: 'pronto', criado_em: '2026-12-15T12:00:00Z' }, { id: '4', numero: 4, status: 'concluido', criado_em: '2026-12-14T12:00:00Z' },
+  { id: '5', numero: 5, status: 'cancelado', criado_em: '2026-12-13T12:00:00Z' }, { id: '6', numero: 6, status: 'novo', criado_em: '2026-12-15T13:00:00Z' },
+];
+const ag = L.agruparPedidos(PD);
+check(ag.novos.map((p) => p.id).join() === '6,1' && ag.andamento.map((p) => p.id).join() === '3,2' && ag.concluidos.length === 1 && ag.cancelados.length === 1, 'pedidos agrupados e mais recente primeiro');
+check(PD[0].id === '1', 'agruparPedidos não mexe na lista original');
+check(L.agruparPedidos(null).novos.length === 0, 'agruparPedidos vazio');
+check(L.proximoStatus('novo') === 'preparando' && L.proximoStatus('preparando') === 'pronto' && L.proximoStatus('pronto') === 'concluido' && L.proximoStatus('concluido') === null && L.proximoStatus('cancelado') === null && L.proximoStatus('x') === null, 'fluxo da situação do pedido');
+check(L.podeCancelar('novo') && L.podeCancelar('pronto') && !L.podeCancelar('concluido') && !L.podeCancelar('cancelado'), 'só cancela pedido em aberto');
+check(L.rotuloProximo({ status: 'preparando', tipo: 'entrega' }) === 'Saiu para entrega' && L.rotuloProximo({ status: 'preparando', tipo: 'retirada' }) === 'Pronto para retirar' && L.rotuloProximo({ status: 'concluido' }) === '', 'rótulo do botão');
+check(L.contarNovos(PD) === 2 && L.contarNovos(null) === 0, 'contarNovos');
+check(L.resumoItens({ itens: [{ qtd: 2, nome: 'Água' }, { qtd: 1, nome: 'Coca' }] }) === '2x Água, 1x Coca' && L.resumoItens({}) === '', 'resumoItens');
+
+console.log(`\nunit_loja_logica: ${ok} OK, ${falhas} falhas`); process.exit(falhas ? 1 : 0);

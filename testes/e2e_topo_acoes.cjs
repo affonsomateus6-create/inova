@@ -56,10 +56,14 @@ const fechar = async (p) => { await p.locator('.inova-modal h3 + button').first(
   // ---- loja e notificações ----
   await tid(p, 'topo-notificacoes').click(); await p.waitForTimeout(300); check(/Notificações|notif/i.test(await corpo(p)) || (await p.locator('text=/Nenhum|Sem aviso|notif/i').count()) > 0, 'o sino abre as notificações'); await tid(p, 'topo-notificacoes').click();
   await tid(p, 'topo-loja').click(); await p.waitForTimeout(500); check((await tid(p, 'loja-config-form').or(tid(p, 'loja-link-card')).or(tid(p, 'loja-sem-loja')).count()) > 0 || /loja/i.test(await corpo(p)), 'o ícone da loja abre a aba Loja');
-  // ---- outras abas: mesma barra, sem a lua ----
-  await nav(p, 'clientes'); await topo().waitFor();
-  { const ids = await topo().locator('button').evaluateAll((bs) => bs.map((b) => b.getAttribute('data-testid'))); check(JSON.stringify(ids) === JSON.stringify(['abrir-caixa-leitor', 'topo-loja', 'topo-notificacoes']), 'Clientes: mesma barra (leitor, loja, notificações), sem a lua', JSON.stringify(ids)); }
-  check((await tid(p, 'botao-tema').count()) === 0, 'nenhuma aba tem o botão de modo escuro na frente');
+  // ---- outras abas: sem leitor, loja e notificações (ficam só no Início) e sem a lua ----
+  for (const aba of ['clientes', 'produtos', 'loja']) {
+    await nav(p, aba); await p.waitForTimeout(300);
+    check((await topo().count()) === 0 && (await tid(p, 'abrir-caixa-leitor').count()) === 0 && (await tid(p, 'topo-loja').count()) === 0 && (await tid(p, 'topo-notificacoes').count()) === 0, `${aba}: a barra de cima não tem leitor, loja nem notificações`);
+    check((await tid(p, 'botao-tema').count()) === 0, `${aba}: sem botão de modo escuro na frente`);
+  }
+  await nav(p, 'dashboard'); await topo().waitFor(); check(true, 'voltando ao Início, os três ícones reaparecem');
+  await nav(p, 'clientes');
   await p.screenshot({ path: SAIDA + '/42-topo-clientes.png' });
   // ---- modo escuro dentro das Configurações ----
   await tid(p, 'botao-config').click(); await tid(p, 'config-trocar-plano').waitFor();

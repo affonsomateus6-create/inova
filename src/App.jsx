@@ -471,7 +471,7 @@ function NovixAppInner() {
   // frase de cima da tela de planos: explica POR QUE a pessoa chegou ali (recurso trancado ou limite do plano)
   const subtituloPlanos = (foco) => (!foco ? '' : String(foco).startsWith('limite_') ? T('Você chegou ao limite do seu plano. Escolha um plano maior para continuar.') : T('{0} faz parte de um plano superior. Escolha um plano para liberar.', [rotuloRecurso(foco)]));
   const usarRecurso = (id, acao) => { if (podeUsar(id)) acao(); else abrirPlanos(id); };
-  // Ícones do topo (Início e demais abas): só leitor de código de barras (venda com leitor), loja online e notificações. Modo escuro fica em Configurações → Aparência; o olho de esconder valores fica no cartão de faturamento.
+  // Ícones do topo (só no Início): só leitor de código de barras (venda com leitor), loja online e notificações. Modo escuro fica em Configurações → Aparência; o olho de esconder valores fica no cartão de faturamento.
   function renderAcoesTopo(claro) {
     const cor = claro ? 'var(--k-4b4560-text,#4B4560)' : 'white';
     const fundo = claro ? 'var(--k-f6f5fc-bg,#F6F5FC)' : 'rgba(255,255,255,0.12)';
@@ -1462,7 +1462,7 @@ function NovixAppInner() {
             <MarcaINOVA size={30} />
             <span style={{ fontWeight: 800, fontSize: 16, letterSpacing: '-0.02em', color: 'var(--k-1f1b33-text,#1F1B33)' }}>{BRAND}</span>
           </div>
-          {renderAcoesTopo(true)}
+          {protAtiva && !trancado && <div data-testid="barra-simples-acoes" style={{ display: 'flex', gap: 8 }}><BotaoBloquear aoBloquear={protecaoCtl.bloquear} /></div>}
         </div>
       )}
 

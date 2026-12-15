@@ -191,7 +191,7 @@ const novoProduto = async (p, nome, cat, estoque, preco, desc) => { await btn(p,
   // andamento: pago -> em preparação -> pronto -> finalizado
   await tid(p, 'pedidos-grupo-andamento').click(); await tid(p, 'pedido-1-avancar').waitFor();
   check(/Começar a preparar/.test(await tid(p, 'pedido-1-avancar').innerText()) && /Pago/.test(await tid(p, 'pedido-1-status').innerText()), 'pedido pago: o botão é "Começar a preparar"');
-  await tid(p, 'pedido-1-avancar').click(); await ate(() => servidor.S.loja.pedidos[0].status === 'preparando');
+  await tid(p, 'pedido-1-avancar').click(); await ate(() => servidor.S.loja.pedidos[0].status === 'preparando'); await tid(p, 'pedido-1-status').filter({ hasText: 'Em preparação' }).waitFor({ timeout: 6000 }).catch(() => {});   // a tela atualiza um instante depois do servidor
   check(/Pronto para entrega/.test(await tid(p, 'pedido-1-avancar').innerText()) && /Em preparação/.test(await tid(p, 'pedido-1-status').innerText()), 'em preparação (entrega): o botão é "Pronto para entrega"');
   await tid(p, 'pedido-1-avancar').click(); await ate(() => servidor.S.loja.pedidos[0].status === 'pronto');
   await p.waitForTimeout(500); check(/Finalizar \(entregue\)/.test(await tid(p, 'pedido-1-avancar').innerText()), 'pronto (entrega): o botão é "Finalizar (entregue)"');

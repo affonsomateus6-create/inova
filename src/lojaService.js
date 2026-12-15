@@ -36,6 +36,25 @@ export async function enviarPedido(slug, { cliente, itens, tipo, endereco, pagam
   } catch (e) { return sem(); }
 }
 
+// Situação do pedido para o cliente acompanhar o pagamento (só pelo código do pedido, que é aleatório). Nunca devolve dados pessoais.
+export async function pedidoSituacao(id) {
+  if (!supabase) return sem();
+  try {
+    const { data, error } = await supabase.rpc('loja_pedido_situacao', { p_id: id });
+    if (error) return msgRede(error) ? sem() : { ok: false, erro: 'interno' };
+    return data && typeof data === 'object' ? data : { ok: false, erro: 'interno' };
+  } catch (e) { return sem(); }
+}
+// Pede o Pix/cartão do pedido ao servidor (Edge Function). O VALOR vem do pedido salvo no banco; o navegador só diz qual pedido e o CPF/CNPJ do pagador.
+export async function cobrarPedido(pedidoId, documento) {
+  if (!supabase) return sem();
+  try {
+    const { data, error } = await supabase.functions.invoke('loja-asaas', { body: { acao: 'cobrar', pedido: pedidoId, documento } });
+    if (error) return msgRede(error) ? sem() : { ok: false, erro: 'provedor_indisponivel' };
+    return data && typeof data === 'object' ? data : { ok: false, erro: 'provedor_indisponivel' };
+  } catch (e) { return sem(); }
+}
+
 // ---------- dono ----------
 export async function carregarMinhaLoja() {
   if (!supabase) return { ok: false, erro: 'rede' };
@@ -55,15 +74,56 @@ export async function salvarMinhaLoja(valor) {
   if (error) return { ok: false, erro: error.code === '23505' ? 'slug_em_uso' : msgRede(error) ? 'rede' : 'interno' };
   return { ok: true, loja: data };
 }
+export async function asaasStatus() {
+  if (!supabase) return { ok: false, erro: 'rede' };
+  try {
+    const { data, error } = await supabase.rpc('loja_asaas_status');
+    if (error) return { ok: false, erro: msgRede(error) ? 'rede' : 'interno' };
+    return { ok: true, conectado: !!(data && data.conectado), ambiente: data && data.ambiente, conectado_em: data && data.conectado_em };
+  } catch (e) { return { ok: false, erro: 'rede' }; }
+}
+// A chave vai UMA vez, por HTTPS, para a Edge Function guardar no cofre do servidor. Ela nunca volta para o app.
+export async function asaasConectar(chave, ambiente) {
+  if (!supabase) return sem();
+  try {
+    const { data, error } = await supabase.functions.invoke('loja-asaas', { body: { acao: 'conectar', chave, ambiente } });
+    if (error) return msgRede(error) ? sem() : { ok: false, erro: 'interno' };
+    return data && typeof data === 'object' ? data : { ok: false, erro: 'interno' };
+  } catch (e) { return sem(); }
+}
+export async function asaasDesconectar() {
+  if (!supabase) return sem();
+  try {
+    const { data, error } = await supabase.functions.invoke('loja-asaas', { body: { acao: 'desconectar' } });
+    if (error) return msgRede(error) ? sem() : { ok: false, erro: 'interno' };
+    return data && typeof data === 'object' ? data : { ok: false, erro: 'interno' };
+  } catch (e) { return sem(); }
+}
 export async function listarPedidos(limite = 200) {
   if (!supabase) return { ok: false, erro: 'rede' };
+  try { await supabase.rpc('loja_expirar_meus'); } catch (e) { /* sem rede: a lista abaixo também falha e avisa */ }   // pedidos online sem pagamento no prazo são cancelados antes de listar
   const { data, error } = await supabase.from('pedidos_loja').select('*').order('criado_em', { ascending: false }).limit(limite);
   if (error) return { ok: false, erro: msgRede(error) ? 'rede' : 'interno' };
   return { ok: true, pedidos: data || [] };
 }
-export async function mudarStatusPedido(id, status) {
+// As mudanças do pedido passam por funções do banco (que conferem as passagens permitidas, o pagamento e o estoque).
+async function chamar(nome, args) {
   if (!supabase) return { ok: false, erro: 'rede' };
-  const { data, error } = await supabase.from('pedidos_loja').update({ status }).eq('id', id).select().maybeSingle();
+  const { data, error } = await supabase.rpc(nome, args);
   if (error) return { ok: false, erro: msgRede(error) ? 'rede' : 'interno' };
-  return data ? { ok: true, pedido: data } : { ok: false, erro: 'interno' };
+  return data && typeof data === 'object' ? data : { ok: false, erro: 'interno' };
+}
+export const mudarStatusPedido = (id, status) => chamar('loja_pedido_status', { p_id: id, p_status: status });
+export const marcarPedidoPago = (id) => chamar('loja_marcar_pago', { p_id: id });
+export async function estoquePendente() {
+  if (!supabase) return { ok: false, erro: 'rede', itens: [] };
+  const { data, error } = await supabase.rpc('loja_estoque_pendente');
+  if (error) return { ok: false, erro: msgRede(error) ? 'rede' : 'interno', itens: [] };
+  return { ok: true, itens: Array.isArray(data) ? data : [] };
+}
+export const confirmarEstoque = (id, acao) => chamar('loja_estoque_confirmar', { p_id: id, p_acao: acao });
+export async function marcarVistos(ids) {
+  if (!supabase || !Array.isArray(ids) || !ids.length) return { ok: !!supabase };
+  const { error } = await supabase.rpc('loja_marcar_visto', { p_ids: ids });
+  return { ok: !error };
 }

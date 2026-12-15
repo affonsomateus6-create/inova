@@ -2,15 +2,51 @@
 // LOJA ONLINE — TELA DO DONO (aba "Loja"): link para enviar aos clientes (WhatsApp ou onde quiser), configuração da loja
 // (nome, endereço do link, formas de pagamento, retirar/entregar, taxa, pedido mínimo) e os PEDIDOS recebidos, separados por situação.
 // As regras ficam em lojaLogica.js e a conversa com o banco em lojaService.js. Os componentes comuns do app chegam por usarKitLoja().
-// Pedido da loja NÃO baixa estoque nem cria venda sozinho: é um pedido para o dono atender (a venda se registra na Nova venda, como sempre).
+// O estoque só baixa quando o pagamento é confirmado (pelo dono, ou pelo provedor de pagamento): o app do dono aplica cada baixa/devolução uma única vez (loja_estoque_confirmar).
 // =====================================================================================================================
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import * as L from './lojaLogica.js';
 import * as S from './lojaService.js';
 import { urlDoApp } from './supabase';
+import { qrParaSvg } from './qrcode.js';
 
 // Endereço público do site para montar o link da loja. Só vale um endereço https real (no app instalado a origem é https://localhost ou capacitor://, que o cliente não consegue abrir).
 const origemPublica = () => { let o = ''; try { o = String(urlDoApp() || ''); } catch (e) { o = ''; } return /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o) && !/^https:\/\/(localhost|127\.|0\.0\.0\.0)/i.test(o) ? o : L.ORIGEM_PADRAO; };
+
+// Reduz a foto escolhida para um logotipo pequeno (JPEG até ~160 px, <= 60.000 caracteres) — é o que o banco aceita.
+function reduzirLogo(arquivo) {
+  return new Promise((resolve) => {
+    try {
+      const url = URL.createObjectURL(arquivo); const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        for (const tam of [200, 160, 120, 96]) {
+          const c = document.createElement('canvas'); c.width = c.height = tam; const x = c.getContext('2d');
+          x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, tam, tam);
+          const esc = Math.max(tam / img.width, tam / img.height); const w = img.width * esc, h = img.height * esc; x.drawImage(img, (tam - w) / 2, (tam - h) / 2, w, h);
+          for (const q of [0.85, 0.7, 0.55]) { const d = c.toDataURL('image/jpeg', q); if (L.logoValido(d)) { resolve(d); return; } }
+        }
+        resolve('');
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
+      img.src = url;
+    } catch (e) { resolve(''); }
+  });
+}
+// QR Code do link da loja (gerado aqui mesmo, sem depender de site de fora).
+function QRLoja({ url, tam = 220 }) {
+  const q = useMemo(() => qrParaSvg(url), [url]);
+  if (!q) return <div style={{ fontSize: 12.5, color: MUDO }}>{t('O link é grande demais para o QR Code.')}</div>;
+  return <svg data-testid="loja-qr-svg" role="img" aria-label={t('QR Code da loja')} viewBox={`0 0 ${q.tam} ${q.tam}`} width={tam} height={tam} style={{ maxWidth: '100%', borderRadius: 12, border: `1px solid ${LINHA}` }} shapeRendering="crispEdges"><rect width={q.tam} height={q.tam} fill={q.fundo} /><path d={q.caminho} fill={q.cor} /></svg>;
+}
+function baixarQR(url, nome) {
+  try {
+    const q = qrParaSvg(url); if (!q) return false;
+    const esc = 12, c = document.createElement('canvas'); c.width = c.height = q.tam * esc; const x = c.getContext('2d');
+    x.fillStyle = q.fundo; x.fillRect(0, 0, c.width, c.height); x.fillStyle = q.cor; x.fill(new Path2D(q.caminho.replace(/M([\d.]+) ([\d.]+)h([\d.-]+)v1h([\d.-]+)z/g, (m, a, b, w) => `M${a * esc} ${b * esc}h${w * esc}v${esc}h${-w * esc}z`)));
+    const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = `qrcode-${String(nome || 'loja').replace(/[^a-z0-9-]/gi, '-').toLowerCase()}.png`; document.body.appendChild(a); a.click(); a.remove(); return true;
+  } catch (e) { return false; }
+}
 
 let K = {};   // T, Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, SegTabs, EmptyState, ConfirmDialog, notify
 export const usarKitLoja = (k) => { K = k; };
@@ -21,10 +57,10 @@ const caixa = (extra) => ({ background: 'var(--k-white-bg,white)', border: `1px 
 const miniBtn = (cor = 'var(--k-6b6580-text,#6B6580)', fundo = SUAVE) => ({ border: 'none', background: fundo, color: cor, borderRadius: 9, padding: '9px 12px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' });
 const Aviso = ({ tipo = 'erro', children, ...r }) => <div role={tipo === 'erro' ? 'alert' : undefined} {...r} style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.45, borderRadius: 10, padding: '9px 11px', color: tipo === 'erro' ? ERRO : tipo === 'ok' ? OK : AVISO, background: tipo === 'erro' ? ERRO_BG : tipo === 'ok' ? OK_BG : AVISO_BG }}>{children}</div>;
 
-const ROTULO = { novo: () => t('Novo'), preparando: () => t('Em preparo'), pronto: () => t('Pronto'), concluido: () => t('Concluído'), cancelado: () => t('Cancelado') };
-const COR_STATUS = { novo: [AVISO, AVISO_BG], preparando: [AVISO, AVISO_BG], pronto: [OK, OK_BG], concluido: [OK, OK_BG], cancelado: [ERRO, ERRO_BG] };
-const ROTULO_PAG = { pix: () => 'Pix', dinheiro: () => t('Dinheiro'), cartao: () => t('Cartão (na entrega ou retirada)') };
-const ROTULO_PROX = { novo: () => t('Aceitar e preparar'), preparando: (p) => (p.tipo === 'entrega' ? t('Saiu para entrega') : t('Pronto para retirar')), pronto: () => t('Concluir') };
+const ROTULO = { novo: () => t('Novo pedido'), aguardando_pagamento: () => t('Aguardando pagamento'), pago: () => t('Pago'), preparando: () => t('Em preparação'), pronto: () => t('Pronto para retirada'), finalizado: () => t('Finalizado'), cancelado: () => t('Cancelado') };
+const COR_STATUS = { novo: [AVISO, AVISO_BG], aguardando_pagamento: [AVISO, AVISO_BG], pago: [OK, OK_BG], preparando: [AVISO, AVISO_BG], pronto: [OK, OK_BG], finalizado: [OK, OK_BG], cancelado: [ERRO, ERRO_BG] };
+const ROTULO_PAG = { pix_online: () => t('Pix online'), cartao_online: () => t('Cartão online'), pix: () => 'Pix', dinheiro: () => t('Dinheiro'), cartao: () => t('Cartão (na entrega ou retirada)') };
+const ROTULO_PROX = { novo: () => t('Aceitar e preparar'), pago: () => t('Começar a preparar'), preparando: (p) => (p.tipo === 'entrega' ? t('Pronto para entrega') : t('Pronto para retirada')), pronto: (p) => (p.tipo === 'entrega' ? t('Finalizar (entregue)') : t('Finalizar (retirado)')) };
 const MSG_ERRO = { slug: () => t('Escolha um endereço para a loja: de 3 a 40 letras minúsculas, números ou hífen.'), pagamentos: () => t('Marque pelo menos uma forma de pagamento.'), receber: () => t('Marque pelo menos uma forma de receber: retirar ou entregar.'), whatsapp: () => t('O WhatsApp precisa ter DDD + número.'), nome: () => t('Dê um nome para a loja para poder abri-la.'), taxa: () => t('A taxa de entrega vai de R$ 0 a R$ 1.000.'), minimo: () => t('O pedido mínimo vai de R$ 0 a R$ 10.000.'), slug_em_uso: () => t('Esse endereço já é de outra loja. Escolha outro.'), rede: () => t('Sem conexão. Tente de novo.'), interno: () => t('Não foi possível salvar agora. Tente de novo.') };
 const quando = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; const min = Math.round((Date.now() - d.getTime()) / 60000); if (min < 1) return t('agora'); if (min < 60) return t('há {0} min', [min]); if (min < 1440) return t('há {0} h', [Math.floor(min / 60)]); return d.toLocaleDateString(); };
 const enderecoTxt = (e) => e ? [[e.rua, e.numero].filter(Boolean).join(', '), e.complemento, e.bairro, e.cidade].filter(Boolean).join(' - ') + (e.referencia ? ` (${t('ref.')}: ${e.referencia})` : '') : '';
@@ -32,7 +68,7 @@ const Selo = ({ status, ...r }) => { const [c, b] = COR_STATUS[status] || COR_ST
 const abrirLink = (url) => { try { return !!window.open(url, '_blank', 'noopener'); } catch (e) { return false; } };
 
 // ---------- formulário da loja ----------
-function ConfigLoja({ inicial, produtos, pixCadastrado, onSalvo, onCancelar }) {
+function ConfigLoja({ inicial, produtos, pixCadastrado, asaasOk, onSalvo, onCancelar }) {
   const [c, setC] = useState({ ...L.CONFIG_PADRAO, ...inicial });
   const [taxaTxt, setTaxaTxt] = useState(L.centParaCampo(inicial.taxa_entrega_centavos || 0));
   const [minTxt, setMinTxt] = useState(L.centParaCampo(inicial.pedido_minimo_centavos || 0));
@@ -68,15 +104,25 @@ function ConfigLoja({ inicial, produtos, pixCadastrado, onSalvo, onCancelar }) {
         {erros.slug && erros.slug !== 'slug_em_uso' && <Aviso style={{ marginTop: 6 }}>{MSG_ERRO.slug()}</Aviso>}
         {c.slug && inicial.slug && slug !== inicial.slug && <Aviso tipo="aviso" style={{ marginTop: 6 }}>{t('Se você mudar o endereço, o link antigo deixa de funcionar. Envie o novo link aos clientes.')}</Aviso>}
       </K.Field>
+      <K.Field label={t('Logotipo / foto da loja (opcional)')}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div data-testid="loja-cfg-logo-previa" style={{ width: 64, height: 64, borderRadius: 16, background: SUAVE, border: `1px solid ${LINHA}`, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: MUDO, fontSize: 22, fontWeight: 800 }}>{c.logo ? <img src={c.logo} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (String(c.nome || '?').trim().charAt(0).toUpperCase() || '?')}</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <label style={{ ...miniBtn(K.PURPLE_TEXT, 'var(--k-f3ebff-bg,#F3EBFF)'), cursor: 'pointer', display: 'inline-block' }}>{c.logo ? t('Trocar imagem') : t('Escolher imagem')}<input data-testid="loja-cfg-logo-arquivo" type="file" accept="image/*" style={{ display: 'none' }} onChange={async (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return; const d = await reduzirLogo(f); if (d) { set('logo', d); setMsg(''); } else setMsg(t('Não consegui usar essa imagem. Tente outra.')); }} /></label>
+            {c.logo && <button type="button" data-testid="loja-cfg-logo-remover" onClick={() => set('logo', '')} style={miniBtn(ERRO, ERRO_BG)}>{t('Remover')}</button>}
+          </div>
+        </div>
+      </K.Field>
       <K.Field label={t('Descrição (opcional)')}><input data-testid="loja-cfg-descricao" style={inp} maxLength={200} value={c.descricao} onChange={(e) => set('descricao', e.target.value)} placeholder={t('Ex.: Entregamos em toda a região. Seg a sáb, 8h às 20h.')} /></K.Field>
       <K.Field label={t('WhatsApp de atendimento (com DDD)')}><input data-testid="loja-cfg-whatsapp" style={inp} inputMode="tel" maxLength={20} value={c.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} placeholder="21 99999-9999" />{erros.whatsapp && <Aviso style={{ marginTop: 6 }}>{MSG_ERRO.whatsapp()}</Aviso>}<div style={{ fontSize: 11.5, color: MUDO, marginTop: 5 }}>{t('O cliente usa este número para avisar você do pedido.')}</div></K.Field>
 
       <K.Field label={t('Formas de pagamento')}>
         {L.PAGAMENTOS.map((p) => (
-          <label key={p} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0', fontSize: 14, cursor: 'pointer' }}>
-            <input type="checkbox" data-testid={`loja-cfg-pag-${p}`} checked={c.pagamentos.includes(p)} onChange={() => alternarPag(p)} style={{ width: 20, height: 20, accentColor: K.PURPLE }} />{ROTULO_PAG[p]()}
+          <label key={p} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0', fontSize: 14, cursor: L.ehPagamentoOnline(p) && !asaasOk ? 'not-allowed' : 'pointer', opacity: L.ehPagamentoOnline(p) && !asaasOk ? 0.55 : 1 }}>
+            <input type="checkbox" data-testid={`loja-cfg-pag-${p}`} disabled={L.ehPagamentoOnline(p) && !asaasOk} checked={c.pagamentos.includes(p)} onChange={() => alternarPag(p)} style={{ width: 20, height: 20, accentColor: K.PURPLE }} />{L.ehPagamentoOnline(p) ? ({ pix_online: t('Pix online (confirmação automática)'), cartao_online: t('Cartão de crédito online') })[p] : ROTULO_PAG[p]()}
           </label>
         ))}
+        {!asaasOk && <div data-testid="loja-cfg-aviso-online" style={{ fontSize: 12, color: MUDO, margin: '2px 0 4px' }}>{t('Pix e cartão online precisam da conta Asaas conectada (na tela da loja, em "Pagamento online").')}</div>}
         {c.pagamentos.includes('pix') && !pixCadastrado && <Aviso tipo="aviso" data-testid="loja-cfg-aviso-pix" style={{ marginTop: 6 }}>{t('Você ainda não cadastrou sua chave Pix. Cadastre em Configurações → Pix e recebimentos; até lá o Pix não aparece na loja.')}</Aviso>}
         {erros.pagamentos && <Aviso style={{ marginTop: 6 }}>{MSG_ERRO.pagamentos()}</Aviso>}
       </K.Field>
@@ -104,50 +150,268 @@ function ConfigLoja({ inicial, produtos, pixCadastrado, onSalvo, onCancelar }) {
   );
 }
 
+// ---------- pagamento online (Asaas): conectar a conta do lojista ----------
+const MSG_ASAAS = { chave_invalida: () => t('O Asaas não aceitou essa chave. Confira se copiou ela inteira e se o ambiente (produção ou teste) é o mesmo da chave.'), provedor_indisponivel: () => t('O Asaas não respondeu agora. Tente de novo em instantes.'), webhook_falhou: (d) => t('A chave foi aceita, mas não consegui configurar o aviso de pagamento no Asaas.') + (d ? ` (${d})` : ''), sem_acesso: () => t('Seu acesso ao INOVA precisa estar ativo (teste grátis ou assinatura) para conectar o pagamento online.'), login: () => t('Entre na sua conta de novo para conectar.'), rede: () => t('Sem conexão. Tente de novo.'), interno: () => t('Não foi possível conectar agora. Tente de novo.') };
+function PagamentoOnline({ onMudou }) {
+  const [st, setSt] = useState({ carregando: true });
+  const [chave, setChave] = useState(''); const [amb, setAmb] = useState('producao'); const [msg, setMsg] = useState(''); const [ocup, setOcup] = useState(false); const [confDesc, setConfDesc] = useState(false);
+  useEffect(() => {
+    let v = true;
+    S.asaasStatus().then((r) => { if (!v) return; if (r.ok) { setSt({ conectado: r.conectado, ambiente: r.ambiente }); onMudou(r.conectado, false); } else setSt({ erro: true }); });
+    return () => { v = false; };
+  }, [onMudou]);
+  async function conectar(e) {
+    e.preventDefault(); if (ocup) return; setMsg('');
+    const k = chave.trim(); if (k.length < 20 || /\s/.test(k)) { setMsg(MSG_ASAAS.chave_invalida()); return; }
+    setOcup(true); const r = await S.asaasConectar(k, amb); setOcup(false); setChave('');   // a chave sai da tela e da memória do app assim que é enviada
+    if (!r.ok) { setMsg((MSG_ASAAS[r.erro] || MSG_ASAAS.interno)(r.detalhe)); return; }
+    setSt({ conectado: true, ambiente: r.ambiente || amb }); onMudou(true, false);
+  }
+  async function desconectar() { setConfDesc(false); setOcup(true); const r = await S.asaasDesconectar(); setOcup(false); if (!r.ok) { setMsg((MSG_ASAAS[r.erro] || MSG_ASAAS.interno)()); return; } setSt({ conectado: false }); onMudou(false, true); }
+  return (
+    <div data-testid="loja-online-card" style={caixa({ marginTop: 12 })}>
+      <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 2 }}>{t('Pagamento online (Pix e cartão)')}</div>
+      <div style={{ fontSize: 12.5, color: MUDO, lineHeight: 1.5, marginBottom: 10 }}>{t('O cliente paga pelo celular e o pedido muda para "Pago" sozinho quando o Asaas confirma. O dinheiro cai direto na sua conta Asaas e o estoque só baixa depois da confirmação.')}</div>
+      {st.carregando && <div role="status" style={{ fontSize: 13, color: MUDO }}>{t('Conferindo…')}</div>}
+      {st.erro && <Aviso>{t('Não consegui conferir o pagamento online agora.')}</Aviso>}
+      {st.conectado ? (
+        <>
+          <div data-testid="loja-online-conectado" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 800, color: OK, background: OK_BG, borderRadius: 999, padding: '3px 10px' }}>{t('Conectado')}</span>
+            <span style={{ fontSize: 12.5, color: MUDO }}>{st.ambiente === 'sandbox' ? t('Ambiente de teste (nenhum dinheiro de verdade)') : t('Ambiente de produção')}</span>
+          </div>
+          <div style={{ fontSize: 12.5, color: MUDO, marginTop: 8, lineHeight: 1.5 }}>{t('Ative "Pix online" e/ou "Cartão de crédito online" em Configurar loja → Formas de pagamento. A chave fica guardada só no servidor e não pode ser lida de volta.')}</div>
+          <button type="button" data-testid="loja-online-desconectar" disabled={ocup} onClick={() => setConfDesc(true)} style={{ ...miniBtn(ERRO, ERRO_BG), marginTop: 10, padding: '10px 14px' }}>{t('Desconectar Asaas')}</button>
+        </>
+      ) : !st.carregando && !st.erro && (
+        <form onSubmit={conectar} data-testid="loja-online-form" noValidate>
+          <ol style={{ margin: '0 0 8px', paddingLeft: 18, fontSize: 12.5, color: MUDO, lineHeight: 1.6 }}>
+            <li>{t('Crie sua conta grátis em asaas.com (ou use a que já tem).')}</li>
+            <li>{t('No Asaas, vá em Integrações → Chave de API e gere uma chave.')}</li>
+            <li>{t('Cole a chave aqui embaixo. Nós configuramos o aviso de pagamento sozinhos.')}</li>
+          </ol>
+          <K.Field label={t('Ambiente da chave')}>
+            <select data-testid="loja-online-ambiente" value={amb} onChange={(e) => setAmb(e.target.value)} style={{ ...K.inputStyle }}><option value="producao">{t('Produção (dinheiro de verdade)')}</option><option value="sandbox">{t('Teste (sandbox do Asaas)')}</option></select>
+          </K.Field>
+          <K.Field label={t('Chave de API do Asaas')}>
+            <input data-testid="loja-online-chave" type="password" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={chave} onChange={(e) => setChave(e.target.value)} style={{ ...K.inputStyle }} placeholder="$aact_..." />
+          </K.Field>
+          {msg && <Aviso data-testid="loja-online-erro" style={{ marginBottom: 8 }}>{msg}</Aviso>}
+          <button type="submit" data-testid="loja-online-conectar" disabled={ocup} style={{ ...K.btnPrimary, width: '100%', opacity: ocup ? 0.6 : 1 }}>{ocup ? t('Conectando…') : t('Conectar Asaas')}</button>
+        </form>
+      )}
+      {st.conectado && msg && <Aviso style={{ marginTop: 8 }}>{msg}</Aviso>}
+      {confDesc && <K.ConfirmDialog title={t('Desconectar o Asaas?')} message={t('Pix e cartão online saem da loja. Pedidos já pagos continuam valendo. Você pode conectar de novo quando quiser.')} confirmLabel={t('Desconectar')} danger onConfirm={desconectar} onClose={() => setConfDesc(false)} />}
+    </div>
+  );
+}
+
 // ---------- cartão de um pedido ----------
-function CartaoPedido({ p, loja, onStatus, ocupado }) {
-  const [aberto, setAberto] = useState(L.podeCancelar(p.status));   // pedidos em aberto já vêm abertos (têm botões); concluídos e cancelados vêm recolhidos
+function CartaoPedido({ p, loja, onStatus, onPago, onVisto, ocupado }) {
+  const naoVisto = !p.visto_em && p.status !== 'cancelado';
+  const [aberto, setAberto] = useState(L.podeCancelar(p.status));   // pedidos em aberto já vêm abertos (têm botões); finalizados e cancelados vêm recolhidos
   const [confCancelar, setConfCancelar] = useState(false);
   const prox = L.proximoStatus(p.status);
   const zap = L.linkWhatsapp(p.cliente_telefone, L.textoAvisoCliente(p, p.status, loja ? loja.nome : ''));
+  const pendente = L.pagamentoPendente(p);
+  const online = L.ehPagamentoOnline(p.pagamento);
+  const estornado = p.pagamento_status === 'estornado';
+  const alternar = () => { setAberto(!aberto); if (naoVisto) onVisto([p.id]); };
   return (
-    <div data-testid={`pedido-${p.numero}`} data-status={p.status} style={caixa({ marginBottom: 10 })}>
-      <button type="button" onClick={() => setAberto(!aberto)} aria-expanded={aberto} style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 10, border: 'none', background: 'transparent', padding: 0, textAlign: 'left', cursor: 'pointer', color: TEXTO, fontFamily: 'inherit' }}>
+    <div data-testid={`pedido-${p.numero}`} data-status={p.status} data-visto={naoVisto ? 'nao' : 'sim'} style={caixa({ marginBottom: 10, borderColor: naoVisto ? K.PURPLE : LINHA, boxShadow: naoVisto ? '0 0 0 2px rgba(139,47,245,0.14)' : 'none' })}>
+      <button type="button" onClick={alternar} aria-expanded={aberto} style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 10, border: 'none', background: 'transparent', padding: 0, textAlign: 'left', cursor: 'pointer', color: TEXTO, fontFamily: 'inherit' }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 14.5, overflowWrap: 'anywhere' }}>#{p.numero} · {p.cliente_nome}</div>
+          <div style={{ fontWeight: 800, fontSize: 14.5, overflowWrap: 'anywhere' }}>{naoVisto && <span data-testid={`pedido-${p.numero}-novo`} style={{ display: 'inline-block', background: K.PURPLE, color: '#fff', fontSize: 10.5, borderRadius: 999, padding: '2px 8px', marginRight: 6, verticalAlign: 'middle' }}>{t('NOVO')}</span>}#{p.numero} · {p.cliente_nome}</div>
           <div style={{ fontSize: 12, color: MUDO, marginTop: 2 }}>{quando(p.criado_em)} · {p.tipo === 'entrega' ? t('Entrega') : t('Retirada')} · {(ROTULO_PAG[p.pagamento] || (() => p.pagamento))()}</div>
         </div>
         <div style={{ textAlign: 'right' }}><div style={{ fontWeight: 800, fontSize: 15 }}>{L.brlCent(p.total_centavos)}</div><Selo status={p.status} data-testid={`pedido-${p.numero}-status`} /></div>
       </button>
+      {p.precisa_estorno && <Aviso data-testid={`pedido-${p.numero}-estorno`} style={{ marginTop: 8 }}>{t('Este pedido foi pago online mas está cancelado: devolva o valor ao cliente pelo painel do Asaas.')}</Aviso>}
       {aberto && (
         <div data-testid={`pedido-${p.numero}-detalhe`} style={{ marginTop: 10, borderTop: `1px solid ${LINHA}`, paddingTop: 10, fontSize: 13.5 }}>
           {(p.itens || []).map((i) => <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '2px 0' }}><span style={{ overflowWrap: 'anywhere' }}>{i.qtd}x {i.nome}</span><span>{L.brlCent(i.preco_centavos * i.qtd)}</span></div>)}
           {p.taxa_entrega_centavos > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', color: MUDO, padding: '2px 0' }}><span>{t('Entrega')}</span><span>{L.brlCent(p.taxa_entrega_centavos)}</span></div>}
           <div style={{ marginTop: 8, color: MUDO, lineHeight: 1.5 }}>
             <div>📞 {p.cliente_telefone}</div>
+            <div data-testid={`pedido-${p.numero}-pagamento`} style={{ color: estornado ? ERRO : pendente ? AVISO : OK, fontWeight: 700 }}>💳 {(ROTULO_PAG[p.pagamento] || (() => p.pagamento))()} — {estornado ? t('Estornado') : pendente ? t('Pagamento pendente') : t('Pago')}</div>
+            {online && pendente && p.status !== 'cancelado' && <div data-testid={`pedido-${p.numero}-aguardando-online`} style={{ marginTop: 4, fontSize: 12.5 }}>{t('Aguardando o Asaas confirmar o pagamento. Quando confirmar, o pedido muda para "Pago" sozinho e o estoque baixa.')}</div>}
+            <div>🕒 {new Date(p.criado_em).toLocaleString()}</div>
             {p.tipo === 'entrega' && <div data-testid={`pedido-${p.numero}-endereco`}>📍 {enderecoTxt(p.endereco)}</div>}
             {p.pagamento === 'dinheiro' && p.troco_para_centavos > 0 && <div>💵 {t('Troco para {0}', [L.brlCent(p.troco_para_centavos)])}</div>}
             {p.obs && <div data-testid={`pedido-${p.numero}-obs`}>📝 {p.obs}</div>}
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+            {pendente && !online && <button type="button" data-testid={`pedido-${p.numero}-pago`} disabled={ocupado} onClick={() => onPago(p)} style={{ ...miniBtn(OK, OK_BG), flex: '1 1 150px', padding: '11px 14px', fontSize: 14, opacity: ocupado ? 0.6 : 1 }}>{t('Marcar como pago')}</button>}
             {prox && <button type="button" data-testid={`pedido-${p.numero}-avancar`} disabled={ocupado} onClick={() => onStatus(p, prox)} style={{ ...K.btnPrimary, flex: '1 1 150px', padding: '11px 14px', fontSize: 14, opacity: ocupado ? 0.6 : 1 }}>{ROTULO_PROX[p.status](p)}</button>}
             {zap && <a data-testid={`pedido-${p.numero}-zap`} href={zap} target="_blank" rel="noopener noreferrer" style={{ ...miniBtn(OK, OK_BG), textDecoration: 'none', display: 'inline-flex', alignItems: 'center', padding: '11px 14px', fontSize: 13.5 }}>{t('Avisar no WhatsApp')}</a>}
             {L.podeCancelar(p.status) && <button type="button" data-testid={`pedido-${p.numero}-cancelar`} disabled={ocupado} onClick={() => setConfCancelar(true)} style={{ ...miniBtn(ERRO, ERRO_BG), padding: '11px 14px', fontSize: 13.5 }}>{t('Cancelar pedido')}</button>}
           </div>
         </div>
       )}
-      {confCancelar && <K.ConfirmDialog title={t('Cancelar o pedido #{0}?', [p.numero])} message={t('O cliente não é avisado sozinho. Use "Avisar no WhatsApp" depois de cancelar.')} confirmLabel={t('Cancelar pedido')} danger onConfirm={() => { setConfCancelar(false); onStatus(p, 'cancelado'); }} onClose={() => setConfCancelar(false)} />}
+      {confCancelar && <K.ConfirmDialog title={t('Cancelar o pedido #{0}?', [p.numero])} message={online && p.pagamento_status === 'pago' ? t('Este pedido já foi pago online. Cancelar NÃO devolve o dinheiro sozinho: devolva pelo painel do Asaas. O estoque volta sozinho.') : t('O cliente não é avisado sozinho. Use "Avisar no WhatsApp" depois de cancelar. Se o estoque já tinha sido baixado, ele volta sozinho.')} confirmLabel={t('Cancelar pedido')} danger onConfirm={() => { setConfCancelar(false); onStatus(p, 'cancelado'); }} onClose={() => setConfCancelar(false)} />}
     </div>
   );
 }
 
 // ---------- aba "Loja" ----------
-export function LojaModule({ products = [], account = {}, settings = {}, onNovos, abrirProdutos }) {
+// ---------- link da loja em outras telas (Início, Produtos e cada produto) ----------
+// Lê a loja do próprio usuário e monta o link. `versao` muda quando a loja pode ter mudado (volta para a tela, por exemplo).
+export function useLinkLoja(versao) {
+  const [st, setSt] = useState({ estado: 'carregando', loja: null });
+  useEffect(() => {
+    let v = true;
+    S.carregarMinhaLoja().then((r) => { if (v) setSt(r.ok ? { estado: 'pronto', loja: r.loja } : { estado: 'erro', loja: null }); }).catch(() => { if (v) setSt({ estado: 'erro', loja: null }); });
+    return () => { v = false; };
+  }, [versao]);
+  const url = st.loja && L.slugValido(st.loja.slug) ? L.urlDaLoja(st.loja.slug, origemPublica()) : '';
+  return { ...st, url };
+}
+const Ico = ({ d, tam = 18, cor = 'currentColor' }) => <svg width={tam} height={tam} viewBox="0 0 24 24" fill="none" stroke={cor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: '0 0 auto' }}><path d={d} /></svg>;
+const IC = {
+  copiar: 'M9 9h10v10H9z M5 15V5h10',
+  compartilhar: 'M18 8a3 3 0 1 0-2.8-4M6 15a3 3 0 1 0 0-6M18 21a3 3 0 1 0-2.8-4M8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
+  qr: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h-3z M20 14v1 M14 20h1 M18 18h3v3h-3z',
+  abrir: 'M14 4h6v6 M20 4l-9 9 M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+  imagem: 'M4 5h16v14H4z M4 16l5-5 4 4 3-3 4 4 M9 9.5h.01',
+  loja: 'M4 9l1-5h14l1 5M4 9v11h16V9M4 9a3 3 0 0 0 5.3 1.9 3 3 0 0 0 5.4 0A3 3 0 0 0 20 9 M9 20v-6h6v6',
+};
+async function compartilharLink(loja, url) {
+  const texto = t('Faça seu pedido na {0}: {1}', [loja.nome || t('nossa loja'), url]);
+  try { if (navigator.share) { await navigator.share({ title: loja.nome || t('Minha loja'), text: texto, url }); return 'compartilhado'; } } catch (e) { if (e && e.name === 'AbortError') return 'cancelado'; }
+  try { await navigator.clipboard.writeText(url); return 'copiado'; } catch (e) { return 'erro'; }
+}
+function ModalQR({ loja, url, onClose }) {
+  const [erro, setErro] = useState('');
+  return (
+    <K.Modal title={t('QR Code da loja')} onClose={onClose}>
+      <div data-testid="loja-qr-modal" style={{ textAlign: 'center' }}>
+        <QRLoja url={url} />
+        <div style={{ fontSize: 12.5, color: MUDO, margin: '10px 0 14px', overflowWrap: 'anywhere' }}>{url}</div>
+        <div style={{ fontSize: 13, color: TEXTO, marginBottom: 14, lineHeight: 1.45 }}>{t('Cole no balcão ou na vitrine: o cliente aponta a câmera do celular e abre a loja.')}</div>
+        {erro && <div role="alert" style={{ color: ERRO, fontSize: 12.5, marginBottom: 8 }}>{erro}</div>}
+        <button type="button" data-testid="loja-qr-baixar" onClick={() => { if (!baixarQR(url, loja.slug)) setErro(t('Não foi possível baixar a imagem agora.')); }} style={{ ...K.btnPrimary, width: '100%' }}>{t('Baixar imagem do QR Code')}</button>
+      </div>
+    </K.Modal>
+  );
+}
+// Cartão roxo "Compartilhe com seus clientes": link, copiar, compartilhar e QR Code. Sem loja criada, convida a criar.
+export function CartaoLoja({ versao, onAbrir, testid = 'cartao-loja' }) {
+  const { estado, loja, url } = useLinkLoja(versao);
+  const [copiado, setCopiado] = useState(false); const [qr, setQr] = useState(false); const [aviso, setAviso] = useState('');
+  if (estado === 'carregando' || estado === 'erro') return null;   // sem rede ou carregando: a tela segue sem o cartão (nada quebra)
+  const fundo = `linear-gradient(135deg, ${K.PURPLE} 0%, #6B1FD8 100%)`;
+  if (!loja || !url) {
+    return (
+      <div data-testid={`${testid}-criar`} style={{ background: fundo, color: 'white', borderRadius: 20, padding: 18, marginBottom: 14 }}>
+        <div style={{ fontWeight: 800, fontSize: 17 }}>{t('Crie sua loja online')}</div>
+        <div style={{ fontSize: 13, opacity: 0.85, margin: '4px 0 12px', lineHeight: 1.45 }}>{t('Seus produtos já cadastrados viram uma loja com link: o cliente escolhe, põe no carrinho e faz o pedido.')}</div>
+        {onAbrir && <button type="button" data-testid={`${testid}-criar-botao`} onClick={onAbrir} style={{ border: 'none', borderRadius: 12, padding: '11px 16px', background: 'white', color: K.PURPLE_TEXT, fontWeight: 800, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}>{t('Criar minha loja')}</button>}
+      </div>
+    );
+  }
+  async function copiar() { try { await navigator.clipboard.writeText(url); setCopiado(true); setAviso(''); setTimeout(() => setCopiado(false), 2200); } catch (e) { setAviso(t('Não consegui copiar. Segure o link e copie.')); } }
+  async function compartilhar() { const r = await compartilharLink(loja, url); if (r === 'copiado') { setCopiado(true); setAviso(t('Seu aparelho não tem o menu de compartilhar. O link foi copiado: cole onde quiser.')); setTimeout(() => setCopiado(false), 2500); } else if (r === 'erro') setAviso(t('Não consegui compartilhar agora.')); else setAviso(''); }
+  const botao = (principal) => ({ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, border: 'none', borderRadius: 14, padding: '13px 10px', fontWeight: 700, fontSize: 15, cursor: 'pointer', fontFamily: 'inherit', background: principal ? 'white' : 'rgba(255,255,255,.18)', color: principal ? K.PURPLE_TEXT : 'white' });
+  return (
+    <div data-testid={testid} style={{ background: fundo, color: 'white', borderRadius: 20, padding: 18, marginBottom: 14 }}>
+      {qr && <ModalQR loja={loja} url={url} onClose={() => setQr(false)} />}
+      <div style={{ fontWeight: 800, fontSize: 18, letterSpacing: '-0.01em' }}>{t('Compartilhe com seus clientes')}</div>
+      <div style={{ fontSize: 13.5, opacity: 0.8, margin: '2px 0 12px' }}>{loja.ativa ? t('Esse é o link da sua loja') : t('Sua loja está fechada: ligue em Loja para receber pedidos.')}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'rgba(0,0,0,.2)', borderRadius: 14, padding: '4px 4px 4px 14px' }}>
+        <span data-testid={`${testid}-url`} style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{url.replace(/^https:\/\//, '')}</span>
+        <button type="button" data-testid={`${testid}-copiar`} onClick={copiar} aria-label={t('Copiar link')} style={{ border: 'none', background: 'transparent', color: 'white', padding: 10, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 12.5, fontFamily: 'inherit' }}>{copiado ? <><Ico d="M5 12l5 5L20 7" />{t('Copiado!')}</> : <Ico d={IC.copiar} />}</button>
+      </div>
+      <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+        <button type="button" data-testid={`${testid}-compartilhar`} onClick={compartilhar} style={botao(true)}><Ico d={IC.compartilhar} />{t('Compartilhar')}</button>
+        <button type="button" data-testid={`${testid}-qr`} onClick={() => setQr(true)} style={botao(false)}><Ico d={IC.qr} />{t('QR Code')}</button>
+      </div>
+      {aviso && <div role="status" style={{ fontSize: 12.5, marginTop: 10, opacity: 0.95, lineHeight: 1.4 }}>{aviso}</div>}
+    </div>
+  );
+}
+
+// Imagem de divulgação de um produto (foto, nome, preço, QR do produto) para mandar no status/WhatsApp.
+function carregarImg(src) { return new Promise((res) => { if (!src) { res(null); return; } const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }
+function quebrar(x, texto, larg, max) {
+  const palavras = String(texto || '').split(/\s+/).filter(Boolean); const linhas = []; let atual = '';
+  for (const p of palavras) { const t2 = atual ? atual + ' ' + p : p; if (x.measureText(t2).width <= larg || !atual) atual = t2; else { linhas.push(atual); atual = p; } }
+  if (atual) linhas.push(atual);
+  if (linhas.length > max) { const l = linhas.slice(0, max); let u = l[max - 1]; while (u.length > 1 && x.measureText(u + '…').width > larg) u = u.slice(0, -1); l[max - 1] = u + '…'; return l; }
+  return linhas;
+}
+async function gerarImagemProduto(produto, loja, urlProduto) {
+  const W = 1080, H = 1350; const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const roxo = K.PURPLE || '#8B2FF5'; const fonte = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, W, H);
+  const g = x.createLinearGradient(0, 0, W, 170); g.addColorStop(0, roxo); g.addColorStop(1, '#6B1FD8'); x.fillStyle = g; x.fillRect(0, 0, W, 170);
+  x.fillStyle = '#FFFFFF'; x.font = `800 54px ${fonte}`; x.textBaseline = 'middle'; x.textAlign = 'left';
+  { const nome = quebrar(x, loja.nome || '', W - 120, 1)[0] || ''; x.fillText(nome, 60, 86); }
+  // foto
+  const area = { x: 100, y: 230, w: 880, h: 640 };
+  x.fillStyle = '#F6F5FC'; x.beginPath(); x.roundRect(area.x, area.y, area.w, area.h, 40); x.fill();
+  const img = await carregarImg(produto.foto && String(produto.foto).startsWith('data:image/') ? produto.foto : '');
+  if (img) { const esc = Math.min(area.w / img.width, area.h / img.height); const w = img.width * esc, h = img.height * esc; x.save(); x.beginPath(); x.roundRect(area.x, area.y, area.w, area.h, 40); x.clip(); x.drawImage(img, area.x + (area.w - w) / 2, area.y + (area.h - h) / 2, w, h); x.restore(); }
+  else { x.fillStyle = roxo; x.font = `800 300px ${fonte}`; x.textAlign = 'center'; x.fillText(String(produto.nome || '?').trim().charAt(0).toUpperCase() || '?', W / 2, area.y + area.h / 2); }
+  // nome e preço
+  x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillStyle = '#1F1B33'; x.font = `800 60px ${fonte}`;
+  const linhas = quebrar(x, produto.nome || '', W - 200, 2); linhas.forEach((l, i) => x.fillText(l, 100, 960 + i * 70));
+  const preco = Number(String(produto.valorVenda ?? '').replace(',', '.')); x.fillStyle = roxo; x.font = `800 96px ${fonte}`;
+  x.fillText(Number.isFinite(preco) && preco > 0 ? L.brlCent(Math.round(preco * 100)) : '', 100, 960 + linhas.length * 70 + 100);
+  // QR do produto + chamada
+  const q = qrParaSvg(urlProduto);
+  if (q) { const lado = 230, px = W - 100 - lado, py = H - 60 - lado; x.fillStyle = '#FFFFFF'; x.fillRect(px - 10, py - 10, lado + 20, lado + 20); x.save(); x.translate(px, py); x.scale(lado / q.tam, lado / q.tam); x.fillStyle = q.fundo; x.fillRect(0, 0, q.tam, q.tam); x.fillStyle = q.cor; x.fill(new Path2D(q.caminho)); x.restore(); }
+  x.fillStyle = '#6B6585'; x.font = `600 34px ${fonte}`; x.fillText('Peça pelo link ou', 100, H - 150); x.fillText('aponte a câmera para o QR Code', 100, H - 105);
+  return await new Promise((res) => c.toBlob((b) => res(b), 'image/png'));
+}
+// Ações de um produto já cadastrado: ver na loja, compartilhar o link e compartilhar como imagem.
+export function AcoesProdutoLoja({ produto }) {
+  const { estado, loja, url } = useLinkLoja(0);
+  const [aviso, setAviso] = useState(''); const [ocupado, setOcupado] = useState(false);
+  if (estado !== 'pronto' || !loja || !url || !produto || !produto.id) return null;
+  const link = `${url}?p=${encodeURIComponent(produto.id)}`;
+  const escondido = !!produto.lojaOculto; const preco = Number(String(produto.valorVenda ?? '').replace(',', '.'));
+  const texto = `${produto.nome || ''}${Number.isFinite(preco) && preco > 0 ? ' — ' + L.brlCent(Math.round(preco * 100)) : ''}\n${t('Peça aqui: {0}', [link])}`;
+  function ver() { try { const w = window.open(link, '_blank', 'noopener'); if (!w) window.location.href = link; } catch (e) { setAviso(t('Não consegui abrir agora.')); } }
+  async function compartilhar() {
+    setAviso('');
+    try { if (navigator.share) { await navigator.share({ title: produto.nome || t('Produto'), text: texto, url: link }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(link); setAviso(t('Link do produto copiado: cole onde quiser.')); } catch (e) { setAviso(t('Não consegui compartilhar agora.')); }
+  }
+  async function imagem() {
+    setAviso(''); setOcupado(true);
+    try {
+      const blob = await gerarImagemProduto(produto, loja, link); if (!blob) throw new Error('sem imagem');
+      const arq = new File([blob], `produto-${String(produto.id).slice(0, 8)}.png`, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [arq] })) { try { await navigator.share({ files: [arq], title: produto.nome || t('Produto'), text: texto }); setOcupado(false); return; } catch (e) { if (e && e.name === 'AbortError') { setOcupado(false); return; } } }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = arq.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      setAviso(t('A imagem foi baixada: envie pelo WhatsApp ou Instagram.'));
+    } catch (e) { setAviso(t('Não consegui gerar a imagem agora.')); }
+    setOcupado(false);
+  }
+  const linha = (id, icone, rotulo, acao, desab) => <button key={id} type="button" data-testid={`produto-loja-${id}`} disabled={desab} onClick={acao} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', border: 'none', borderTop: `1px solid ${LINHA}`, background: 'transparent', padding: '13px 4px', fontSize: 14.5, fontWeight: 600, color: TEXTO, cursor: desab ? 'default' : 'pointer', opacity: desab ? 0.55 : 1, fontFamily: 'inherit' }}><span style={{ color: K.PURPLE_TEXT, display: 'flex' }}><Ico d={icone} tam={20} /></span>{rotulo}</button>;
+  return (
+    <div data-testid="produto-loja-acoes" style={{ background: SUAVE, borderRadius: 14, padding: '10px 12px 2px', marginBottom: 14 }}>
+      <div style={{ fontSize: 12.5, fontWeight: 800, color: MUDO, textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 6 }}>{t('Loja online')}</div>
+      {escondido && <div data-testid="produto-loja-escondido" style={{ fontSize: 12.5, color: AVISO, background: AVISO_BG, borderRadius: 10, padding: '8px 10px', marginBottom: 8, lineHeight: 1.4 }}>{t('Este produto está escondido da loja: o cliente não vê. Ligue "Mostrar na loja online" e salve.')}</div>}
+      {linha('ver', IC.abrir, t('Ver na loja'), ver, escondido)}
+      {linha('compartilhar', IC.compartilhar, t('Compartilhar'), compartilhar, escondido)}
+      {linha('imagem', IC.imagem, ocupado ? t('Gerando imagem…') : t('Compartilhar como imagem'), imagem, escondido || ocupado)}
+      {aviso && <div role="status" data-testid="produto-loja-aviso" style={{ fontSize: 12.5, color: MUDO, padding: '4px 4px 10px', lineHeight: 1.4 }}>{aviso}</div>}
+    </div>
+  );
+}
+
+export function LojaModule({ products = [], account = {}, settings = {}, onNovos, onEstoque, abrirProdutos }) {
   const [estado, setEstado] = useState('carregando');   // carregando | pronto | erro
   const [loja, setLoja] = useState(null);
   const [pedidos, setPedidos] = useState([]);
   const [aba, setAba] = useState('pedidos');            // pedidos | loja
   const [grupo, setGrupo] = useState('novos');
+  const [qrAberto, setQrAberto] = useState(false);
+  const [asaasOk, setAsaasOk] = useState(false);
+  const asaasMudou = useCallback((conectado, recarregar) => { setAsaasOk(conectado); if (recarregar) carregarTudoRef.current(true); }, []);
+  const carregarTudoRef = useRef(() => {});
+  const [avisoCompart, setAvisoCompart] = useState('');
   const [editando, setEditando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState(''); const [copiado, setCopiado] = useState(false);
@@ -164,8 +428,12 @@ export function LojaModule({ products = [], account = {}, settings = {}, onNovos
     if (!a.ok || !b.ok) { if (!silencioso) setEstado('erro'); return; }
     setLoja(a.loja); setPedidos(b.pedidos); setEstado('pronto');
     if (!a.loja) setAba('loja');
-    if (onNovos) onNovos(L.contarNovos(b.pedidos));
-  }, [onNovos]);
+    if (onEstoque) onEstoque();
+  }, [onEstoque]);
+  // avisa o app (selo do menu e aviso de pedido novo) sempre que a lista de pedidos muda — fora das funções de atualização, que não podem ter efeito colateral
+  useEffect(() => { if (estado === 'pronto' && onNovos) onNovos(L.contarNovos(pedidos)); }, [pedidos, estado, onNovos]);
+  carregarTudoRef.current = carregarTudo;
+  useEffect(() => { let v = true; S.asaasStatus().then((r) => { if (v && r.ok) setAsaasOk(r.conectado); }); return () => { v = false; }; }, []);
   useEffect(() => { carregarTudo(false); }, [carregarTudo]);
   // enquanto a aba está aberta, confere pedidos novos a cada 20 s (e quando o app volta ao primeiro plano)
   useEffect(() => {
@@ -175,14 +443,34 @@ export function LojaModule({ products = [], account = {}, settings = {}, onNovos
   }, [carregarTudo]);
 
   const grupos = useMemo(() => L.agruparPedidos(pedidos), [pedidos]);
+  const naoVistosN = L.contarNovos(pedidos);
   const url = loja && L.slugValido(loja.slug) ? L.urlDaLoja(loja.slug, origemPublica()) : '';
+  const aplicar = (r) => setPedidos((l) => l.map((x) => (x.id === r.pedido.id ? { ...x, ...r.pedido } : x)));
   async function mudarStatus(p, status) {
     setOcupado(true); setAviso('');
     const r = await S.mudarStatusPedido(p.id, status); setOcupado(false);
-    if (!r.ok) { setAviso(t('Não foi possível atualizar o pedido agora. Tente de novo.')); return; }
-    setPedidos((l) => { const n = l.map((x) => (x.id === p.id ? { ...x, ...r.pedido } : x)); if (onNovos) onNovos(L.contarNovos(n)); return n; });
+    if (!r.ok || !r.pedido) { setAviso(t('Não foi possível atualizar o pedido agora. Tente de novo.')); return; }
+    aplicar(r); if (onEstoque) onEstoque();
   }
+  async function marcarPago(p) {
+    setOcupado(true); setAviso('');
+    const r = await S.marcarPedidoPago(p.id); setOcupado(false);
+    if (!r.ok || !r.pedido) { setAviso(t('Não foi possível atualizar o pedido agora. Tente de novo.')); return; }
+    aplicar(r); if (onEstoque) onEstoque();
+  }
+  const verIds = useCallback(async (ids) => {
+    const ja = new Set(ids); const agora = new Date().toISOString();
+    setPedidos((l) => l.map((x) => (ja.has(x.id) && !x.visto_em ? { ...x, visto_em: agora } : x)));
+    await S.marcarVistos(ids);
+  }, []);
   async function copiar() { try { await navigator.clipboard.writeText(url); setCopiado(true); setTimeout(() => setCopiado(false), 2500); } catch (e) { setCopiado(false); } }
+  async function compartilhar() {
+    setAvisoCompart('');
+    try {
+      if (navigator.share) { await navigator.share({ title: loja.nome || t('Minha loja'), text: textoCompartilhar, url }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    await copiar(); setAvisoCompart(t('Seu aparelho não tem o menu de compartilhar. O link foi copiado: cole onde quiser.'));
+  }
   const textoCompartilhar = loja ? t('Faça seu pedido na {0}: {1}', [loja.nome || t('nossa loja'), url]) : '';
   async function ligarDesligar() { if (!loja) return; const r = await S.salvarMinhaLoja({ ...loja, ativa: !loja.ativa }); if (r.ok) setLoja(r.loja); else setAviso(t('Não foi possível salvar agora. Tente de novo.')); }
 
@@ -194,16 +482,26 @@ export function LojaModule({ products = [], account = {}, settings = {}, onNovos
 
   return (
     <div data-testid="loja-dono">
+      {qrAberto && loja && (
+        <K.Modal title={t('QR Code da loja')} onClose={() => setQrAberto(false)}>
+          <div data-testid="loja-qr-modal" style={{ textAlign: 'center' }}>
+            <QRLoja url={url} />
+            <div style={{ fontSize: 12.5, color: MUDO, margin: '10px 0 14px', overflowWrap: 'anywhere' }}>{url}</div>
+            <div style={{ fontSize: 13, color: TEXTO, marginBottom: 14, lineHeight: 1.45 }}>{t('Cole no balcão ou na vitrine: o cliente aponta a câmera do celular e abre a loja.')}</div>
+            <button type="button" data-testid="loja-qr-baixar" onClick={() => { if (!baixarQR(url, loja.slug)) setAviso(t('Não foi possível baixar a imagem agora.')); }} style={{ ...K.btnPrimary, width: '100%' }}>{t('Baixar imagem do QR Code')}</button>
+          </div>
+        </K.Modal>
+      )}
       <h2 style={{ fontSize: 20, fontWeight: 800, margin: '0 0 4px' }}>{t('Loja online')}</h2>
       <div style={{ fontSize: 13, color: MUDO, marginBottom: 14 }}>{t('Mande o link da sua loja por WhatsApp. O cliente escolhe os produtos, faz o pedido e ele aparece aqui.')}</div>
-      <K.SegTabs value={aba} onChange={setAba} items={[['pedidos', `${t('Pedidos')}${grupos.novos.length ? ` (${grupos.novos.length})` : ''}`], ['loja', t('Minha loja')]]} />
+      <K.SegTabs value={aba} onChange={setAba} items={[['pedidos', `${t('Pedidos da loja')}${naoVistosN ? ` (${naoVistosN})` : ''}`], ['loja', t('Minha loja')]]} />
       {aviso && <Aviso style={{ marginBottom: 10 }}>{aviso}</Aviso>}
 
       {aba === 'loja' && (
         <div data-testid="loja-aba-loja">
           {!loja && !editando && <div style={caixa({ textAlign: 'center', marginBottom: 12 })}><div style={{ fontWeight: 800, fontSize: 15, marginBottom: 4 }}>{t('Crie sua loja online')}</div><div style={{ fontSize: 13, color: MUDO, marginBottom: 12, lineHeight: 1.5 }}>{t('Seus produtos viram um catálogo por categoria, com carrinho, retirada ou entrega e pagamento.')}</div></div>}
           {(editando || !loja) ? (
-            <div style={caixa()}><ConfigLoja inicial={inicialCfg} produtos={estatProdutos} pixCadastrado={pixCadastrado} onSalvo={(l) => { setLoja(l); setEditando(false); setAviso(''); }} onCancelar={loja ? () => setEditando(false) : null} /></div>
+            <div style={caixa()}><ConfigLoja inicial={inicialCfg} produtos={estatProdutos} pixCadastrado={pixCadastrado} asaasOk={asaasOk} onSalvo={(l) => { setLoja(l); setEditando(false); setAviso(''); }} onCancelar={loja ? () => setEditando(false) : null} /></div>
           ) : (
             <>
               <div data-testid="loja-link-card" style={caixa({ marginBottom: 12 })}>
@@ -212,9 +510,12 @@ export function LojaModule({ products = [], account = {}, settings = {}, onNovos
                   <span data-testid="loja-situacao" style={{ fontSize: 11.5, fontWeight: 800, color: loja.ativa ? OK : AVISO, background: loja.ativa ? OK_BG : AVISO_BG, borderRadius: 999, padding: '3px 10px' }}>{loja.ativa ? t('Aberta') : t('Fechada')}</span>
                 </div>
                 <div data-testid="loja-url" style={{ fontSize: 13, background: SUAVE, borderRadius: 10, padding: '10px 12px', overflowWrap: 'anywhere', color: TEXTO }}>{url}</div>
+                {avisoCompart && <div data-testid="loja-aviso-compartilhar" style={{ fontSize: 12.5, color: MUDO, marginTop: 8 }}>{avisoCompart}</div>}
                 {!loja.ativa && <Aviso tipo="aviso" style={{ marginTop: 8 }}>{t('A loja está fechada: quem abrir o link verá "Loja não encontrada". Abra a loja para receber pedidos.')}</Aviso>}
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
                   <button type="button" data-testid="loja-copiar" onClick={copiar} style={{ ...K.btnPrimary, flex: '1 1 130px', padding: '11px 14px', fontSize: 14 }}>{copiado ? t('Link copiado!') : t('Copiar link')}</button>
+                  <button type="button" data-testid="loja-compartilhar" onClick={compartilhar} style={{ ...miniBtn(K.PURPLE_TEXT, 'var(--k-f3ebff-bg,#F3EBFF)'), flex: '1 1 130px', padding: '11px 14px', fontSize: 14 }}>{t('Compartilhar')}</button>
+                  <button type="button" data-testid="loja-qr" onClick={() => setQrAberto(true)} style={{ ...miniBtn(), flex: '1 1 100px', padding: '11px 14px', fontSize: 14 }}>{t('QR Code')}</button>
                   <button type="button" data-testid="loja-enviar-zap" onClick={() => abrirLink(`https://wa.me/?text=${encodeURIComponent(textoCompartilhar)}`)} style={{ ...miniBtn(OK, OK_BG), flex: '1 1 130px', padding: '11px 14px', fontSize: 14 }}>{t('Enviar no WhatsApp')}</button>
                   <button type="button" data-testid="loja-abrir" onClick={() => abrirLink(url)} style={{ ...miniBtn(), flex: '1 1 100px', padding: '11px 14px', fontSize: 14 }}>{t('Ver loja')}</button>
                 </div>
@@ -223,6 +524,7 @@ export function LojaModule({ products = [], account = {}, settings = {}, onNovos
                   <button type="button" data-testid="loja-ligar" onClick={ligarDesligar} style={{ ...miniBtn(loja.ativa ? ERRO : OK, loja.ativa ? ERRO_BG : OK_BG), padding: '10px 14px' }}>{loja.ativa ? t('Fechar loja') : t('Abrir loja')}</button>
                 </div>
               </div>
+              <PagamentoOnline onMudou={asaasMudou} />
               <div data-testid="loja-resumo-produtos" style={caixa({ fontSize: 13, color: MUDO, lineHeight: 1.5 })}>
                 {t('{0} de {1} produtos aparecem na loja (precisam de nome e preço de venda).', [estatProdutos.visiveis, estatProdutos.total])}
                 {abrirProdutos && <> <button type="button" onClick={abrirProdutos} style={{ border: 'none', background: 'transparent', color: K.PURPLE_TEXT, fontWeight: 700, cursor: 'pointer', padding: 0, fontSize: 13 }}>{t('Ver produtos')}</button></>}
@@ -235,14 +537,15 @@ export function LojaModule({ products = [], account = {}, settings = {}, onNovos
       {aba === 'pedidos' && (
         <div data-testid="loja-aba-pedidos">
           <div style={{ display: 'flex', gap: 6, overflowX: 'auto', marginBottom: 12, paddingBottom: 2 }}>
-            {[['novos', t('Novos')], ['andamento', t('Em andamento')], ['concluidos', t('Concluídos')], ['cancelados', t('Cancelados')]].map(([id, rot]) => (
+            {[['novos', t('Novos')], ['aguardando', t('Aguardando pagamento')], ['andamento', t('Em andamento')], ['finalizados', t('Finalizados')], ['cancelados', t('Cancelados')]].map(([id, rot]) => (
               <button key={id} type="button" data-testid={`pedidos-grupo-${id}`} aria-pressed={grupo === id} onClick={() => setGrupo(id)} style={{ flex: '0 0 auto', border: grupo === id ? `1px solid ${K.PURPLE}` : `1px solid ${LINHA}`, background: grupo === id ? K.PURPLE : 'var(--k-white-bg,white)', color: grupo === id ? '#fff' : TEXTO, borderRadius: 999, padding: '8px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{rot} <span data-testid={`pedidos-contagem-${id}`}>({grupos[id].length})</span></button>
             ))}
             <button type="button" data-testid="pedidos-atualizar" onClick={() => carregarTudo(true)} style={{ ...miniBtn(), flex: '0 0 auto' }}>{t('Atualizar')}</button>
+            {naoVistosN > 0 && <button type="button" data-testid="pedidos-marcar-vistos" onClick={() => verIds(L.naoVistos(pedidos).map((x) => x.id))} style={{ ...miniBtn(), flex: '0 0 auto' }}>{t('Marcar todos como vistos')}</button>}
           </div>
           {!lista.length ? (
             <K.EmptyState titulo={grupo === 'novos' ? t('Nenhum pedido novo') : t('Nenhum pedido aqui')} texto={!loja ? t('Crie sua loja para começar a receber pedidos.') : t('Quando um cliente fizer um pedido na loja, ele aparece aqui.')} acao={!loja ? t('Criar minha loja') : undefined} onAcao={!loja ? () => setAba('loja') : undefined} />
-          ) : lista.map((p) => <CartaoPedido key={p.id} p={p} loja={loja} onStatus={mudarStatus} ocupado={ocupado} />)}
+          ) : lista.map((p) => <CartaoPedido key={p.id} p={p} loja={loja} onStatus={mudarStatus} onPago={marcarPago} onVisto={verIds} ocupado={ocupado} />)}
         </div>
       )}
     </div>

@@ -249,6 +249,7 @@ function criarServidor() {
   }
   async function funcao(token, nome, body, origem) {
     if (nome === 'passkey') return passkeyFn(token, body, origem);
+    if (nome === 'loja-asaas') { if (S.config.offline) throw rede(); return LOJA.funcao(uidDoToken(token), body); }   // cliente da loja chama 'cobrar' sem login
     if (S.config.offline) throw rede();
     const uid = uidDoToken(token); if (!uid) return { data: null, error: { message: 'Invalid JWT', status: 401 } };
     if (nome === 'assinatura-acoes' && S.mundo) { if (S.config.funcaoFora) return { data: null, error: { message: 'Function not found', status: 404 } }; return { data: await S.mundo.funcao(uid, body || {}), error: null }; }
@@ -265,7 +266,7 @@ function criarServidor() {
     S, async iniciar() { S.mundo = await require('./assinaturas.cjs').criar(S, { perfilDe, agoraMs, uidDoToken }); return S.mundo; }, get cakto() { return S.mundo; },
     // chamada vinda da página (page.exposeFunction)
     rpc(op, p) { S.chamadas.push({ op, token: p && p.token, dono: uidDoToken(p && p.token), req: p && p.req }); if (op.startsWith('auth.')) return auth(op.slice(5), p); if (op === 'db') return db(p.token, p.req); if (op === 'rpc') return rpc(p.token, p.nome, p.args); if (op === 'functions') return funcao(p.token, p.nome, p.body, p.origem); throw new Error('op desconhecida ' + op); },
-    whatsapp: WA, TOKEN_WA, passkeys: PK, loja: LOJA.estado,
+    whatsapp: WA, TOKEN_WA, passkeys: PK, loja: LOJA.estado, lojaSrv: LOJA,
     // utilitários dos testes
     linhas: (t, uid) => S.tabelas[t].filter(r => !uid || r.user_id === uid), uidPorEmail: (e) => S.porEmail.get(String(e).toLowerCase()), configurar: (o) => Object.assign(S.config, o),
     ultimoEmail: (tipo, para) => [...S.emails].reverse().find(e => e.tipo === tipo && (!para || e.para === para.toLowerCase())), tabelas: TABELAS,

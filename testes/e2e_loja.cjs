@@ -25,7 +25,7 @@ async function clienteAbre(browser, slug, largura = 390) {
   await page.route('https://loja.teste/**', (r) => { const u = new URL(r.request().url()); if (u.pathname === '/bundle.js') return r.fulfill({ status: 200, contentType: 'application/javascript', body: fs.readFileSync(BUNDLE) }); return r.fulfill({ status: 200, contentType: 'text/html', body: PAGINA }); });
   await page.exposeFunction('__sb', (op, p) => servidor.rpc(op, p)); await page.goto('https://loja.teste/loja/' + slug); return { ctx, page };
 }
-const novoProduto = async (p, nome, cat, estoque, preco) => { await btn(p, 'Produto').click(); await campo(p, 'Nome').fill(nome); await tid(p, 'produto-categoria').fill(cat); await campo(p, 'Estoque').fill(String(estoque)); await campo(p, 'Preço de venda').fill(String(preco)); await tid(p, 'produto-salvar').click(); await p.waitForTimeout(450); };
+const novoProduto = async (p, nome, cat, estoque, preco, desc) => { await btn(p, 'Produto').click(); await campo(p, 'Nome').fill(nome); if (desc) await tid(p, 'produto-descricao').fill(desc); await tid(p, 'produto-categoria').fill(cat); await campo(p, 'Estoque').fill(String(estoque)); await campo(p, 'Preço de venda').fill(String(preco)); await tid(p, 'produto-salvar').click(); await p.waitForTimeout(450); };
 
 (async () => {
   const browser = await chromium.launch();
@@ -39,7 +39,7 @@ const novoProduto = async (p, nome, cat, estoque, preco) => { await btn(p, 'Prod
   // ---- cadastra produtos pelo app (formato real dos dados) ----
   await nav(p, 'produtos');
   check((await tid(p, 'produtos-atalho-loja').count()) === 1, 'Produtos mostra o atalho "Sua loja online"');
-  await novoProduto(p, 'Água 500ml', 'Bebidas', 10, 3);
+  await novoProduto(p, 'Água 500ml', 'Bebidas', 10, 3, 'Água mineral sem gás, garrafa de 500 ml.');
   await novoProduto(p, 'Coca-Cola 2L', 'Bebidas', 3, 10.5);
   await novoProduto(p, 'Arroz 5kg', 'Mercearia', 0, 25);
   await novoProduto(p, 'Sabão em pó', 'Limpeza', 8, 12.9);
@@ -48,6 +48,7 @@ const novoProduto = async (p, nome, cat, estoque, preco) => { await btn(p, 'Prod
   await tid(p, 'produto-loja-mostrar').uncheck(); await tid(p, 'produto-salvar').click(); await p.waitForTimeout(2500);
   const prodsDb = servidor.linhas('produtos', uidDono); if (process.env.DEBUG_E2E) console.log('PRODS', JSON.stringify(prodsDb.map((x) => [x.id, x.dados.nome, x.dados.lojaOculto])));
   check(prodsDb.length === 5 && prodsDb.find((x) => x.dados.nome === 'Produto Secreto').dados.lojaOculto === true && !prodsDb.find((x) => x.dados.nome === 'Água 500ml').dados.lojaOculto, 'o "escondido" fica gravado só no produto escondido');
+  check(prodsDb.find((x) => x.dados.nome === 'Água 500ml').dados.descricao === 'Água mineral sem gás, garrafa de 500 ml.', 'a descrição do produto fica gravada no cadastro');
   // chave Pix do dono (Configurações → Pix) — gravada direto no banco simulado e o app recarregado
   { const cfg = servidor.linhas('configuracoes', uidDono).find((r) => r.chave === 'novix-settings'); const valor = { ...(cfg ? cfg.valor : {}), pixKey: '12345678901', pixNome: 'Mercadinho do Ze', pixCidade: 'Mage' }; if (cfg) cfg.valor = valor; else servidor.S.tabelas.configuracoes.push({ user_id: uidDono, chave: 'novix-settings', valor, criado_em: new Date().toISOString(), atualizado_em: new Date().toISOString() }); }
   await p.evaluate(() => { try { localStorage.removeItem('novix-settings'); } catch (e) { /* */ } }); await p.reload(); await esperarApp(p);
@@ -61,6 +62,7 @@ const novoProduto = async (p, nome, cat, estoque, preco) => { await btn(p, 'Prod
   await tid(p, 'loja-cfg-whatsapp').fill('21 99999-1234');
   await tid(p, 'loja-cfg-entrega').check(); await tid(p, 'loja-cfg-taxa').fill('5'); await tid(p, 'loja-cfg-minimo').fill('10');
   await tid(p, 'loja-cfg-descricao').fill('Entregamos no bairro. Seg a sáb.');
+  { const png = '/tmp/sb/logo_teste.png'; fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')); await tid(p, 'loja-cfg-logo-arquivo').setInputFiles(png); await tid(p, 'loja-cfg-logo-remover').waitFor({ timeout: 4000 }); check(/^data:image\/jpeg;base64,/.test(await tid(p, 'loja-cfg-logo-previa').locator('img').getAttribute('src')), 'logotipo escolhido vira JPEG pequeno e aparece na prévia'); }
   await tid(p, 'loja-cfg-pag-cartao').check();
   await tid(p, 'loja-cfg-slug').fill('a'); await tid(p, 'loja-cfg-salvar').click(); check((await corpo(p)).includes('Escolha um endereço para a loja'), 'endereço curto demais é recusado com mensagem');
   await tid(p, 'loja-cfg-slug').fill('mercadinho-ze'); await tid(p, 'loja-cfg-salvar').click(); await tid(p, 'loja-link-card').waitFor();
@@ -70,6 +72,17 @@ const novoProduto = async (p, nome, cat, estoque, preco) => { await btn(p, 'Prod
   check((await tid(p, 'loja-situacao').innerText()) === 'Aberta' && /4 de 5 produtos/.test(await tid(p, 'loja-resumo-produtos').innerText()), 'mostra "Aberta" e quantos produtos aparecem (4 de 5: um está escondido)');
   await p.evaluate(() => { window.__abertos = []; window.open = (u, a, b) => { window.__abertos.push(String(u)); return {}; }; });
   await tid(p, 'loja-enviar-zap').click(); const ab = await p.evaluate(() => window.__abertos); check(ab.length === 1 && ab[0].startsWith('https://wa.me/?text=') && decodeURIComponent(ab[0]).includes('/loja/mercadinho-ze') && decodeURIComponent(ab[0]).includes('Loja do Teste'), '"Enviar no WhatsApp" abre o WhatsApp com o link e o nome da loja', JSON.stringify(ab));
+  check(servidor.S.loja.lojas[0].logo.startsWith('data:image/jpeg;base64,') && servidor.S.loja.lojas[0].logo.length <= 60000, 'logotipo gravado na loja (JPEG, dentro do limite do banco)');
+  await p.evaluate(() => { window.__copiado = null; window.__compart = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copiado = t; } }, configurable: true }); navigator.share = async (d) => { window.__compart = d; }; });
+  await tid(p, 'loja-copiar').click(); await p.waitForTimeout(200); check((await p.evaluate(() => window.__copiado)) === url.trim() && /Link copiado/.test(await tid(p, 'loja-copiar').innerText()), 'botão "Copiar link" copia o link da loja');
+  await tid(p, 'loja-compartilhar').click(); await p.waitForTimeout(200); { const d = await p.evaluate(() => window.__compart); check(d && d.url === url.trim() && /Loja do Teste/.test(d.title), 'botão "Compartilhar" abre o menu do aparelho com o link'); }
+  await p.evaluate(() => { navigator.share = undefined; window.__copiado = null; }); await tid(p, 'loja-compartilhar').click(); await p.waitForTimeout(250); check((await p.evaluate(() => window.__copiado)) === url.trim() && (await tid(p, 'loja-aviso-compartilhar').count()) === 1, 'aparelho sem menu de compartilhar: copia o link e avisa');
+  await tid(p, 'loja-qr').click(); await tid(p, 'loja-qr-svg').waitFor();
+  { const arq = '/tmp/sb/qr_loja.png'; await tid(p, 'loja-qr-svg').screenshot({ path: arq });
+    const lido = require('child_process').execFileSync('python3', ['-I', '-c', 'import cv2,sys; t,_,_=cv2.QRCodeDetector().detectAndDecode(cv2.imread(sys.argv[1])); print(t)', arq]).toString().trim();
+    check(lido === url.trim(), 'o QR Code da loja é lido por um leitor de verdade e leva ao link da loja', lido); }
+  { const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 6000 }).catch(() => null), tid(p, 'loja-qr-baixar').click()]); check(dl && dl.suggestedFilename() === 'qrcode-mercadinho-ze.png', 'QR Code pode ser baixado como imagem'); }
+  await p.screenshot({ path: SAIDA + '/02b-dono-qr.png' }); await p.locator('.inova-modal h3:has-text("QR Code da loja") + button').click(); check((await tid(p, 'loja-qr-modal').count()) === 0, 'QR Code fecha no X'); await p.waitForTimeout(200);
   await p.screenshot({ path: SAIDA + '/02-dono-link.png', fullPage: true });
   check(await semRolagem(p), 'dono: sem rolagem horizontal');
 
@@ -81,6 +94,7 @@ const novoProduto = async (p, nome, cat, estoque, preco) => { await btn(p, 'Prod
   // ---- CLIENTE: abre o link ----
   const c1 = await clienteAbre(browser, 'mercadinho-ze'); const c = c1.page; await tid(c, 'loja-nome').waitFor();
   check((await tid(c, 'loja-nome').innerText()) === 'Loja do Teste', 'cliente: a loja abre pelo link, sem login', await tid(c, 'loja-nome').innerText());
+  check((await tid(c, 'loja-logo').count()) === 1, 'cliente vê o logotipo da loja');
   check((await c.locator('[data-testid^="loja-produto-"]').count()) === 4, 'cliente vê 4 produtos (o escondido não aparece; o sem estoque aparece como esgotado)', String(await c.locator('[data-testid^="loja-produto-"]').count()));
   const txt = await corpo(c); check(!txt.includes('Produto Secreto') && txt.includes('Água 500ml') && txt.includes('Esgotado'), 'produto escondido não aparece; esgotado é avisado');
   check((await tid(c, 'loja-secao-Bebidas').count()) === 1 && (await tid(c, 'loja-secao-Mercearia').count()) === 1 && (await tid(c, 'loja-secao-Limpeza').count()) === 1, 'produtos separados por categoria');
@@ -90,6 +104,7 @@ const novoProduto = async (p, nome, cat, estoque, preco) => { await btn(p, 'Prod
   await tid(c, 'loja-busca').fill('xyz'); check((await tid(c, 'loja-sem-resultado').count()) === 1, 'busca sem resultado avisa');
   await tid(c, 'loja-busca').fill(''); await tid(c, 'loja-cat-Limpeza').click(); check((await c.locator('[data-testid^="loja-produto-"]').count()) === 1, 'filtro por categoria'); await tid(c, 'loja-cat-todas').click();
   const idAgua = prodsDb.find((x) => x.dados.nome === 'Água 500ml').id, idCoca = prodsDb.find((x) => x.dados.nome === 'Coca-Cola 2L').id, idSabao = prodsDb.find((x) => x.dados.nome === 'Sabão em pó').id, idArroz = prodsDb.find((x) => x.dados.nome === 'Arroz 5kg').id;
+  check(/Água mineral sem gás/.test(await tid(c, 'loja-desc-' + idAgua).innerText()), 'cliente vê a descrição do produto');
   check((await tid(c, 'loja-add-' + idArroz).count()) === 0, 'produto esgotado não tem botão de adicionar');
   await tid(c, 'loja-add-' + idAgua).click(); await tid(c, 'loja-mais-' + idAgua).click(); await tid(c, 'loja-add-' + idCoca).click();
   for (let i = 0; i < 6; i++) await tid(c, 'loja-mais-' + idCoca).click().catch(() => {});
@@ -129,6 +144,7 @@ const novoProduto = async (p, nome, cat, estoque, preco) => { await btn(p, 'Prod
   check(ped.itens.every((i) => !('preco' in i) || true) && ped.itens.find((i) => i.id === idAgua).qtd === 2 && ped.itens.find((i) => i.id === idCoca).preco_centavos === 1050, 'itens com o preço do cadastro do dono');
   const estoqueAgua = servidor.linhas('produtos', uidDono).find((x) => x.id === idAgua).dados.estoque; check(Number(estoqueAgua) === 10, 'o pedido NÃO baixa o estoque sozinho (só quando o dono vende)');
   check((await tid(c, 'loja-pix').count()) === 0, 'pagou em dinheiro: não mostra Pix');
+  check(/Pagamento pendente/.test(await tid(c, 'loja-pedido-pagamento-status').innerText()) && ped.pagamento_status === 'pendente', 'confirmação mostra "Pagamento pendente" e o pedido nasce com pagamento pendente (o cliente não confirma pagamento sozinho)');
   const zap = await tid(c, 'loja-avisar-zap').getAttribute('href'); check(zap.startsWith('https://wa.me/5521999991234?text=') && decodeURIComponent(zap).replace(/\u00a0/g, ' ').includes('nº 1') && decodeURIComponent(zap).replace(/\u00a0/g, ' ').includes('troco para R$ 50,00'), 'botão "Avisar a loja no WhatsApp" leva o resumo do pedido para o número da loja');
   await c.screenshot({ path: SAIDA + '/06-cliente-confirmacao.png', fullPage: true });
   await tid(c, 'loja-novo-pedido').click(); await tid(c, 'loja-nome').waitFor(); check((await c.locator('[data-testid="loja-carrinho-contador"]').count()) === 0, 'depois do pedido o carrinho está vazio');
@@ -151,21 +167,63 @@ const novoProduto = async (p, nome, cat, estoque, preco) => { await btn(p, 'Prod
   servidor.linhas('produtos', uidDono).find((x) => x.id === idCoca).dados.estoque = 3;
 
   // ---- DONO: vê os pedidos separados ----
-  await p.getByRole('button', { name: /^Pedidos/ }).first().click(); await tid(p, 'pedidos-contagem-novos').waitFor(); await tid(p, 'pedidos-atualizar').click(); await p.waitForTimeout(500);
+  const estoqueDe = (id) => Number(servidor.linhas('produtos', uidDono).find((x) => x.id === id).dados.estoque);
+  const ate = async (fn, ms = 9000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await p.waitForTimeout(250); } return false; };
+  const anonPedido = (itens, fone, nome = 'Cliente X', pag = 'dinheiro') => servidor.rpc('rpc', { token: null, nome: 'loja_criar_pedido', args: { p_slug: 'mercadinho-ze', p_cliente: { nome, telefone: fone }, p_itens: itens, p_tipo: 'retirada', p_endereco: null, p_pagamento: pag, p_troco_para: null, p_obs: '' } });
+  await p.getByRole('button', { name: /^Pedidos da loja/ }).first().click(); await tid(p, 'pedidos-contagem-novos').waitFor(); await tid(p, 'pedidos-atualizar').click(); await p.waitForTimeout(500);
   check((await tid(p, 'pedidos-contagem-novos').innerText()) === '(2)', 'dono: 2 pedidos em "Novos"');
   check((await p.locator('[data-nav-id="loja"] >> text=Loja').count()) >= 1, 'menu continua com a aba Loja');
   await tid(p, 'pedidos-grupo-novos').click(); await tid(p, 'pedido-2').waitFor();
+  check((await tid(p, 'pedido-1').getAttribute('data-visto')) === 'nao' && (await tid(p, 'pedido-1-novo').count()) === 1 && /Pedidos da loja \(2\)/.test(await corpo(p)), 'pedidos que o dono ainda não viu aparecem com a etiqueta NOVO e contados no título');
   check((await tid(p, 'pedido-1-detalhe').count()) === 1 && /Rua das Flores, 42/.test(await tid(p, 'pedido-1-endereco').innerText()) && (await tid(p, 'pedido-1-obs').innerText()).includes('<b>x</b>'), 'dono vê o endereço e a observação (o texto <b> aparece como texto)');
+  check(/Pagamento pendente/.test(await tid(p, 'pedido-1-pagamento').innerText()) && /Dinheiro/.test(await tid(p, 'pedido-1-pagamento').innerText()), 'dono vê a forma de pagamento e "Pagamento pendente"');
   await p.screenshot({ path: SAIDA + '/08-dono-pedidos.png', fullPage: true });
   const zapCli = await tid(p, 'pedido-1-zap').getAttribute('href'); check(zapCli.startsWith('https://wa.me/5521988887766?text='), 'dono: "Avisar no WhatsApp" abre a conversa com o cliente');
-  await tid(p, 'pedido-1-avancar').click(); await p.waitForTimeout(400);
-  check(servidor.S.loja.pedidos[0].status === 'preparando' && (await tid(p, 'pedidos-contagem-novos').innerText()) === '(1)' && (await tid(p, 'pedidos-contagem-andamento').innerText()) === '(1)', 'aceitar: o pedido 1 sai de Novos e vai para Em andamento');
-  await tid(p, 'pedidos-grupo-andamento').click(); await tid(p, 'pedido-1-avancar').waitFor(); check(/Saiu para entrega/.test(await tid(p, 'pedido-1-avancar').innerText()), 'em preparo (entrega): o botão é "Saiu para entrega"');
-  await tid(p, 'pedido-1-avancar').click(); await p.waitForTimeout(300); await tid(p, 'pedido-1-avancar').click(); await p.waitForTimeout(300);
-  check(servidor.S.loja.pedidos[0].status === 'concluido', 'pedido 1 concluído'); await tid(p, 'pedidos-grupo-concluidos').click(); check((await tid(p, 'pedido-1').count()) === 1, 'aparece em Concluídos');
-  await tid(p, 'pedidos-grupo-novos').click(); await tid(p, 'pedido-2-cancelar').click(); await btn(p, 'Cancelar pedido').last().click(); await p.waitForTimeout(400);
-  check(servidor.S.loja.pedidos[1].status === 'cancelado', 'pedido 2 cancelado'); await tid(p, 'pedidos-grupo-cancelados').click(); check((await tid(p, 'pedido-2').count()) === 1, 'aparece em Cancelados');
-  check(Number(servidor.linhas('produtos', uidDono).find((x) => x.id === idAgua).dados.estoque) === 10, 'atender o pedido não mexe no estoque (a venda é registrada à parte)');
+  check(estoqueDe(idAgua) === 10 && estoqueDe(idCoca) === 3, 'com o pagamento pendente o estoque NÃO baixa');
+  // pagamento recebido -> baixa o estoque uma única vez
+  await tid(p, 'pedido-1-pago').click();
+  check(await ate(() => servidor.S.loja.pedidos[0].pagamento_status === 'pago' && servidor.S.loja.pedidos[0].status === 'pago'), 'dono marca como pago: pagamento "pago" e situação "Pago"');
+  check(await ate(() => estoqueDe(idAgua) === 8 && estoqueDe(idCoca) === 1), 'pagamento confirmado: o estoque baixa (Água 10→8, Coca 3→1)', JSON.stringify([estoqueDe(idAgua), estoqueDe(idCoca)]));
+  check(!!servidor.S.loja.pedidos[0].estoque_baixado_em, 'pedido marcado como baixado no banco (a baixa foi reivindicada uma vez)');
+  check((await tid(p, 'pedido-2').getAttribute('data-visto')) === 'nao' && !!servidor.S.loja.pedidos[0].visto_em && !servidor.S.loja.pedidos[1].visto_em, 'agir no pedido o marca como visto; o outro continua NOVO');
+  await tid(p, 'pedidos-marcar-vistos').click(); await ate(() => !!servidor.S.loja.pedidos[1].visto_em);
+  check(!!servidor.S.loja.pedidos[1].visto_em && (await tid(p, 'pedidos-marcar-vistos').count()) === 0 && !/Pedidos da loja \(/.test(await corpo(p)), '"Marcar todos como vistos" limpa as etiquetas e o contador');
+  // andamento: pago -> em preparação -> pronto -> finalizado
+  await tid(p, 'pedidos-grupo-andamento').click(); await tid(p, 'pedido-1-avancar').waitFor();
+  check(/Começar a preparar/.test(await tid(p, 'pedido-1-avancar').innerText()) && /Pago/.test(await tid(p, 'pedido-1-status').innerText()), 'pedido pago: o botão é "Começar a preparar"');
+  await tid(p, 'pedido-1-avancar').click(); await ate(() => servidor.S.loja.pedidos[0].status === 'preparando');
+  check(/Pronto para entrega/.test(await tid(p, 'pedido-1-avancar').innerText()) && /Em preparação/.test(await tid(p, 'pedido-1-status').innerText()), 'em preparação (entrega): o botão é "Pronto para entrega"');
+  await tid(p, 'pedido-1-avancar').click(); await ate(() => servidor.S.loja.pedidos[0].status === 'pronto');
+  await p.waitForTimeout(500); check(/Finalizar \(entregue\)/.test(await tid(p, 'pedido-1-avancar').innerText()), 'pronto (entrega): o botão é "Finalizar (entregue)"');
+  await tid(p, 'pedido-1-avancar').click(); await ate(() => servidor.S.loja.pedidos[0].status === 'finalizado');
+  await tid(p, 'pedidos-grupo-finalizados').click(); check((await tid(p, 'pedido-1').count()) === 1, 'finalizado aparece em "Finalizados"');
+  await p.waitForTimeout(1500); check(estoqueDe(idAgua) === 8 && estoqueDe(idCoca) === 1, 'finalizar não baixa o estoque de novo (sem baixa duplicada)');
+  // cancelar pedido que ainda não foi pago: não mexe no estoque
+  await tid(p, 'pedidos-grupo-novos').click(); await tid(p, 'pedido-2-cancelar').click(); await btn(p, 'Cancelar pedido').last().click(); await ate(() => servidor.S.loja.pedidos[1].status === 'cancelado');
+  await p.waitForTimeout(800); check(servidor.S.loja.pedidos[1].status === 'cancelado' && !servidor.S.loja.pedidos[1].estoque_baixado_em && estoqueDe(idSabao) === 8, 'cancelar pedido não pago: estoque intacto (Sabão continua 8)');
+  await tid(p, 'pedidos-grupo-cancelados').click(); check((await tid(p, 'pedido-2').count()) === 1, 'aparece em Cancelados');
+  // última unidade: pedido aberto reserva o estoque, o outro cliente não consegue comprar
+  const A = (await anonPedido([{ id: idSabao, qtd: 8 }], '21955550001', 'Cliente A')).data; check(A.ok === true, 'cliente A reserva as 8 unidades de Sabão (pedido em aberto)');
+  { const B = (await anonPedido([{ id: idSabao, qtd: 1 }], '21955550002', 'Cliente B')).data; check(B.ok === false && B.erro === 'sem_estoque' && B.disponivel === 0, 'cliente B não consegue comprar: as unidades estão reservadas pelo pedido do A', JSON.stringify(B)); }
+  { const pub = (await servidor.rpc('rpc', { token: null, nome: 'loja_publica', args: { p_slug: 'mercadinho-ze' } })).data; check(pub.produtos.find((x) => x.id === idSabao).estoque === 0 && pub.produtos.find((x) => x.id === idAgua).estoque === 8, 'catálogo público desconta as unidades reservadas (Sabão 0) e mostra o resto (Água 8)'); }
+  await c.reload(); await tid(c, 'loja-nome').waitFor(); check((await tid(c, 'loja-add-' + idSabao).count()) === 0 && /Esgotado/.test(await tid(c, 'loja-produto-' + idSabao).innerText()), 'na loja do cliente o produto reservado aparece como Esgotado');
+  await tid(p, 'pedidos-atualizar').click(); await tid(p, 'pedidos-grupo-novos').click(); await tid(p, `pedido-${A.numero}`).waitFor();
+  check((await tid(p, `pedido-${A.numero}`).getAttribute('data-visto')) === 'nao' && (await tid(p, `pedido-${A.numero}-novo`).count()) === 1, 'pedido novo chega com a etiqueta NOVO');
+  await tid(p, `pedido-${A.numero}-cancelar`).click(); await btn(p, 'Cancelar pedido').last().click(); await ate(() => servidor.S.loja.pedidos.find((x) => x.numero === A.numero).status === 'cancelado');
+  const B2 = (await anonPedido([{ id: idSabao, qtd: 1 }], '21955550002', 'Cliente B')).data; check(B2.ok === true, 'cancelou o pedido do A: a reserva é liberada e o B consegue comprar');
+  await tid(p, 'pedidos-atualizar').click(); await tid(p, 'pedidos-grupo-novos').click(); await tid(p, `pedido-${B2.numero}-pago`).waitFor(); await tid(p, `pedido-${B2.numero}-pago`).click();
+  check(await ate(() => estoqueDe(idSabao) === 7), 'B pagou: Sabão 8→7', String(estoqueDe(idSabao)));
+  await tid(p, 'pedidos-grupo-andamento').click(); await tid(p, `pedido-${B2.numero}-cancelar`).click(); await btn(p, 'Cancelar pedido').last().click();
+  check(await ate(() => estoqueDe(idSabao) === 8), 'B cancelou depois de pago: o estoque volta (Sabão 7→8)', String(estoqueDe(idSabao)));
+  await p.waitForTimeout(2000); check(estoqueDe(idSabao) === 8 && !!servidor.S.loja.pedidos.find((x) => x.numero === B2.numero).estoque_devolvido_em, 'a devolução acontece uma única vez (sem estoque a mais)');
+  { const pend = (await servidor.rpc('rpc', { token: servidor.tokenDe ? servidor.tokenDe(uidDono) : null, nome: 'loja_estoque_pendente', args: {} })); if (servidor.tokenDe) check(Array.isArray(pend.data) && pend.data.length === 0, 'nada pendente de baixa/devolução no fim'); }
+  // aviso dentro do app quando chega pedido novo (o dono está na aba de pedidos)
+  await tid(p, 'pedidos-grupo-novos').click(); const C = (await anonPedido([{ id: idAgua, qtd: 4 }], '21955550003', 'Cliente C')).data;
+  const nAntes = servidor.S.chamadas.length;
+  check(await p.getByText('Novo pedido na loja online!').first().waitFor({ timeout: 28000 }).then(() => true).catch(() => false), 'dono recebe aviso dentro do app: "Novo pedido na loja online!"');
+  if (process.env.DEBUG_E2E) console.log('DEBUG chamadas depois:', servidor.S.chamadas.slice(nAntes).map((x) => x.op + ':' + (x.tabela || x.nome)).join(','), '| oculto:', await p.evaluate(() => document.hidden), '|', (await corpo(p)).slice(0, 300).replace(/\n/g, ' '));
+  check(C.ok === true && (await tid(p, `pedido-${C.numero}-novo`).count()) === 1, 'o pedido novo aparece com a etiqueta NOVO');
+  check(Number(servidor.linhas('produtos', uidDono).find((x) => x.id === idAgua).dados.estoque) === 8, 'pedido novo não pago não mexe no estoque (Água continua 8)');
 
   // ---- fechar a loja ----
   await tid(p, 'pedidos-grupo-novos').click(); await btn(p, 'Minha loja').click(); await tid(p, 'loja-ligar').click(); await p.waitForTimeout(400);
@@ -181,6 +239,7 @@ const novoProduto = async (p, nome, cat, estoque, preco) => { await btn(p, 'Prod
   // ---- segurança do que o cliente anônimo pode chamar ----
   const anon = (nome, args) => servidor.rpc('rpc', { token: null, nome, args });
   { const r = await anon('loja_slug_livre', { p_slug: 'abc' }); check(r.error && r.error.code === '42501', 'anônimo não chama loja_slug_livre'); }
+  for (const [n, a] of [['loja_pedido_status', { p_id: 'x', p_status: 'pago' }], ['loja_marcar_pago', { p_id: 'x' }], ['loja_estoque_pendente', {}], ['loja_estoque_confirmar', { p_id: 'x', p_acao: 'baixar' }], ['loja_marcar_visto', { p_ids: [] }]]) { const r = await anon(n, a); check(r.error && r.error.code === '42501', `anônimo não chama ${n}`); }
   { const r = await servidor.rpc('db', { token: null, req: { tabela: 'pedidos_loja', op: 'select', filtros: [], ordens: [] } }); check(r.error && r.error.code === '42501', 'anônimo não lê a tabela de pedidos'); }
   { const r = await servidor.rpc('db', { token: null, req: { tabela: 'produtos', op: 'select', filtros: [], ordens: [] } }); check(r.error && r.error.code === '42501', 'anônimo não lê a tabela de produtos'); }
   { const r = await anon('loja_publica', { p_slug: 'mercadinho-ze' }); const j = JSON.stringify(r.data); check(r.data.ok && !/valorCompra|fornecedor|12345678901|pixKey|user_id/.test(j), 'o catálogo público não vaza custo, fornecedor, chave Pix nem id do dono'); }

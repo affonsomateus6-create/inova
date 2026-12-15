@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import Carregando from './Carregando.jsx';
 import { createPortal } from 'react-dom';
 import { Sparkles, Users, ShoppingCart, Package, LayoutDashboard, Wallet, Plus, X, Search, Phone, MapPin, ArrowLeft, TrendingUp, TrendingDown, AlertCircle, Trash2, Edit2, MessageCircle, Send, CreditCard, Check, Bell, Settings, LogOut, ChevronDown, Tag, Printer, Receipt, Truck, Briefcase, Sun, Moon, Monitor, Lock, Unlock, Eye, EyeOff, Archive, Upload, Download, FileText, RotateCcw, Calculator, Bot, ChevronRight, QrCode, Palette, ShieldCheck, Store, UserCog, Menu } from 'lucide-react';
@@ -14,7 +14,7 @@ import { usarKitGestao, BuscaProduto, CampoCategoria, FornecedoresDoProduto, Cam
 import { usarKitCustos, CustosProducaoView, DespesasFuncionario, ResumoDespesasEquipe, RecebiDeVendas, DespesasEquipeFinanceiro } from './CustosEquipeUI.jsx';
 import * as CE from './custosEquipe.js';
 import { usarKitOrcamentos, OrcamentosModule } from './OrcamentosUI.jsx';
-import { usarKitLoja, LojaModule } from './LojaDono.jsx';
+import { usarKitLoja, LojaModule, CartaoLoja, AcoesProdutoLoja } from './LojaDono.jsx';
 import * as LojaSvc from './lojaService.js';
 import * as LojaLg from './lojaLogica.js';
 
@@ -196,7 +196,7 @@ usarKit({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, bt
 usarKitAssinatura({ T: (a, b) => T(a, b), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, ConfirmDialog, locale: () => CURRENT_LOCALE });
 usarKitBoletos({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, ConfirmDialog, EmptyState, fmtData: (d) => fmtData(d), hojeLocal: () => hojeLocal(), uid: () => uid() });
 usarKitOrcamentos({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, ConfirmDialog, EmptyState, fmtData: (d) => fmtData(d), hojeLocal: () => hojeLocal(), uid: () => uid(), nowHM: () => nowHM(), comprimirFoto: (f, m, q) => comprimirFoto(f, m, q), zap: { disponivel: ZAP.whatsappDiretoDisponivel, status: ZAP.statusWhatsapp, conectar: ZAP.conectarWhatsapp, desconectar: ZAP.desconectarWhatsapp, enviar: ZAP.enviarOrcamentoWhatsapp, base64: ZAP.bytesParaBase64 } });
-usarKitLoja({ T: (a, b) => T(a, b), Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, SegTabs: (p) => SegTabs(p), EmptyState, ConfirmDialog });
+usarKitLoja({ T: (a, b) => T(a, b), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, SegTabs: (p) => SegTabs(p), EmptyState, ConfirmDialog });
 usarKitGestao({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, SegTabs, EmptyState, ConfirmDialog, fmtData: (d) => fmtData(d), hojeLocal: () => hojeLocal(), uid: () => uid(), nowHM: () => nowHM() });
 usarKitCaixa({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, SegTabs, EmptyState, fmtData: (d) => fmtData(d), uid: () => uid() });
 usarKitCustos({ T: (a, b) => T(a, b), brl: (n) => brl(n), Modal, Field, inputStyle, btnPrimary, btnGhost, PURPLE, PURPLE_TEXT, PURPLE_SOFT, SegTabs, EmptyState, ConfirmDialog, fmtData: (d) => fmtData(d), hojeLocal: () => hojeLocal(), rotuloMes: (m) => eqRotuloMes(m) });
@@ -259,6 +259,8 @@ const APP_CSS = `
         [data-nav-id] { transition: transform .16s var(--inova-ease), color .25s ease, filter .16s ease; }
         @keyframes inova-nav-pop { 0% { transform: scale(.78) translateY(2px); } 55% { transform: scale(1.22) translateY(-3px); } 100% { transform: none; } }
         [data-nav-id][aria-current="page"] svg { animation: inova-nav-pop .5s cubic-bezier(.34,1.56,.64,1); }
+        @keyframes inova-pisca { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(242,128,60,.75); } 50% { transform: scale(1.12); box-shadow: 0 0 0 7px rgba(242,128,60,0); } }
+        @media (prefers-reduced-motion: reduce) { .inova-pisca { animation: none !important; } }
         @keyframes novixFadeSlide { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
         @keyframes novixToastIn { from { opacity: 0; transform: translateY(-14px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
         .novix-toast { animation: novixToastIn .3s cubic-bezier(.34,1.56,.64,1) both; }
@@ -477,14 +479,33 @@ function NovixAppInner() {
   }
 
   const [tab, setTab] = useState('dashboard');
-  const [lojaNovos, setLojaNovos] = useState(0);   // pedidos novos da loja online (selo no menu)
-  useEffect(() => {   // confere pedidos novos da loja a cada minuto (fora da aba Loja, que se atualiza sozinha)
+  const [lojaNovos, setLojaNovos] = useState(0);   // pedidos da loja online que o dono ainda não viu (selo no menu)
+  const lojaNovosRef = useRef(null);   // última contagem conhecida (null = ainda não conferiu): o aviso só sai quando a contagem SOBE
+  const lojaEstoqueTrava = useRef(false);
+  const mudouNovos = useCallback((n) => {
+    const antes = lojaNovosRef.current; lojaNovosRef.current = n; setLojaNovos(n);
+    if (antes !== null && n > antes) showToast(n - antes === 1 ? T('Novo pedido na loja online!') : T('{0} novos pedidos na loja online!', [n - antes]));
+  }, []);
+  // Baixa/devolução de estoque dos pedidos da loja: o banco só ANOTA o que falta aplicar; quem mexe no estoque é este app (o dono é o autor do produto, e assim
+  // nenhum aparelho com dados antigos sobrescreve a baixa). Cada pedido é reivindicado uma única vez no banco antes de aplicar aqui.
+  const absorverEstoqueLoja = useCallback(async () => {
+    if (lojaEstoqueTrava.current) return; lojaEstoqueTrava.current = true;
+    try {
+      const r = await LojaSvc.estoquePendente(); if (!r.ok) return;
+      for (const ped of r.itens) {
+        const c = await LojaSvc.confirmarEstoque(ped.id, ped.acao); if (!c.ok) continue;
+        const aj = LojaLg.ajusteDeEstoque(ped.acao, ped.itens); if (!aj.size) continue;
+        setProducts(ps => ps.map(p => (aj.has(p.id) ? { ...p, estoque: Math.max(0, (Number(p.estoque) || 0) + aj.get(p.id)) } : p)));
+      }
+    } catch (e) { /* sem rede: tenta no próximo ciclo */ } finally { lojaEstoqueTrava.current = false; }
+  }, []);
+  useEffect(() => {   // confere pedidos novos da loja a cada minuto e aplica baixas de estoque pendentes (a aba Loja faz o mesmo mais rápido)
     if (!account.loggedIn) return undefined;
     let vivo = true;
-    const conferir = async () => { if (document.hidden || tab === 'loja') return; try { const r = await LojaSvc.listarPedidos(60); if (vivo && r.ok) setLojaNovos(LojaLg.contarNovos(r.pedidos)); } catch (e) { /* sem rede: tenta no próximo minuto */ } };
+    const conferir = async () => { if (document.hidden) return; try { if (tab !== 'loja') { const r = await LojaSvc.listarPedidos(60); if (vivo && r.ok) mudouNovos(LojaLg.contarNovos(r.pedidos)); } await absorverEstoqueLoja(); } catch (e) { /* sem rede: tenta no próximo minuto */ } };
     const t0 = setTimeout(conferir, 4000); const id = setInterval(conferir, 60000);
     return () => { vivo = false; clearTimeout(t0); clearInterval(id); };
-  }, [account.loggedIn, tab]);
+  }, [account.loggedIn, tab, mudouNovos, absorverEstoqueLoja]);
   const [investView, setInvestView] = useState('produtos');   // Investimentos: 'produtos' | 'producao' (custos de produção)
   useEffect(() => { if (ehFunc && !acessoPermite(funcAtual, tab)) setTab('dashboard'); }, [ehFunc, tab, funcAtual]);
   useEffect(() => {   // funcionário sai sozinho depois de um tempo sem usar (aparelho compartilhado)
@@ -688,6 +709,7 @@ function NovixAppInner() {
   const entregasAtrasadasN = pedidosAbertosN.filter(p => p.previstaEntrega < hojeL);
   const recebAtrasadosN = recebiveis.filter(r => statusReceb(r, hojeL).id === 'atrasado');
   const notificacoes = [
+    lojaNovos > 0 && { texto: lojaNovos === 1 ? T('1 pedido novo na loja online') : T('{0} pedidos novos na loja online', [lojaNovos]), tab: 'loja' },
     contasVencidasN.length > 0 && { texto: t('notif.overdue', { count: contasVencidasN.length, amount: mv(brl(contasVencidasN.reduce((a, c) => a + c.valor, 0))) }), tab: 'contas' },
     contasProximasN.length > 0 && { texto: t('notif.soon', { count: contasProximasN.length, days: diasLembrete }), tab: 'contas' },
     entregasAtrasadasN.length > 0 && { texto: t('notif.deliveriesLate', { count: entregasAtrasadasN.length }), tab: 'fornecedores' },
@@ -1412,6 +1434,10 @@ function NovixAppInner() {
                   {!ehFunc && <button type="button" data-testid="botao-ocultar-valores" aria-pressed={!!valoresOcultos} aria-label={valoresOcultos ? T('Mostrar valores') : T('Ocultar valores')} title={valoresOcultos ? T('Mostrar valores') : T('Ocultar valores')} onClick={() => setValoresOcultos(v => !v)} style={{ width: 34, height: 34, borderRadius: 11, border: 'none', background: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>{valoresOcultos ? <EyeOff size={15} color="white" /> : <Eye size={15} color="white" />}</button>}
                   {protAtiva && !trancado && <BotaoBloquear cor="white" estilo={{ background: 'rgba(255,255,255,0.12)', borderRadius: 11 }} tamanho={15} aoBloquear={protecaoCtl.bloquear} />}
                   <BotaoTema cor="white" estilo={{ background: 'rgba(255,255,255,0.12)', borderRadius: 11 }} tamanho={15} />
+                  {!ehFunc && <button type="button" data-testid="topo-loja" aria-label={lojaNovos > 0 ? T('Loja online: {0} pedido(s) novo(s)', [lojaNovos]) : T('Loja online')} title={T('Loja online')} onClick={() => setTab('loja')} style={{ position: 'relative', width: 34, height: 34, borderRadius: 11, border: 'none', background: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                    <Store size={15} color="white" />
+                    {lojaNovos > 0 && <span data-testid="topo-loja-pisca" className="inova-pisca" style={{ position: 'absolute', top: -5, right: -5, minWidth: 17, height: 17, padding: '0 4px', boxSizing: 'border-box', borderRadius: 9, background: '#F2803C', color: 'white', fontSize: 10.5, fontWeight: 800, lineHeight: '17px', textAlign: 'center', border: '1.5px solid ' + PURPLE_DARK, animation: 'inova-pisca 1.6s ease-in-out infinite' }}>{lojaNovos > 9 ? '9+' : lojaNovos}</span>}
+                  </button>}
                   <div style={{ position: 'relative' }}>
                     <button onClick={() => { setNotifOpen(v => !v); setSettingsOpen(false); }} style={{ width: 34, height: 34, borderRadius: 11, border: 'none', background: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', position: 'relative' }}>
                       <Bell size={15} color="white" />
@@ -1450,6 +1476,8 @@ function NovixAppInner() {
                 {T('Histórico de vendas e acrescentar produtos')}
               </button>
             </div>
+
+            {!ehFunc && <CartaoLoja versao={tab} onAbrir={() => setTab('loja')} testid="inicio-cartao-loja" />}
 
             <div style={{ display: 'grid', gridTemplateColumns: desktop ? '1.3fr 1fr' : '1fr', gap: 16, marginBottom: 20, alignItems: 'start' }}>
               <FaturamentoMes sales={sales} clients={clients} products={products} ocultar={ocultarValores} ehFunc={ehFunc} />
@@ -1623,8 +1651,9 @@ function NovixAppInner() {
             {prodVisao === 'vendas' && <HistoricoVendasView sales={sales} products={products} clients={clients} onAcrescentar={acrescentarVenda} />}
             {prodVisao === 'giro' && <GiroView sales={sales} products={products} onAbrirProduto={(p) => setProductModal(p)} />}
             {prodVisao === 'lista' && <>
+            {!ehFunc && <CartaoLoja versao={tab} onAbrir={() => setTab('loja')} testid="produtos-cartao-loja" />}
             <button type="button" data-testid="produtos-atalho-loja" onClick={() => setTab('loja')} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', border: '1px solid var(--k-f0eefa-line,#F0EEFA)', background: 'var(--k-white-bg,white)', borderRadius: 14, padding: '12px 14px', marginBottom: 14, cursor: 'pointer', fontFamily: 'inherit', color: 'inherit' }}>
-              <Store size={20} color={PURPLE} /><span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontWeight: 800, fontSize: 14 }}>{T('Sua loja online')}</span><span style={{ display: 'block', fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{T('Envie o link dos seus produtos no WhatsApp e receba pedidos.')}</span></span><ChevronRight size={18} />
+              <Store size={20} color={PURPLE} /><span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontWeight: 800, fontSize: 14 }}>{T('Sua loja online')}</span><span style={{ display: 'block', fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{T('Todo produto cadastrado já aparece na loja. Veja os pedidos e as configurações.')}</span></span><ChevronRight size={18} />
             </button>
             <EstoqueGraficos products={products} />
             <CodigosHub onAbrir={(aba) => (aba === 'etiquetas' ? usarRecurso('etiquetas', () => setCodigosView({ aba, n: Date.now() })) : (aba === 'escanear' || aba === 'vender') ? usarRecurso('scanner', () => setCodigosView({ aba, n: Date.now() })) : setCodigosView({ aba, n: Date.now() }))} />
@@ -1898,7 +1927,7 @@ function NovixAppInner() {
             precos={precosCompra} setPrecos={setPrecosCompra} contasPagar={contasPagar} setContasPagar={setContasPagar} notify={showToast}
           />
         )}
-        {tabRender === 'loja' && <LojaModule products={products} account={account} settings={settings} onNovos={setLojaNovos} abrirProdutos={() => setTab('produtos')} />}
+        {tabRender === 'loja' && <LojaModule products={products} account={account} settings={settings} onNovos={mudouNovos} onEstoque={absorverEstoqueLoja} abrirProdutos={() => setTab('produtos')} />}
         {ORCAMENTOS_NO_MENU && tabRender === 'orcamentos' && <OrcamentosModule orcamentos={orcamentos} setOrcamentos={setOrcamentos} pedidos={pedidosVenda} setPedidos={setPedidosVenda} clients={clients} products={products} empresa={O_limparEmpresa(settings.empresa)} setEmpresa={(e) => setSettings(st => ({ ...st, empresa: e }))} loja={account.nomeLoja || ''} notify={showToast} />}
         {tabRender === 'cofre' && <CofreComBoletos boletos={boletos} setBoletos={setBoletos} contasPagar={contasPagar} setContasPagar={setContasPagar} fornecedores={fornecedores} cofre={{ escopo: cofreEscopo(account.email), vinculos: vinculosCofre, senhaAtiva: protAtiva && areaProtegida(protecao, 'cofre'), onProteger: () => setSettingsOpen(true), notify: showToast }} />}
         {tabRender === 'caixa' && <CaixaModule caixas={caixas} setCaixas={setCaixas} sales={sales} payments={payments} entradas={entradasCaixa} retiradas={retiradas} clients={clients} products={products} onEntrada={adicionarEntrada} onRetirada={adicionarRetirada} quem={ehFunc ? funcAtual.nome : ''} notificar={showToast} />}
@@ -2380,6 +2409,7 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
         {!form.foto && !ocupadoImg && <div style={{ fontSize: 11.5, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 8, lineHeight: 1.45 }}>{T('Tire ou escolha uma foto: o aplicativo tira o fundo e deixa o produto centralizado em fundo branco. Sem foto, "Criar imagem" faz um desenho simples do produto.')}</div>}
       </Field>
       <Field label={T('Nome')}><input style={inputStyle} value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} /></Field>
+      <Field label={T('Descrição (aparece na loja online)')}><textarea data-testid="produto-descricao" rows={2} maxLength={300} style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }} value={form.descricao || ''} onChange={e => setForm({ ...form, descricao: e.target.value })} placeholder={T('Ex.: Garrafa de 2 litros, bem gelada.')} /></Field>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         <Field label={T('Código')}><input style={inputStyle} value={form.codigo} onChange={e => setForm({ ...form, codigo: e.target.value })} /></Field>
         <CampoCategoria form={form} setForm={setForm} nomesCategorias={nomesCategorias} />
@@ -2398,6 +2428,7 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
         <input type="checkbox" data-testid="produto-loja-mostrar" checked={!form.lojaOculto} onChange={e => setForm({ ...form, lojaOculto: !e.target.checked })} style={{ width: 20, height: 20, accentColor: PURPLE }} />
         <span>{T('Mostrar na loja online')}<span style={{ display: 'block', fontWeight: 500, fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{T('Aparece no link da sua loja, se ela estiver aberta.')}</span></span>
       </label>
+      {data && data.id && <AcoesProdutoLoja produto={{ ...form, id: data.id }} />}
       <Field label={T('Localização')}>
         <input data-testid="produto-localizacao" list="inova-locais" maxLength={60} style={inputStyle} value={form.localizacao || ''} onChange={e => setForm({ ...form, localizacao: e.target.value })} placeholder={T('Ex.: Corredor 2, prateleira B, depósito')} />
         <datalist id="inova-locais">{PCAMPOS.sugestoes(products, 'localizacao').map(v => <option key={v} value={v} />)}</datalist>
@@ -4159,6 +4190,88 @@ function T(texto, args) {
 const I18N_TXT = {
   en: {
   // ---- Loja online ----
+    "1 pedido novo na loja online": "1 new order in the online store",
+    "A imagem foi baixada: envie pelo WhatsApp ou Instagram.": "The image was downloaded: send it on WhatsApp or Instagram.",
+    "Compartilhar como imagem": "Share as image",
+    "Compartilhe com seus clientes": "Share with your customers",
+    "Esse é o link da sua loja": "This is your store link",
+    "Este produto está escondido da loja: o cliente não vê. Ligue \"Mostrar na loja online\" e salve.": "This product is hidden from the store: customers can't see it. Turn on \"Show in online store\" and save.",
+    "Gerando imagem…": "Generating image…",
+    "Link do produto copiado: cole onde quiser.": "Product link copied: paste it anywhere.",
+    "Loja online: {0} pedido(s) novo(s)": "Online store: {0} new order(s)",
+    "Não consegui abrir agora.": "I couldn't open it right now.",
+    "Não consegui compartilhar agora.": "I couldn't share right now.",
+    "Não consegui copiar. Segure o link e copie.": "I couldn't copy. Press and hold the link to copy it.",
+    "Não consegui gerar a imagem agora.": "I couldn't generate the image right now.",
+    "Peça aqui: {0}": "Order here: {0}",
+    "Seus produtos já cadastrados viram uma loja com link: o cliente escolhe, põe no carrinho e faz o pedido.": "Your registered products become a store with a link: customers choose, add to the cart and place the order.",
+    "Sua loja está fechada: ligue em Loja para receber pedidos.": "Your store is closed: turn it on in Store to receive orders.",
+    "Todo produto cadastrado já aparece na loja. Veja os pedidos e as configurações.": "Every registered product already appears in the store. See orders and settings.",
+    "Ver na loja": "View in store",
+    "{0} pedidos novos na loja online": "{0} new orders in the online store",
+    "A chave foi aceita, mas não consegui configurar o aviso de pagamento no Asaas.": "The key was accepted, but I couldn't set up the payment notice in Asaas.",
+    "Aguardando o Asaas confirmar o pagamento. Quando confirmar, o pedido muda para \"Pago\" sozinho e o estoque baixa.": "Waiting for Asaas to confirm the payment. Once confirmed, the order changes to \"Paid\" by itself and stock is deducted.",
+    "Ambiente da chave": "Key environment",
+    "Ambiente de produção": "Production environment",
+    "Ambiente de teste (nenhum dinheiro de verdade)": "Test environment (no real money)",
+    "Ative \"Pix online\" e/ou \"Cartão de crédito online\" em Configurar loja → Formas de pagamento. A chave fica guardada só no servidor e não pode ser lida de volta.": "Turn on \"Online Pix\" and/or \"Online credit card\" in Configure store → Payment methods. The key is kept only on the server and cannot be read back.",
+    "Cartão de crédito online": "Online credit card",
+    "Cartão online": "Online card",
+    "Chave de API do Asaas": "Asaas API key",
+    "Cole a chave aqui embaixo. Nós configuramos o aviso de pagamento sozinhos.": "Paste the key below. We set up the payment notice automatically.",
+    "Conectando…": "Connecting…",
+    "Conectar Asaas": "Connect Asaas",
+    "Conferindo…": "Checking…",
+    "Crie sua conta grátis em asaas.com (ou use a que já tem).": "Create your free account at asaas.com (or use the one you have).",
+    "Desconectar Asaas": "Disconnect Asaas",
+    "Desconectar o Asaas?": "Disconnect Asaas?",
+    "Entre na sua conta de novo para conectar.": "Sign in again to connect.",
+    "Este pedido foi pago online mas está cancelado: devolva o valor ao cliente pelo painel do Asaas.": "This order was paid online but is cancelled: refund the customer in the Asaas dashboard.",
+    "Este pedido já foi pago online. Cancelar NÃO devolve o dinheiro sozinho: devolva pelo painel do Asaas. O estoque volta sozinho.": "This order was already paid online. Cancelling does NOT refund the money by itself: refund it in the Asaas dashboard. Stock returns by itself.",
+    "Estornado": "Refunded",
+    "No Asaas, vá em Integrações → Chave de API e gere uma chave.": "In Asaas, go to Integrations → API key and generate a key.",
+    "Não consegui conferir o pagamento online agora.": "I couldn't check online payment right now.",
+    "Não foi possível conectar agora. Tente de novo.": "Couldn't connect right now. Try again.",
+    "O Asaas não aceitou essa chave. Confira se copiou ela inteira e se o ambiente (produção ou teste) é o mesmo da chave.": "Asaas didn't accept that key. Check that you copied all of it and that the environment (production or test) matches the key.",
+    "O Asaas não respondeu agora. Tente de novo em instantes.": "Asaas didn't respond. Try again in a moment.",
+    "O cliente paga pelo celular e o pedido muda para \"Pago\" sozinho quando o Asaas confirma. O dinheiro cai direto na sua conta Asaas e o estoque só baixa depois da confirmação.": "The customer pays on their phone and the order changes to \"Paid\" by itself when Asaas confirms. The money goes straight to your Asaas account and stock is only deducted after confirmation.",
+    "Pagamento online (Pix e cartão)": "Online payment (Pix and card)",
+    "Pix e cartão online precisam da conta Asaas conectada (na tela da loja, em \"Pagamento online\").": "Online Pix and card need the Asaas account connected (in the store screen, under \"Online payment\").",
+    "Pix e cartão online saem da loja. Pedidos já pagos continuam valendo. Você pode conectar de novo quando quiser.": "Online Pix and card are removed from the store. Orders already paid remain valid. You can reconnect whenever you want.",
+    "Pix online": "Online Pix",
+    "Pix online (confirmação automática)": "Online Pix (automatic confirmation)",
+    "Produção (dinheiro de verdade)": "Production (real money)",
+    "Seu acesso ao INOVA precisa estar ativo (teste grátis ou assinatura) para conectar o pagamento online.": "Your INOVA access must be active (free trial or subscription) to connect online payment.",
+    "Teste (sandbox do Asaas)": "Test (Asaas sandbox)",
+    "Marcar todos como vistos": "Mark all as seen",
+    "Baixar imagem do QR Code": "Download QR Code image",
+    "Cole no balcão ou na vitrine: o cliente aponta a câmera do celular e abre a loja.": "Stick it on the counter or window: customers point their phone camera and open the store.",
+    "Começar a preparar": "Start preparing",
+    "Compartilhar": "Share",
+    "Descrição (aparece na loja online)": "Description (shown in the online store)",
+    "Em preparação": "Being prepared",
+    "Escolher imagem": "Choose image",
+    "Ex.: Garrafa de 2 litros, bem gelada.": "E.g.: 2-liter bottle, ice cold.",
+    "Finalizados": "Finished",
+    "Finalizar (entregue)": "Finish (delivered)",
+    "Finalizar (retirado)": "Finish (picked up)",
+    "Logotipo / foto da loja (opcional)": "Store logo / photo (optional)",
+    "Marcar como pago": "Mark as paid",
+    "NOVO": "NEW",
+    "Novo pedido na loja online!": "New order in the online store!",
+    "Não consegui usar essa imagem. Tente outra.": "I couldn't use that image. Try another one.",
+    "Não foi possível baixar a imagem agora.": "Couldn't download the image right now.",
+    "O cliente não é avisado sozinho. Use \"Avisar no WhatsApp\" depois de cancelar. Se o estoque já tinha sido baixado, ele volta sozinho.": "The customer is not notified automatically. Use \"Notify on WhatsApp\" after cancelling. If stock was already deducted, it goes back by itself.",
+    "O link é grande demais para o QR Code.": "The link is too long for a QR Code.",
+    "Pagamento pendente": "Payment pending",
+    "Pedidos da loja": "Store orders",
+    "Pronto para entrega": "Ready for delivery",
+    "Pronto para retirada": "Ready for pickup",
+    "QR Code": "QR Code",
+    "QR Code da loja": "Store QR Code",
+    "Seu aparelho não tem o menu de compartilhar. O link foi copiado: cole onde quiser.": "Your device has no share menu. The link was copied: paste it anywhere.",
+    "Trocar imagem": "Change image",
+    "{0} novos pedidos na loja online!": "{0} new orders in the online store!",
     "A loja está fechada: quem abrir o link verá \"Loja não encontrada\". Abra a loja para receber pedidos.": "The store is closed: anyone opening the link will see \"Store not found\". Open the store to receive orders.",
     "A taxa de entrega vai de R$ 0 a R$ 1.000.": "The delivery fee goes from R$ 0 to R$ 1,000.",
     "Aberta": "Open",
@@ -6224,6 +6337,88 @@ const I18N_TXT = {
   },
   es: {
   // ---- Loja online ----
+    "1 pedido novo na loja online": "1 pedido nuevo en la tienda en línea",
+    "A imagem foi baixada: envie pelo WhatsApp ou Instagram.": "La imagen se descargó: envíala por WhatsApp o Instagram.",
+    "Compartilhar como imagem": "Compartir como imagen",
+    "Compartilhe com seus clientes": "Comparte con tus clientes",
+    "Esse é o link da sua loja": "Este es el enlace de tu tienda",
+    "Este produto está escondido da loja: o cliente não vê. Ligue \"Mostrar na loja online\" e salve.": "Este producto está oculto en la tienda: el cliente no lo ve. Activa \"Mostrar en la tienda en línea\" y guarda.",
+    "Gerando imagem…": "Generando imagen…",
+    "Link do produto copiado: cole onde quiser.": "Enlace del producto copiado: pégalo donde quieras.",
+    "Loja online: {0} pedido(s) novo(s)": "Tienda en línea: {0} pedido(s) nuevo(s)",
+    "Não consegui abrir agora.": "No pude abrirlo ahora.",
+    "Não consegui compartilhar agora.": "No pude compartir ahora.",
+    "Não consegui copiar. Segure o link e copie.": "No pude copiar. Mantén presionado el enlace para copiarlo.",
+    "Não consegui gerar a imagem agora.": "No pude generar la imagen ahora.",
+    "Peça aqui: {0}": "Pide aquí: {0}",
+    "Seus produtos já cadastrados viram uma loja com link: o cliente escolhe, põe no carrinho e faz o pedido.": "Tus productos registrados se convierten en una tienda con enlace: el cliente elige, agrega al carrito y hace el pedido.",
+    "Sua loja está fechada: ligue em Loja para receber pedidos.": "Tu tienda está cerrada: actívala en Tienda para recibir pedidos.",
+    "Todo produto cadastrado já aparece na loja. Veja os pedidos e as configurações.": "Todo producto registrado ya aparece en la tienda. Mira los pedidos y la configuración.",
+    "Ver na loja": "Ver en la tienda",
+    "{0} pedidos novos na loja online": "{0} pedidos nuevos en la tienda en línea",
+    "A chave foi aceita, mas não consegui configurar o aviso de pagamento no Asaas.": "La clave fue aceptada, pero no pude configurar el aviso de pago en Asaas.",
+    "Aguardando o Asaas confirmar o pagamento. Quando confirmar, o pedido muda para \"Pago\" sozinho e o estoque baixa.": "Esperando que Asaas confirme el pago. Al confirmar, el pedido pasa a \"Pagado\" solo y se descuenta el stock.",
+    "Ambiente da chave": "Entorno de la clave",
+    "Ambiente de produção": "Entorno de producción",
+    "Ambiente de teste (nenhum dinheiro de verdade)": "Entorno de prueba (sin dinero real)",
+    "Ative \"Pix online\" e/ou \"Cartão de crédito online\" em Configurar loja → Formas de pagamento. A chave fica guardada só no servidor e não pode ser lida de volta.": "Activa \"Pix en línea\" y/o \"Tarjeta de crédito en línea\" en Configurar tienda → Formas de pago. La clave se guarda solo en el servidor y no se puede volver a leer.",
+    "Cartão de crédito online": "Tarjeta de crédito en línea",
+    "Cartão online": "Tarjeta en línea",
+    "Chave de API do Asaas": "Clave de API de Asaas",
+    "Cole a chave aqui embaixo. Nós configuramos o aviso de pagamento sozinhos.": "Pega la clave abajo. Configuramos el aviso de pago automáticamente.",
+    "Conectando…": "Conectando…",
+    "Conectar Asaas": "Conectar Asaas",
+    "Conferindo…": "Comprobando…",
+    "Crie sua conta grátis em asaas.com (ou use a que já tem).": "Crea tu cuenta gratis en asaas.com (o usa la que ya tienes).",
+    "Desconectar Asaas": "Desconectar Asaas",
+    "Desconectar o Asaas?": "¿Desconectar Asaas?",
+    "Entre na sua conta de novo para conectar.": "Inicia sesión de nuevo para conectar.",
+    "Este pedido foi pago online mas está cancelado: devolva o valor ao cliente pelo painel do Asaas.": "Este pedido se pagó en línea pero está cancelado: devuelve el valor al cliente en el panel de Asaas.",
+    "Este pedido já foi pago online. Cancelar NÃO devolve o dinheiro sozinho: devolva pelo painel do Asaas. O estoque volta sozinho.": "Este pedido ya se pagó en línea. Cancelar NO devuelve el dinero solo: devuélvelo en el panel de Asaas. El stock vuelve solo.",
+    "Estornado": "Reembolsado",
+    "No Asaas, vá em Integrações → Chave de API e gere uma chave.": "En Asaas, ve a Integraciones → Clave de API y genera una clave.",
+    "Não consegui conferir o pagamento online agora.": "No pude comprobar el pago en línea ahora.",
+    "Não foi possível conectar agora. Tente de novo.": "No fue posible conectar ahora. Inténtalo de nuevo.",
+    "O Asaas não aceitou essa chave. Confira se copiou ela inteira e se o ambiente (produção ou teste) é o mesmo da chave.": "Asaas no aceptó esa clave. Comprueba que la copiaste completa y que el entorno (producción o prueba) es el de la clave.",
+    "O Asaas não respondeu agora. Tente de novo em instantes.": "Asaas no respondió ahora. Inténtalo de nuevo en unos instantes.",
+    "O cliente paga pelo celular e o pedido muda para \"Pago\" sozinho quando o Asaas confirma. O dinheiro cai direto na sua conta Asaas e o estoque só baixa depois da confirmação.": "El cliente paga desde el celular y el pedido pasa a \"Pagado\" solo cuando Asaas confirma. El dinero va directo a tu cuenta de Asaas y el stock solo se descuenta tras la confirmación.",
+    "Pagamento online (Pix e cartão)": "Pago en línea (Pix y tarjeta)",
+    "Pix e cartão online precisam da conta Asaas conectada (na tela da loja, em \"Pagamento online\").": "Pix y tarjeta en línea necesitan la cuenta de Asaas conectada (en la pantalla de la tienda, en \"Pago en línea\").",
+    "Pix e cartão online saem da loja. Pedidos já pagos continuam valendo. Você pode conectar de novo quando quiser.": "Pix y tarjeta en línea salen de la tienda. Los pedidos ya pagados siguen valiendo. Puedes conectar de nuevo cuando quieras.",
+    "Pix online": "Pix en línea",
+    "Pix online (confirmação automática)": "Pix en línea (confirmación automática)",
+    "Produção (dinheiro de verdade)": "Producción (dinero real)",
+    "Seu acesso ao INOVA precisa estar ativo (teste grátis ou assinatura) para conectar o pagamento online.": "Tu acceso a INOVA debe estar activo (prueba gratis o suscripción) para conectar el pago en línea.",
+    "Teste (sandbox do Asaas)": "Prueba (sandbox de Asaas)",
+    "Marcar todos como vistos": "Marcar todos como vistos",
+    "Baixar imagem do QR Code": "Descargar imagen del código QR",
+    "Cole no balcão ou na vitrine: o cliente aponta a câmera do celular e abre a loja.": "Pégalo en el mostrador o la vitrina: el cliente apunta la cámara del celular y abre la tienda.",
+    "Começar a preparar": "Empezar a preparar",
+    "Compartilhar": "Compartir",
+    "Descrição (aparece na loja online)": "Descripción (aparece en la tienda en línea)",
+    "Em preparação": "En preparación",
+    "Escolher imagem": "Elegir imagen",
+    "Ex.: Garrafa de 2 litros, bem gelada.": "Ej.: Botella de 2 litros, bien fría.",
+    "Finalizados": "Finalizados",
+    "Finalizar (entregue)": "Finalizar (entregado)",
+    "Finalizar (retirado)": "Finalizar (retirado)",
+    "Logotipo / foto da loja (opcional)": "Logotipo / foto de la tienda (opcional)",
+    "Marcar como pago": "Marcar como pagado",
+    "NOVO": "NUEVO",
+    "Novo pedido na loja online!": "¡Nuevo pedido en la tienda en línea!",
+    "Não consegui usar essa imagem. Tente outra.": "No pude usar esa imagen. Prueba con otra.",
+    "Não foi possível baixar a imagem agora.": "No fue posible descargar la imagen ahora.",
+    "O cliente não é avisado sozinho. Use \"Avisar no WhatsApp\" depois de cancelar. Se o estoque já tinha sido baixado, ele volta sozinho.": "El cliente no recibe aviso automático. Usa \"Avisar por WhatsApp\" después de cancelar. Si el stock ya se había descontado, vuelve solo.",
+    "O link é grande demais para o QR Code.": "El enlace es demasiado largo para el código QR.",
+    "Pagamento pendente": "Pago pendiente",
+    "Pedidos da loja": "Pedidos de la tienda",
+    "Pronto para entrega": "Listo para entrega",
+    "Pronto para retirada": "Listo para retirar",
+    "QR Code": "Código QR",
+    "QR Code da loja": "Código QR de la tienda",
+    "Seu aparelho não tem o menu de compartilhar. O link foi copiado: cole onde quiser.": "Tu dispositivo no tiene menú de compartir. El enlace se copió: pégalo donde quieras.",
+    "Trocar imagem": "Cambiar imagen",
+    "{0} novos pedidos na loja online!": "¡{0} nuevos pedidos en la tienda en línea!",
     "A loja está fechada: quem abrir o link verá \"Loja não encontrada\". Abra a loja para receber pedidos.": "La tienda está cerrada: quien abra el enlace verá \"Tienda no encontrada\". Abre la tienda para recibir pedidos.",
     "A taxa de entrega vai de R$ 0 a R$ 1.000.": "La tarifa de entrega va de R$ 0 a R$ 1.000.",
     "Aberta": "Abierta",

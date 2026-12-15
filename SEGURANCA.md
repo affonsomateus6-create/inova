@@ -170,3 +170,6 @@ sem MFA obrigatório para administrador (ainda não existe nenhum admin cadastra
 
 ## Loja online (migração 0031)
 Três funções ficam liberadas para `anon` de propósito: `loja_publica`, `loja_fotos` e `loja_criar_pedido` (a página da loja não tem login). Elas não leem nada além do catálogo permitido, recalculam preço no banco e têm limites contra spam. Detalhes e testes em `LOJA-ONLINE.md`. Qualquer outra função executável por `anon` continua sendo um problema.
+
+### Loja online — pagamento online (migração 0033, Asaas)
+Quem confirma pagamento é **só** o webhook do provedor, depois de o servidor conferir o pagamento no próprio Asaas (`GET /payments/{id}`). Chave de API e token do webhook ficam no Vault; as funções `loja_confirmar_pagamento`, `loja_pagamento_estornado`, `loja_vincular_cobranca`, `loja_registrar_evento` e `loja_asaas_*` são **só `service_role`**. Para `anon` ficam liberadas apenas `loja_publica`, `loja_fotos`, `loja_criar_pedido` e `loja_pedido_situacao` (esperado nos avisos do Supabase). Limite: ainda não validado contra o Asaas real (usar o sandbox primeiro).

@@ -5,7 +5,7 @@
 // =====================================================================================================================
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import * as L from './lojaLogica.js';
-import { carregarLoja, carregarFotos, enviarPedido } from './lojaService.js';
+import { carregarLoja, carregarFotos, enviarPedido, pedidoSituacao, cobrarPedido } from './lojaService.js';
 import { montarPayloadPix } from './pix.js';
 
 const COR = '#8B2FF5'; const COR_ESCURA = '#6B1FD8'; const COR_SUAVE = '#F1E7FE'; const TEXTO = '#1F1B33'; const MUDO = '#6B6580'; const LINHA = '#E9E6F2'; const FUNDO = '#F7F6FB'; const ERRO = '#B0472D'; const OK = '#0F6E56';
@@ -61,13 +61,14 @@ function Passo({ produto, qtd, onMais, onMenos }) {
   );
 }
 
-function Cartao({ produto, qtd, foto, onVisivel, onMais, onMenos }) {
+function Cartao({ produto, qtd, foto, destacado, onVisivel, onMais, onMenos }) {
   return (
-    <article data-testid={`loja-produto-${produto.id}`} style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', opacity: L.disponivel(produto) ? 1 : 0.7 }}>
+    <article data-testid={`loja-produto-${produto.id}`} style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', opacity: L.disponivel(produto) ? 1 : 0.7, ...(destacado ? { borderColor: COR, boxShadow: `0 0 0 3px ${COR_SUAVE}, 0 6px 18px rgba(139,47,245,.25)` } : null) }} data-destacado={destacado ? 'sim' : undefined}>
       <Miniatura produto={produto} foto={foto} onVisivel={onVisivel} />
       <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
         <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{produto.nome}</h3>
         {produto.marca && <div style={{ fontSize: 12, color: MUDO }}>{produto.marca}</div>}
+        {produto.descricao && <div data-testid={`loja-desc-${produto.id}`} style={{ fontSize: 12.5, color: MUDO, lineHeight: 1.35, overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{produto.descricao}</div>}
         <div style={{ fontSize: 17, fontWeight: 800, color: TEXTO, marginTop: 2 }}>{L.brlCent(produto.preco)}{produto.unidade && produto.unidade !== 'un' && <span style={{ fontSize: 12, fontWeight: 600, color: MUDO }}> / {produto.unidade}</span>}</div>
         <div style={{ marginTop: 'auto', paddingTop: 8 }}><Passo produto={produto} qtd={qtd} onMais={onMais} onMenos={onMenos} /></div>
       </div>
@@ -89,6 +90,9 @@ export default function LojaPublica({ slug }) {
   const [erro, setErro] = useState('');
   const [pedido, setPedido] = useState(null);           // pedido confirmado
   const [copiado, setCopiado] = useState(false);
+  const chavePend = `${chaveLS}-pendente`;
+  const [pag, setPag] = useState(null);                  // pagamento online do pedido: { fase: 'pedir_doc'|'cobrando'|'aguardando'|'pago'|'expirado'|'erro', forma, payload, imagem, url, erro }
+  const [documento, setDocumento] = useState('');       // CPF/CNPJ do pagador: só na memória, vai para o provedor e não é guardado
   const fila = useRef(new Set()); const pedidos = useRef(new Set()); const timer = useRef(null);
 
   const carregar = useCallback(async () => {
@@ -97,8 +101,43 @@ export default function LojaPublica({ slug }) {
     if (r.ok) { setDados(r); setEstado('ok'); } else setEstado(r.erro === 'rede' || r.erro === 'interno' ? 'rede' : 'nao_encontrada');
   }, [slug]);
   useEffect(() => { carregar(); }, [carregar]);
+  // link de um produto (…/loja/nome?p=<id>): rola até ele e destaca por alguns segundos
+  const [destaque, setDestaque] = useState('');
+  useEffect(() => {
+    if (!dados || !dados.produtos) return undefined;
+    let id = ''; try { id = new URLSearchParams(window.location.search).get('p') || ''; } catch (e) { id = ''; }
+    if (!id || !dados.produtos.some((x) => x.id === id)) return undefined;
+    setDestaque(id);
+    const t1 = setTimeout(() => { try { const el = document.querySelector(`[data-testid="loja-produto-${CSS.escape(id)}"]`); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* sem rolagem */ } }, 350);
+    const t2 = setTimeout(() => setDestaque(''), 6000);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [dados]);
   useEffect(() => { if (dados && dados.loja) document.title = `${dados.loja.nome || 'Loja'} — pedidos online`; }, [dados]);
   useEffect(() => { guardar(chaveLS, { carrinho, form: { ...form, troco: '' } }); }, [chaveLS, carrinho, form]);
+  // pedido online em andamento: se a pessoa recarregar a página, volta para o pagamento (se ainda estiver no prazo)
+  useEffect(() => {
+    const p = ler(chavePend, null); if (!p || !p.id || !L.ehPagamentoOnline(p.pagamento)) return undefined;
+    let vivo = true;
+    (async () => {
+      const r = await pedidoSituacao(p.id); if (!vivo || !r.ok) return;
+      if (r.pagamento_status === 'pago') { setPedido(p); setPag({ fase: 'pago' }); }
+      else if (r.expirado) guardar(chavePend, null);
+      else { setPedido(p); setPag({ fase: 'pedir_doc' }); }
+    })();
+    return () => { vivo = false; };
+  }, [chavePend]);
+  // acompanha o pagamento: o servidor só marca "pago" quando o provedor confirma (a página nunca decide isso)
+  useEffect(() => {
+    if (!pedido || !pedido.id || !pag || pag.fase !== 'aguardando') return undefined;
+    let vivo = true;
+    const conferir = async () => {
+      const r = await pedidoSituacao(pedido.id); if (!vivo || !r.ok) return;
+      if (r.pagamento_status === 'pago') { setPag((x) => ({ ...(x || {}), fase: 'pago' })); guardar(chavePend, null); }
+      else if (r.expirado) { setPag({ fase: 'expirado' }); guardar(chavePend, null); }
+    };
+    const id = setInterval(conferir, 3500); const vis = () => { if (!document.hidden) conferir(); }; document.addEventListener('visibilitychange', vis);
+    return () => { vivo = false; clearInterval(id); document.removeEventListener('visibilitychange', vis); };
+  }, [pedido, pag, chavePend]);
 
   const produtos = dados ? dados.produtos : [];
   const loja = dados ? dados.loja : null;
@@ -130,14 +169,28 @@ export default function LojaPublica({ slug }) {
     if (temAviso) { setErro('Ajuste o carrinho: algum item acabou ou mudou.'); return; }
     const aviso = resumo.avisos.find((a) => a.motivo === 'minimo'); if (aviso) { setErro(L.mensagemErroPedido('abaixo_do_minimo', { minimo: aviso.minimo })); return; }
     const troco = pagamentoEfetivo === 'dinheiro' ? L.reaisParaCent(form.troco) : 0;
+    if (L.ehPagamentoOnline(pagamentoEfetivo) && !L.documentoValido(documento)) { setErro(L.mensagemErroPedido('documento_invalido')); return; }
     setEnviando(true);
     const r = await enviarPedido(slug, { cliente: { nome: form.nome, telefone: form.telefone }, itens: L.itensParaPedido(carrinho), tipo: tipoEfetivo, endereco: form.endereco, pagamento: pagamentoEfetivo, trocoPara: troco, obs: form.obs });
     setEnviando(false);
-    if (r.ok) { setPedido({ ...r, troco, obs: form.obs, cliente: { nome: form.nome, endereco: form.endereco } }); setCarrinho({}); setPainel(null); setErro(''); if (typeof window !== 'undefined') window.scrollTo(0, 0); return; }
+    if (r.ok) {
+      const novo = { ...r, troco, obs: form.obs, cliente: { nome: form.nome, endereco: form.endereco } };
+      setPedido(novo); setCarrinho({}); setPainel(null); setErro(''); if (typeof window !== 'undefined') window.scrollTo(0, 0);
+      if (r.online && r.id) { guardar(chavePend, { id: r.id, numero: r.numero, total: r.total, subtotal: r.subtotal, taxa_entrega: r.taxa_entrega, tipo: r.tipo, pagamento: r.pagamento, itens: r.itens, expira_em: r.expira_em, online: true, cliente: { nome: form.nome } }); iniciarCobranca(novo); } else setPag(null);
+      return;
+    }
     setErro(L.mensagemErroPedido(r.erro, r));
     if (r.erro === 'sem_estoque' || r.erro === 'produto_indisponivel') carregar();   // atualiza estoque/produtos
   }
 
+  async function iniciarCobranca(p) {
+    setPag({ fase: 'cobrando' });
+    const c = await cobrarPedido(p.id, documento);
+    if (c.ok && c.ja_pago) { setPag({ fase: 'pago' }); guardar(chavePend, null); return; }
+    if (c.ok) { setPag({ fase: 'aguardando', forma: c.forma, payload: c.payload || '', imagem: c.imagem || '', url: c.url || '', expira_em: c.expira_em || p.expira_em }); return; }
+    if (c.erro === 'pedido_expirado' || c.erro === 'cobranca_encerrada') { setPag({ fase: 'expirado' }); guardar(chavePend, null); return; }
+    setPag({ fase: c.erro === 'documento_invalido' ? 'pedir_doc' : 'erro', erro: L.mensagemErroPedido(c.erro, c) });
+  }
   const copiarPix = async (codigo) => { try { await navigator.clipboard.writeText(codigo); setCopiado(true); setTimeout(() => setCopiado(false), 2500); } catch (e) { setCopiado(false); } };
 
   // ---------- estados da página ----------
@@ -149,13 +202,15 @@ export default function LojaPublica({ slug }) {
   // ---------- pedido enviado ----------
   if (pedido) {
     const pix = pedido.pagamento === 'pix' && pedido.pix && pedido.pix.chave ? montarPayloadPix({ chave: pedido.pix.chave, nome: pedido.pix.nome || loja.nome, cidade: pedido.pix.cidade || 'BRASIL', valor: pedido.total / 100, txid: `PED${pedido.numero}` }) : '';
+    const online = L.ehPagamentoOnline(pedido.pagamento); const pago = !!pag && pag.fase === 'pago';
     const zap = loja.whatsapp ? L.linkWhatsapp(loja.whatsapp, L.textoPedidoParaLoja(pedido, { loja: loja.nome, cliente: pedido.cliente, obs: pedido.obs, troco: pedido.troco })) : '';
     return casca(
       <main data-testid="loja-confirmacao" style={{ maxWidth: 520, margin: '0 auto', padding: '32px 18px 60px' }}>
         <div style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: 20, padding: 22, textAlign: 'center' }}>
           <div aria-hidden="true" style={{ width: 54, height: 54, borderRadius: 999, background: '#E1F5EE', color: OK, margin: '0 auto 10px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone d={ICONE.ok} size={28} /></div>
-          <h1 data-testid="loja-pedido-numero" style={{ fontSize: 22, margin: '0 0 4px' }}>Pedido nº {pedido.numero} enviado!</h1>
+          <h1 data-testid="loja-pedido-numero" style={{ fontSize: 22, margin: '0 0 4px' }}>{online && !pago ? `Pedido nº ${pedido.numero} criado` : pago && online ? `Pagamento confirmado!` : `Pedido nº ${pedido.numero} enviado!`}</h1>
           <p style={{ margin: 0, color: MUDO, lineHeight: 1.5 }}>{pedido.tipo === 'entrega' ? 'A loja vai preparar e entregar no endereço informado.' : 'A loja vai separar o seu pedido para você retirar.'}</p>
+          <div data-testid="loja-pedido-pagamento-status" style={{ display: 'inline-block', marginTop: 10, fontSize: 12.5, fontWeight: 800, color: pago ? OK : '#8A6B1F', background: pago ? '#E1F5EE' : '#FFF8E8', borderRadius: 999, padding: '4px 12px' }}>{pago ? `Pago — pedido nº ${pedido.numero}` : online ? 'Aguardando o pagamento' : `Pagamento pendente${pedido.tipo === 'entrega' ? '' : ' — pague na retirada'}`}</div>
           <div style={{ textAlign: 'left', marginTop: 16, borderTop: `1px solid ${LINHA}`, paddingTop: 12, fontSize: 14 }}>
             {pedido.itens.map((i) => <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '3px 0' }}><span>{i.qtd}x {i.nome}</span><span>{L.brlCent(i.preco_centavos * i.qtd)}</span></div>)}
             {pedido.taxa_entrega > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', color: MUDO }}><span>Entrega</span><span>{L.brlCent(pedido.taxa_entrega)}</span></div>}
@@ -163,6 +218,39 @@ export default function LojaPublica({ slug }) {
             <div style={{ color: MUDO, marginTop: 4 }}>Pagamento: {L.ROTULO_PAGAMENTO[pedido.pagamento]}{pedido.pagamento === 'dinheiro' && pedido.troco > 0 ? ` (troco para ${L.brlCent(pedido.troco)})` : ''}</div>
           </div>
         </div>
+        {online && pag && !pago && pag.fase !== 'expirado' && (
+          <div data-testid="loja-pagamento-online" style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: 20, padding: 18, marginTop: 14 }}>
+            {(pag.fase === 'pedir_doc' || pag.fase === 'erro') && (
+              <>
+                <h2 style={{ fontSize: 16, margin: '0 0 4px' }}>{pedido.pagamento === 'cartao_online' ? 'Pagar com cartão' : 'Pagar com Pix'}</h2>
+                {pag.erro && <div role="alert" data-testid="loja-pag-erro" style={{ color: ERRO, fontSize: 13, fontWeight: 600, margin: '6px 0' }}>{pag.erro}</div>}
+                <label style={rotulo} htmlFor="lj-doc">CPF ou CNPJ de quem vai pagar</label>
+                <input id="lj-doc" data-testid="loja-documento-pag" inputMode="numeric" autoComplete="off" value={L.formatarDocumento(documento)} onChange={(e) => setDocumento(e.target.value.replace(/\D/g, '').slice(0, 14))} style={campo} placeholder="000.000.000-00" />
+                <button type="button" data-testid="loja-pag-continuar" onClick={() => { if (!L.documentoValido(documento)) { setPag({ ...pag, fase: 'pedir_doc', erro: L.mensagemErroPedido('documento_invalido') }); return; } iniciarCobranca(pedido); }} style={btnPrim({ marginTop: 12 })}>{pag.fase === 'erro' ? 'Tentar de novo' : 'Continuar para o pagamento'}</button>
+              </>
+            )}
+            {pag.fase === 'cobrando' && <div role="status" data-testid="loja-pag-gerando" style={{ textAlign: 'center', color: MUDO, fontWeight: 600, padding: '10px 0' }}>Gerando o pagamento…</div>}
+            {pag.fase === 'aguardando' && pag.forma === 'pix' && (
+              <>
+                <h2 style={{ fontSize: 16, margin: '0 0 4px' }}>Pague com Pix</h2>
+                <p style={{ margin: '0 0 10px', fontSize: 13.5, color: MUDO, lineHeight: 1.45 }}>Abra o app do seu banco e escolha Pix → ler QR Code ou Pix copia e cola. O valor ({L.brlCent(pedido.total)}) já vai preenchido. Esta tela atualiza sozinha quando o pagamento for confirmado.</p>
+                {pag.imagem && <div style={{ textAlign: 'center', marginBottom: 10 }}><img data-testid="loja-pag-qr" alt="QR Code do Pix" src={`data:image/png;base64,${pag.imagem}`} style={{ width: 200, height: 200, maxWidth: '100%', border: `1px solid ${LINHA}`, borderRadius: 12 }} /></div>}
+                <textarea readOnly aria-label="Código Pix copia e cola" data-testid="loja-pag-codigo" value={pag.payload} rows={4} onFocus={(e) => e.target.select()} style={{ ...campo, fontSize: 12.5, fontFamily: 'ui-monospace, monospace', resize: 'none' }} />
+                <button type="button" data-testid="loja-pag-copiar" onClick={() => copiarPix(pag.payload)} style={btnPrim({ marginTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 })}><Icone d={ICONE.copiar} size={18} />{copiado ? 'Código copiado!' : 'Copiar código Pix'}</button>
+                <div data-testid="loja-pag-aguardando" role="status" style={{ marginTop: 12, textAlign: 'center', fontSize: 13, color: MUDO, fontWeight: 600 }}>Aguardando a confirmação do pagamento…{pag.expira_em ? ` Reservamos seus itens até ${new Date(pedido.expira_em || pag.expira_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.` : ''}</div>
+              </>
+            )}
+            {pag.fase === 'aguardando' && pag.forma === 'cartao' && (
+              <>
+                <h2 style={{ fontSize: 16, margin: '0 0 4px' }}>Pague com cartão de crédito</h2>
+                <p style={{ margin: '0 0 10px', fontSize: 13.5, color: MUDO, lineHeight: 1.45 }}>Você vai para a página segura do banco/provedor para digitar os dados do cartão (nós não vemos nem guardamos o cartão). Depois volte aqui: a confirmação aparece sozinha.</p>
+                <a data-testid="loja-pag-cartao-link" href={pag.url} target="_blank" rel="noopener noreferrer" style={{ ...btnPrim({ display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }) }}>Pagar com cartão</a>
+                <div data-testid="loja-pag-aguardando" role="status" style={{ marginTop: 12, textAlign: 'center', fontSize: 13, color: MUDO, fontWeight: 600 }}>Aguardando a confirmação do pagamento…</div>
+              </>
+            )}
+          </div>
+        )}
+        {online && pag && pag.fase === 'expirado' && <div data-testid="loja-pag-expirado" role="alert" style={{ background: '#FDECEC', color: ERRO, borderRadius: 16, padding: 16, marginTop: 14, fontWeight: 700, lineHeight: 1.45 }}>O tempo para pagar acabou e o pedido foi cancelado. Volte para a loja e faça o pedido de novo.</div>}
         {pix && (
           <div data-testid="loja-pix" style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: 20, padding: 18, marginTop: 14 }}>
             <h2 style={{ fontSize: 16, margin: '0 0 4px' }}>Pague com Pix</h2>
@@ -173,7 +261,7 @@ export default function LojaPublica({ slug }) {
         )}
         {pedido.pagamento === 'pix' && !pix && <div style={{ marginTop: 14, fontSize: 13.5, color: MUDO, lineHeight: 1.5 }}>A loja vai te passar a chave Pix pelo WhatsApp.</div>}
         {zap && <a data-testid="loja-avisar-zap" href={zap} target="_blank" rel="noopener noreferrer" style={{ ...btnPrim({ marginTop: 14, background: '#1FA855' }), display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, textDecoration: 'none' }}><Icone d={ICONE.zap} size={18} />Avisar a loja no WhatsApp</a>}
-        <button type="button" data-testid="loja-novo-pedido" onClick={() => setPedido(null)} style={btnSec({ marginTop: 10 })}>Voltar para a loja</button>
+        <button type="button" data-testid="loja-novo-pedido" onClick={() => { setPedido(null); setPag(null); if (!online || pago || (pag && pag.fase === 'expirado')) guardar(chavePend, null); }} style={btnSec({ marginTop: 10 })}>Voltar para a loja</button>
       </main>
     );
   }
@@ -184,6 +272,7 @@ export default function LojaPublica({ slug }) {
     <>
       <header style={{ background: '#fff', borderBottom: `1px solid ${LINHA}`, position: 'sticky', top: 0, zIndex: 20 }}>
         <div style={{ maxWidth: 1000, margin: '0 auto', padding: '12px 16px 6px', display: 'flex', alignItems: 'center', gap: 10 }}>
+          {loja.logo && <img data-testid="loja-logo" src={loja.logo} alt={`Logotipo de ${loja.nome}`} style={{ width: 44, height: 44, borderRadius: 12, objectFit: 'cover', flexShrink: 0, border: `1px solid ${LINHA}` }} />}
           <div style={{ flex: 1, minWidth: 0 }}>
             <h1 data-testid="loja-nome" style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: '-0.01em', overflowWrap: 'anywhere' }}>{loja.nome}</h1>
             {loja.descricao && <div style={{ fontSize: 12.5, color: MUDO, marginTop: 1, overflowWrap: 'anywhere' }}>{loja.descricao}</div>}
@@ -211,7 +300,7 @@ export default function LojaPublica({ slug }) {
         {grupos.map((g) => (
           <section key={g.categoria} data-testid={`loja-secao-${g.categoria}`} style={{ marginBottom: 26 }} aria-label={g.categoria}>
             <h2 style={{ fontSize: 16, fontWeight: 800, margin: '0 0 10px' }}>{g.categoria} <span style={{ fontSize: 12.5, fontWeight: 600, color: MUDO }}>({g.itens.length})</span></h2>
-            <div className="lj-grade">{g.itens.map((p) => <Cartao key={p.id} produto={p} qtd={carrinho[p.id] || 0} foto={fotos[p.id]} onVisivel={pedirFoto} onMais={() => mudar(p, 1)} onMenos={() => mudar(p, -1)} />)}</div>
+            <div className="lj-grade">{g.itens.map((p) => <Cartao key={p.id} produto={p} qtd={carrinho[p.id] || 0} foto={fotos[p.id]} destacado={destaque === p.id} onVisivel={pedirFoto} onMais={() => mudar(p, 1)} onMenos={() => mudar(p, -1)} />)}</div>
           </section>
         ))}
       </main>
@@ -295,10 +384,16 @@ export default function LojaPublica({ slug }) {
 
                 <div style={rotulo}>Forma de pagamento</div>
                 <div role="radiogroup" aria-label="Forma de pagamento" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {loja.pagamentos.map((p) => (
-                    <button key={p} type="button" role="radio" aria-checked={pagamentoEfetivo === p} data-testid={`loja-pag-${p}`} onClick={() => setF('pagamento', p)} style={{ ...btnSec({ textAlign: 'left', padding: '13px 14px', borderRadius: 12, borderColor: pagamentoEfetivo === p ? COR : LINHA, background: pagamentoEfetivo === p ? COR_SUAVE : '#fff', fontWeight: pagamentoEfetivo === p ? 800 : 600 }) }}>{L.ROTULO_PAGAMENTO[p]}</button>
+                  {[['Pagar agora, pelo celular', loja.pagamentos.filter(L.ehPagamentoOnline)], ['Pagar na loja', loja.pagamentos.filter((p) => !L.ehPagamentoOnline(p))]].filter(([, l]) => l.length).map(([titulo, lista]) => (
+                    <React.Fragment key={titulo}>
+                      {loja.pagamentos.some(L.ehPagamentoOnline) && <div data-testid={`loja-pag-grupo-${titulo === 'Pagar na loja' ? 'loja' : 'agora'}`} style={{ fontSize: 12, fontWeight: 800, color: MUDO, textTransform: 'uppercase', letterSpacing: '.04em', marginTop: 4 }}>{titulo}</div>}
+                      {lista.map((p) => (
+                        <button key={p} type="button" role="radio" aria-checked={pagamentoEfetivo === p} data-testid={`loja-pag-${p}`} onClick={() => setF('pagamento', p)} style={{ ...btnSec({ textAlign: 'left', padding: '13px 14px', borderRadius: 12, borderColor: pagamentoEfetivo === p ? COR : LINHA, background: pagamentoEfetivo === p ? COR_SUAVE : '#fff', fontWeight: pagamentoEfetivo === p ? 800 : 600 }) }}>{L.ROTULO_PAGAMENTO[p]}</button>
+                      ))}
+                    </React.Fragment>
                   ))}
                 </div>
+                {L.ehPagamentoOnline(pagamentoEfetivo) && (<><label style={rotulo} htmlFor="lj-doc-fin">CPF ou CNPJ de quem vai pagar</label><input id="lj-doc-fin" data-testid="loja-documento" inputMode="numeric" autoComplete="off" value={L.formatarDocumento(documento)} onChange={(e) => setDocumento(e.target.value.replace(/\D/g, '').slice(0, 14))} style={campo} placeholder="000.000.000-00" /><div style={{ fontSize: 12.5, color: MUDO, marginTop: 6, lineHeight: 1.45 }}>Exigido pelo banco para gerar o pagamento. Não fica guardado na loja. Seus itens ficam reservados por 30 minutos até o pagamento.</div></>)}
                 {pagamentoEfetivo === 'dinheiro' && (<><label style={rotulo} htmlFor="lj-troco">Precisa de troco? Para quanto (opcional)</label><input id="lj-troco" data-testid="loja-troco" inputMode="decimal" value={form.troco} onChange={(e) => setF('troco', e.target.value)} style={campo} placeholder="Ex.: 100,00" /></>)}
                 {pagamentoEfetivo === 'pix' && <div style={{ fontSize: 12.5, color: MUDO, marginTop: 8 }}>O código Pix aparece assim que você enviar o pedido.</div>}
 
@@ -311,7 +406,7 @@ export default function LojaPublica({ slug }) {
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 19, marginTop: 4 }}><span>Total</span><span data-testid="loja-total">{L.brlCent(resumo.total)}</span></div>
                 </div>
                 {erro && <div role="alert" data-testid="loja-erro" style={{ background: '#FAECE7', color: ERRO, borderRadius: 12, padding: '10px 12px', marginTop: 12, fontSize: 13.5, fontWeight: 600, lineHeight: 1.45 }}>{erro}</div>}
-                <button type="submit" data-testid="loja-enviar" disabled={enviando} style={btnPrim({ marginTop: 14, opacity: enviando ? 0.6 : 1 })}>{enviando ? 'Enviando…' : 'Enviar pedido'}</button>
+                <button type="submit" data-testid="loja-enviar" disabled={enviando} style={btnPrim({ marginTop: 14, opacity: enviando ? 0.6 : 1 })}>{enviando ? 'Enviando…' : L.ehPagamentoOnline(pagamentoEfetivo) ? 'Ir para o pagamento' : 'Enviar pedido'}</button>
                 <button type="button" onClick={() => setPainel('carrinho')} style={btnSec({ marginTop: 8 })}>Voltar ao carrinho</button>
               </form>
             )}

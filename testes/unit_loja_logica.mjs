@@ -77,7 +77,7 @@ const ped = { numero: 7, itens: [{ nome: 'Água', qtd: 2, preco_centavos: 300 },
 const tx = L.textoPedidoParaLoja(ped, { loja: 'Mercado', cliente: { nome: 'Ana', endereco: { rua: 'Rua A', numero: '10', bairro: 'Centro', referencia: 'portão azul' } }, obs: 'sem gelo', troco: 5000 }).replace(/ /g, ' ');
 check(tx.includes('nº 7') && tx.includes('2x Água') && tx.includes('R$ 6,00') && tx.includes('Total: R$ 21,00') && tx.includes('troco para R$ 50,00') && tx.includes('Rua A, 10') && tx.includes('portão azul') && tx.includes('Obs.: sem gelo') && tx.includes('Nome: Ana'), 'texto do pedido para a loja tem tudo');
 check(L.textoPedidoParaLoja({ ...ped, tipo: 'retirada', taxa_entrega: 0, pagamento: 'pix' }, {}).includes('retirar na loja') && !L.textoPedidoParaLoja({ ...ped, tipo: 'retirada', taxa_entrega: 0 }, {}).includes('Entrega:'), 'retirada: sem linha de entrega');
-for (const s of ['novo', 'preparando', 'pronto', 'concluido', 'cancelado']) { const m = L.textoAvisoCliente({ numero: 3, cliente_nome: 'Maria Souza', tipo: 'retirada', total_centavos: 1000 }, s, 'Mercado'); check(m.includes('Olá, Maria!') && m.includes('nº 3') && !/undefined|null/.test(m), `aviso ao cliente: ${s}`); }
+for (const s of ['novo', 'pago', 'preparando', 'pronto', 'finalizado', 'cancelado']) { const m = L.textoAvisoCliente({ numero: 3, cliente_nome: 'Maria Souza', tipo: 'retirada', total_centavos: 1000 }, s, 'Mercado'); check(m.includes('Olá, Maria!') && m.includes('nº 3') && !/undefined|null/.test(m), `aviso ao cliente: ${s}`); }
 check(L.textoAvisoCliente({ numero: 1, cliente_nome: 'A', tipo: 'entrega', total_centavos: 100 }, 'pronto').includes('entrega') && L.textoAvisoCliente({ numero: 1, cliente_nome: 'A', tipo: 'retirada', total_centavos: 100 }, 'pronto').includes('retirada'), 'aviso "pronto" muda com entrega/retirada');
 
 // ---- configuração ----
@@ -95,20 +95,39 @@ check(longo.nome.length === 60 && longo.descricao.length === 200 && longo.area_e
 check(L.validarConfigLoja(null).erros.slug === 'slug' && L.validarConfigLoja(undefined).ok === false, 'config nula não quebra');
 check(L.validarConfigLoja({ slug: 'loja-x', nome: 'A\u0000B\nC' }).valor.nome === 'A B C', 'caracteres de controle viram espaço');
 
-// ---- pedidos ----
+// ---- pedidos (7 situações) ----
+check(JSON.stringify(L.STATUS_PEDIDO) === JSON.stringify(['novo', 'aguardando_pagamento', 'pago', 'preparando', 'pronto', 'finalizado', 'cancelado']), '7 situações na ordem pedida');
+check(L.ROTULO_STATUS.novo === 'Novo pedido' && L.ROTULO_STATUS.aguardando_pagamento === 'Aguardando pagamento' && L.ROTULO_STATUS.pago === 'Pago' && L.ROTULO_STATUS.preparando === 'Em preparação' && L.ROTULO_STATUS.pronto === 'Pronto para retirada' && L.ROTULO_STATUS.finalizado === 'Finalizado' && L.ROTULO_STATUS.cancelado === 'Cancelado', 'rótulos das 7 situações');
 const PD = [
-  { id: '1', numero: 1, status: 'novo', criado_em: '2026-12-15T10:00:00Z' }, { id: '2', numero: 2, status: 'preparando', criado_em: '2026-12-15T11:00:00Z' },
-  { id: '3', numero: 3, status: 'pronto', criado_em: '2026-12-15T12:00:00Z' }, { id: '4', numero: 4, status: 'concluido', criado_em: '2026-12-14T12:00:00Z' },
+  { id: '1', numero: 1, status: 'novo', criado_em: '2026-12-15T10:00:00Z' }, { id: '2', numero: 2, status: 'preparando', criado_em: '2026-12-15T11:00:00Z', visto_em: 'x' },
+  { id: '3', numero: 3, status: 'pronto', criado_em: '2026-12-15T12:00:00Z', visto_em: 'x' }, { id: '4', numero: 4, status: 'finalizado', criado_em: '2026-12-14T12:00:00Z', visto_em: 'x' },
   { id: '5', numero: 5, status: 'cancelado', criado_em: '2026-12-13T12:00:00Z' }, { id: '6', numero: 6, status: 'novo', criado_em: '2026-12-15T13:00:00Z' },
+  { id: '7', numero: 7, status: 'aguardando_pagamento', criado_em: '2026-12-15T09:00:00Z' }, { id: '8', numero: 8, status: 'pago', criado_em: '2026-12-15T08:00:00Z', visto_em: 'x' },
 ];
 const ag = L.agruparPedidos(PD);
-check(ag.novos.map((p) => p.id).join() === '6,1' && ag.andamento.map((p) => p.id).join() === '3,2' && ag.concluidos.length === 1 && ag.cancelados.length === 1, 'pedidos agrupados e mais recente primeiro');
+check(ag.novos.map((p) => p.id).join() === '6,1' && ag.aguardando.map((p) => p.id).join() === '7' && ag.andamento.map((p) => p.id).join() === '3,2,8' && ag.finalizados.length === 1 && ag.cancelados.length === 1, 'pedidos agrupados e mais recente primeiro');
 check(PD[0].id === '1', 'agruparPedidos não mexe na lista original');
 check(L.agruparPedidos(null).novos.length === 0, 'agruparPedidos vazio');
-check(L.proximoStatus('novo') === 'preparando' && L.proximoStatus('preparando') === 'pronto' && L.proximoStatus('pronto') === 'concluido' && L.proximoStatus('concluido') === null && L.proximoStatus('cancelado') === null && L.proximoStatus('x') === null, 'fluxo da situação do pedido');
-check(L.podeCancelar('novo') && L.podeCancelar('pronto') && !L.podeCancelar('concluido') && !L.podeCancelar('cancelado'), 'só cancela pedido em aberto');
-check(L.rotuloProximo({ status: 'preparando', tipo: 'entrega' }) === 'Saiu para entrega' && L.rotuloProximo({ status: 'preparando', tipo: 'retirada' }) === 'Pronto para retirar' && L.rotuloProximo({ status: 'concluido' }) === '', 'rótulo do botão');
-check(L.contarNovos(PD) === 2 && L.contarNovos(null) === 0, 'contarNovos');
+check(L.proximoStatus('novo') === 'preparando' && L.proximoStatus('pago') === 'preparando' && L.proximoStatus('preparando') === 'pronto' && L.proximoStatus('pronto') === 'finalizado' && L.proximoStatus('aguardando_pagamento') === null && L.proximoStatus('finalizado') === null && L.proximoStatus('cancelado') === null && L.proximoStatus('x') === null, 'fluxo: novo/pago → preparação → pronto → finalizado; aguardando pagamento só sai pagando');
+check(L.podeCancelar('novo') && L.podeCancelar('aguardando_pagamento') && L.podeCancelar('pago') && L.podeCancelar('pronto') && !L.podeCancelar('finalizado') && !L.podeCancelar('cancelado'), 'só cancela pedido em aberto');
+check(L.rotuloProximo({ status: 'preparando', tipo: 'entrega' }) === 'Pronto para entrega' && L.rotuloProximo({ status: 'preparando', tipo: 'retirada' }) === 'Pronto para retirada' && L.rotuloProximo({ status: 'pronto', tipo: 'retirada' }) === 'Finalizar (retirado)' && L.rotuloProximo({ status: 'finalizado' }) === '', 'rótulo do botão');
+check(!L.pagamentoPendente({ status: 'cancelado', pagamento_status: 'estornado' }) && !L.pagamentoPendente({ status: 'finalizado', pagamento_status: 'estornado' }), 'pagamento estornado não é "pendente"');
+check(L.pagamentoPendente({ status: 'novo', pagamento_status: 'pendente' }) && !L.pagamentoPendente({ status: 'novo', pagamento_status: 'pago' }) && !L.pagamentoPendente({ status: 'cancelado', pagamento_status: 'pendente' }) && !L.pagamentoPendente(null), 'pagamentoPendente');
+check(L.naoVistos(PD).map((p) => p.id).join() === '1,6,7' && L.contarNovos(PD) === 3 && L.contarNovos(null) === 0, 'não vistos = sem visto_em e não cancelados (cancelado 5 fica de fora)');
 check(L.resumoItens({ itens: [{ qtd: 2, nome: 'Água' }, { qtd: 1, nome: 'Coca' }] }) === '2x Água, 1x Coca' && L.resumoItens({}) === '', 'resumoItens');
+// ---- estoque: sinal e soma por produto ----
+const aj = L.ajusteDeEstoque('baixar', [{ id: 'a', qtd: 2 }, { id: 'a', qtd: 1 }, { id: 'b', qtd: 4 }, { id: 'c', qtd: 0 }, { id: 'd', qtd: -3 }, { id: 5, qtd: 1 }, null]);
+check(aj.get('a') === -3 && aj.get('b') === -4 && aj.size === 2, 'baixa soma por produto e ignora itens inválidos');
+check(L.ajusteDeEstoque('devolver', [{ id: 'a', qtd: 2 }]).get('a') === 2 && L.ajusteDeEstoque('baixar', null).size === 0, 'devolução soma positivo; sem itens não quebra');
+// ---- logotipo ----
+check(L.logoValido('data:image/jpeg;base64,/9j/4AAQ') === 'data:image/jpeg;base64,/9j/4AAQ' && L.logoValido('http://x/y.png') === '' && L.logoValido('data:text/html;base64,AAAA') === '' && L.logoValido('data:image/png;base64,' + 'A'.repeat(60000)) === '' && L.logoValido(null) === '', 'logotipo só aceita imagem pequena em data URL');
+check(L.validarConfigLoja({ slug: 'loja-x', nome: 'X', logo: 'javascript:alert(1)' }).valor.logo === '' && L.validarConfigLoja({ slug: 'loja-x', nome: 'X', logo: 'data:image/webp;base64,AAAA' }).valor.logo === 'data:image/webp;base64,AAAA', 'configuração limpa o logotipo');
+
+// ---- pagamento online ----
+check(L.ehPagamentoOnline('pix_online') && L.ehPagamentoOnline('cartao_online') && !L.ehPagamentoOnline('pix') && !L.ehPagamentoOnline('dinheiro') && !L.ehPagamentoOnline(undefined), 'ehPagamentoOnline');
+check(L.documentoValido('529.982.247-25') && L.documentoValido('11.222.333/0001-81') && !L.documentoValido('111.111.111-11') && !L.documentoValido('529.982.247-24') && !L.documentoValido('') && !L.documentoValido(null), 'CPF/CNPJ: confere os dígitos');
+check(L.formatarDocumento('52998224725') === '529.982.247-25' && L.formatarDocumento('11222333000181') === '11.222.333/0001-81' && L.formatarDocumento('529') === '529', 'máscara de CPF/CNPJ');
+check(L.validarConfigLoja({ slug: 'loja-x', nome: 'X', pagamentos: ['pix_online', 'cartao_online', 'dinheiro', 'bitcoin'] }).valor.pagamentos.join() === 'pix_online,cartao_online,dinheiro', 'configuração aceita as formas online e descarta as desconhecidas');
+check(/CPF|CNPJ/.test(L.mensagemErroPedido('documento_invalido')) && /tempo/.test(L.mensagemErroPedido('pedido_expirado')) && /recusou: Falha/.test(L.mensagemErroPedido('provedor_recusou', { detalhe: 'Falha' })) && !/undefined/.test(L.mensagemErroPedido('provedor_indisponivel')), 'mensagens de erro do pagamento online');
 
 console.log(`\nunit_loja_logica: ${ok} OK, ${falhas} falhas`); process.exit(falhas ? 1 : 0);

@@ -106,6 +106,10 @@ const novoProduto = async (p, nome, cat, estoque, preco, desc) => { await btn(p,
   const idAgua = prodsDb.find((x) => x.dados.nome === 'Água 500ml').id, idCoca = prodsDb.find((x) => x.dados.nome === 'Coca-Cola 2L').id, idSabao = prodsDb.find((x) => x.dados.nome === 'Sabão em pó').id, idArroz = prodsDb.find((x) => x.dados.nome === 'Arroz 5kg').id;
   check(/Água mineral sem gás/.test(await tid(c, 'loja-desc-' + idAgua).innerText()), 'cliente vê a descrição do produto');
   check((await tid(c, 'loja-add-' + idArroz).count()) === 0, 'produto esgotado não tem botão de adicionar');
+  await tid(c, 'loja-abrir-' + idArroz).click(); await c.waitForTimeout(200);
+  check((await tid(c, 'loja-produto-pagina').count()) === 1 && /Esgotado/.test(await tid(c, 'loja-produto-estoque').innerText()) && (await tid(c, 'loja-produto-adicionar').count()) === 0, 'página de produto esgotado: mostra "Esgotado" e não deixa adicionar');
+  check(/Atendimento/.test(await tid(c, 'loja-produto-loja').innerText()) && /\(21\) 99999-1234/.test(await tid(c, 'loja-produto-atendimento').innerText()) && /wa\.me\/5521999991234/.test(await tid(c, 'loja-produto-atendimento').getAttribute('href')), 'página do produto: Atendimento com o WhatsApp formatado e link para conversar');
+  await tid(c, 'loja-produto-voltar').click(); await c.waitForTimeout(150);
   await tid(c, 'loja-add-' + idAgua).click(); await tid(c, 'loja-mais-' + idAgua).click(); await tid(c, 'loja-add-' + idCoca).click();
   for (let i = 0; i < 6; i++) await tid(c, 'loja-mais-' + idCoca).click().catch(() => {});
   check((await tid(c, 'loja-qtd-' + idCoca).innerText()).trim() === '3', 'não deixa passar do estoque (Coca: 3)');

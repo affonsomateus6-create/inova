@@ -11,7 +11,7 @@ let ok = 0, falhas = 0; const check = (c, n, extra = '') => { if (c) { ok++; con
 const servidor = criarServidor();
 const btn = (p, n) => p.getByRole('button', { name: n, exact: true }); const corpo = (p) => p.locator('body').innerText();
 const tid = (p, id) => p.locator(`[data-testid="${id}"]`); const campo = (p, rotulo) => p.locator(`div:has(> label:text-is("${rotulo}")) > input`).first();
-const nav = async (p, id) => { await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(450); await p.locator(`[data-nav-id="${id}"]`).first().click(); await p.waitForTimeout(300); };
+const nav = async (p, id) => { for (let k = 0; k < 4; k++) { await p.evaluate(() => { window.scrollTo(0, 0); document.querySelectorAll('*').forEach((e) => { if (e.scrollTop > 0) e.scrollTop = 0; }); }); await p.waitForTimeout(450); if ((await p.evaluate(() => window.scrollY)) < 2) break; } await p.locator(`[data-nav-id="${id}"]`).first().click(); await p.waitForTimeout(300); };
 const semRolagem = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const irParaEntrar = async (p) => { await p.getByText('Entrar no INOVA').or(p.getByText('Crie sua conta agora')).first().waitFor(); if (await p.getByText('Crie sua conta agora').count()) { await p.getByRole('button', { name: 'Entrar', exact: true }).first().click(); await p.waitForSelector('text=Entrar no INOVA'); } };
 async function cadastrar(p, email, senha) { await p.getByRole('button', { name: 'Cadastrar', exact: true }).click({ timeout: 2500 }).catch(() => {}); await p.getByTestId('cad-nome').fill('Teste da Silva'); await p.getByTestId('cad-loja').fill('Loja do Teste'); await p.getByTestId('auth-email').fill(email); await p.getByTestId('cad-senha').fill(senha); await p.getByTestId('cad-confirmar').fill(senha); await btn(p, 'Criar conta').click(); }
@@ -81,9 +81,27 @@ const editarProduto = async (p, nome) => { await p.locator(`div:has(> div > div:
   // ---- cliente abre o link do produto ----
   const c1 = await clienteAbre(browser, 'mercadinho-ze'); const c = c1.page; await tid(c, 'loja-nome').waitFor();
   await c.goto(`https://loja.teste/loja/mercadinho-ze?p=${idAgua}`); await tid(c, 'loja-nome').waitFor(); await c.waitForTimeout(900);
-  check((await tid(c, 'loja-produto-' + idAgua).getAttribute('data-destacado')) === 'sim', 'link do produto: a loja abre com o produto destacado'); await c.screenshot({ path: SAIDA + '/23-cliente-produto.png' });
-  check((await c.locator('[data-destacado="sim"]').count()) === 1, 'só um produto fica destacado');
-  await c.goto('https://loja.teste/loja/mercadinho-ze?p=nao-existe'); await tid(c, 'loja-nome').waitFor(); check((await c.locator('[data-destacado="sim"]').count()) === 0, 'link com produto inexistente: abre a loja normal');
+  check((await tid(c, 'loja-produto-pagina').count()) === 1, 'link do produto: abre a PÁGINA do produto (não só a loja com destaque)'); await c.screenshot({ path: SAIDA + '/23-cliente-produto.png' });
+  check(/Água 500ml/.test(await tid(c, 'loja-produto-nome').innerText()) && /R\$\s?3,00/.test(await tid(c, 'loja-produto-preco').innerText()), 'página do produto: nome e preço grande');
+  check(/Em estoque/.test(await tid(c, 'loja-produto-estoque').innerText()), 'página do produto: mostra "Em estoque"');
+  check((await tid(c, 'loja-busca').count()) === 0 && (await c.locator('[data-testid^="loja-cat-"]').count()) === 0, 'página do produto: sem busca nem categorias');
+  check((await tid(c, 'loja-produto-zap').count()) === 1 && (await tid(c, 'loja-produto-facebook').count()) === 1 && (await tid(c, 'loja-produto-copiar').count()) === 1, 'página do produto: linha Compartilhar (WhatsApp, Facebook, copiar link)');
+  check((await tid(c, 'loja-produto-zap').getAttribute('href')).includes(encodeURIComponent(`?p=${idAgua}`)), 'o link compartilhado leva de volta ao produto');
+  check(/Formas de pagamento/.test(await tid(c, 'loja-produto-loja').innerText()) && /Loja do Teste/.test(await tid(c, 'loja-produto-loja').innerText()) && (await tid(c, 'loja-produto-pagamentos').count()) === 1 && /Conexão segura/.test(await tid(c, 'loja-produto-loja').innerText()), 'página do produto: nome da loja, Formas de pagamento e Conexão segura (sem WhatsApp cadastrado, sem bloco Atendimento)');
+  check((await c.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)), 'página do produto: sem rolagem horizontal');
+  await tid(c, 'loja-produto-mais').click(); await tid(c, 'loja-produto-mais').click(); check((await tid(c, 'loja-produto-qtd').innerText()).trim() === '3', 'quantidade: + soma');
+  await tid(c, 'loja-produto-menos').click(); check((await tid(c, 'loja-produto-qtd').innerText()).trim() === '2', 'quantidade: − tira');
+  await tid(c, 'loja-produto-adicionar').click(); await c.waitForTimeout(150);
+  check((await tid(c, 'loja-produto-adicionado').count()) === 1, 'Adicionar ao carrinho: confirma "Adicionado"');
+  check(/2/.test(await tid(c, 'loja-ver-carrinho').innerText()), 'a barra do carrinho mostra os 2 itens adicionados');
+  await tid(c, 'loja-produto-voltar').click(); await c.waitForTimeout(200);
+  check((await tid(c, 'loja-produto-pagina').count()) === 0 && (await tid(c, 'loja-busca').count()) === 1 && (await tid(c, 'loja-produto-' + idAgua).count()) === 1, '"Produtos" volta para a loja');
+  check(!/\?p=/.test(c.url()), 'voltar à loja limpa o ?p= do endereço');
+  await tid(c, 'loja-abrir-' + idAgua).click(); await c.waitForTimeout(200);
+  check((await tid(c, 'loja-produto-pagina').count()) === 1 && /\?p=/.test(c.url()), 'tocar no produto na loja abre a página dele');
+  await c.goBack(); await c.waitForTimeout(250);
+  check((await tid(c, 'loja-produto-pagina').count()) === 0, 'botão voltar do navegador fecha a página do produto');
+  await c.goto('https://loja.teste/loja/mercadinho-ze?p=nao-existe'); await tid(c, 'loja-nome').waitFor(); check((await tid(c, 'loja-produto-pagina').count()) === 0 && (await tid(c, 'loja-busca').count()) === 1, 'link com produto inexistente: abre a loja normal');
 
   // ---- topo: aviso piscando de pedido novo ----
   await p.waitForTimeout(1200); await nav(p, 'dashboard'); check((await tid(p, 'topo-loja').count()) === 1 && (await tid(p, 'topo-loja-pisca').count()) === 0, 'topo: ícone da loja, sem aviso quando não há pedido novo');

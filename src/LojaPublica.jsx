@@ -72,19 +72,88 @@ function Passo({ produto, qtd, onMais, onMenos }) {
   );
 }
 
-function Cartao({ produto, qtd, foto, destacado, estilo, onVisivel, onMais, onMenos }) {
+function Cartao({ produto, qtd, foto, estilo, onAbrir, onVisivel, onMais, onMenos }) {
   const lista = estilo === 'lista';
   return (
-    <article data-testid={`loja-produto-${produto.id}`} data-estilo={estilo || 'grade'} style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: lista ? 'row' : 'column', opacity: L.disponivel(produto) ? 1 : 0.7, ...(destacado ? { borderColor: COR, boxShadow: `0 0 0 3px ${COR_SUAVE}, 0 6px 18px rgba(139,47,245,.25)` } : null) }} data-destacado={destacado ? 'sim' : undefined}>
-      {lista ? <div style={{ width: 112, flexShrink: 0 }}><Miniatura produto={produto} foto={foto} onVisivel={onVisivel} /></div> : <Miniatura produto={produto} foto={foto} onVisivel={onVisivel} />}
+    <article data-testid={`loja-produto-${produto.id}`} data-estilo={estilo || 'grade'} style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: lista ? 'row' : 'column', opacity: L.disponivel(produto) ? 1 : 0.7 }}>
+      <div onClick={onAbrir} style={{ cursor: 'pointer', ...(lista ? { width: 112, flexShrink: 0 } : null) }}><Miniatura produto={produto} foto={foto} onVisivel={onVisivel} /></div>
       <div style={{ padding: 12, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
-        <h3 style={{ margin: 0, fontSize: estilo === 'grande' ? 17 : 14.5, fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{produto.nome}</h3>
+        <h3 style={{ margin: 0, fontSize: estilo === 'grande' ? 17 : 14.5, fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}><button type="button" data-testid={`loja-abrir-${produto.id}`} onClick={onAbrir} style={{ all: 'unset', cursor: 'pointer', display: 'block' }}>{produto.nome}</button></h3>
         {produto.marca && <div style={{ fontSize: 12, color: MUDO }}>{produto.marca}</div>}
         {produto.descricao && <div data-testid={`loja-desc-${produto.id}`} style={{ fontSize: 12.5, color: MUDO, lineHeight: 1.35, overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{produto.descricao}</div>}
         <div style={{ fontSize: 17, fontWeight: 800, color: TEXTO, marginTop: 2 }}>{L.brlCent(produto.preco)}{produto.unidade && produto.unidade !== 'un' && <span style={{ fontSize: 12, fontWeight: 600, color: MUDO }}> / {produto.unidade}</span>}</div>
         <div style={{ marginTop: 'auto', paddingTop: 8 }}><Passo produto={produto} qtd={qtd} onMais={onMais} onMenos={onMenos} /></div>
       </div>
     </article>
+  );
+}
+
+
+// Página de um produto (estilo vitrine): foto grande, nome, preço, estoque, quantidade + "Adicionar ao carrinho", compartilhar e informações da loja.
+const IC_SHARE = { zap: ICONE.zap, link: 'M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1', compartilhar: 'M18 8a3 3 0 100-6 3 3 0 000 6zM6 15a3 3 0 100-6 3 3 0 000 6zM18 22a3 3 0 100-6 3 3 0 000 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4' };
+const telefoneBonito = (t) => { let d = String(t || '').replace(/\D/g, ''); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`; if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`; return String(t || ''); };
+function PaginaProduto({ produto, loja, foto, qtdNoCarrinho, qtd, setQtd, adicionado, onAdicionar, onVoltar, onVerCarrinho, linkCopiado, onCopiar }) {
+  const max = L.maximoDoItem(produto); const tem = L.disponivel(produto);
+  const restante = Math.max(0, max - qtdNoCarrinho);
+  const url = typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}?p=${encodeURIComponent(produto.id)}` : '';
+  const texto = `${produto.nome} por ${L.brlCent(produto.preco)} na ${loja.nome}: ${url}`;
+  const celular = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  const podeCompartilhar = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const redonda = { width: 44, height: 44, borderRadius: 999, border: `1px solid ${LINHA}`, background: '#fff', color: TEXTO, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', textDecoration: 'none', padding: 0 };
+  const zap = loja.whatsapp ? L.linkWhatsapp(loja.whatsapp, `Olá! Tenho interesse em: ${produto.nome} (${url})`) : '';
+  return (
+    <div data-testid="loja-produto-pagina">
+      <nav aria-label="Navegação" style={{ fontSize: 14, color: MUDO, margin: '2px 0 14px' }}>
+        <button type="button" data-testid="loja-produto-voltar" onClick={onVoltar} style={{ all: 'unset', cursor: 'pointer', color: MUDO, textDecoration: 'underline' }}>Produtos</button>
+        <span aria-hidden="true"> / </span><span style={{ color: TEXTO, overflowWrap: 'anywhere' }}>{produto.nome}</span>
+      </nav>
+      <div style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: 22, overflow: 'hidden', aspectRatio: '1 / 1', maxWidth: 520, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {foto ? <img data-testid="loja-produto-foto" src={foto} alt={produto.nome} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+          : <span aria-hidden="true" style={{ fontSize: 84, fontWeight: 800, color: '#CFC8E3' }}>{String(produto.nome || '?').trim().charAt(0).toUpperCase()}</span>}
+      </div>
+      <div style={{ maxWidth: 520, margin: '0 auto' }}>
+        <h1 data-testid="loja-produto-nome" style={{ fontSize: 26, fontWeight: 800, margin: '22px 0 4px', overflowWrap: 'anywhere' }}>{produto.nome}</h1>
+        {produto.marca && <div style={{ color: MUDO, fontSize: 14 }}>{produto.marca}</div>}
+        <div data-testid="loja-produto-preco" style={{ fontSize: 32, fontWeight: 800, color: COR, margin: '10px 0 4px' }}>{L.brlCent(produto.preco)}{produto.unidade && produto.unidade !== 'un' && <span style={{ fontSize: 15, fontWeight: 600, color: MUDO }}> / {produto.unidade}</span>}</div>
+        <div data-testid="loja-produto-estoque" style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 16, color: tem ? OK : ERRO, margin: '8px 0 14px' }}><span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 999, background: tem ? '#1FA855' : ERRO }} />{tem ? 'Em estoque' : 'Esgotado'}</div>
+        {produto.descricao && <p data-testid="loja-produto-descricao" style={{ margin: '0 0 16px', color: MUDO, lineHeight: 1.55, overflowWrap: 'anywhere' }}>{produto.descricao}</p>}
+        {tem && (
+          <div style={{ display: 'flex', gap: 12, alignItems: 'stretch', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', border: `1px solid ${LINHA}`, background: '#fff', borderRadius: 14, minWidth: 140 }}>
+              <button type="button" aria-label="Diminuir quantidade" data-testid="loja-produto-menos" disabled={qtd <= 1} onClick={() => setQtd(Math.max(1, qtd - 1))} style={{ border: 'none', background: 'transparent', width: 46, height: 50, fontSize: 24, cursor: qtd <= 1 ? 'not-allowed' : 'pointer', opacity: qtd <= 1 ? 0.35 : 1, color: TEXTO }}>−</button>
+              <span data-testid="loja-produto-qtd" style={{ fontWeight: 800, fontSize: 17 }}>{qtd}</span>
+              <button type="button" aria-label="Aumentar quantidade" data-testid="loja-produto-mais" disabled={qtd >= Math.max(1, restante)} onClick={() => setQtd(qtd + 1)} style={{ border: 'none', background: 'transparent', width: 46, height: 50, fontSize: 24, cursor: qtd >= Math.max(1, restante) ? 'not-allowed' : 'pointer', opacity: qtd >= Math.max(1, restante) ? 0.35 : 1, color: TEXTO }}>+</button>
+            </div>
+            <button type="button" data-testid="loja-produto-adicionar" disabled={restante < 1} onClick={onAdicionar} style={btnPrim({ flex: '1 1 200px', width: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: restante < 1 ? 0.55 : 1 })}><Icone d={ICONE.carrinho} size={20} />Adicionar ao carrinho</button>
+          </div>
+        )}
+        {adicionado && <div data-testid="loja-produto-adicionado" role="status" style={{ marginTop: 12, background: '#E1F5EE', color: OK, borderRadius: 12, padding: '10px 14px', fontWeight: 700, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}><span>✓ Adicionado ao carrinho</span><button type="button" data-testid="loja-produto-ver-carrinho" onClick={onVerCarrinho} style={{ border: 'none', background: 'transparent', color: OK, fontWeight: 800, textDecoration: 'underline', cursor: 'pointer', fontSize: 14 }}>Ver carrinho</button></div>}
+        {tem && restante < 1 && <div style={{ marginTop: 10, fontSize: 13, color: MUDO }}>Você já colocou todas as unidades disponíveis no carrinho.</div>}
+        <div style={{ borderTop: `1px solid ${LINHA}`, marginTop: 22, paddingTop: 16, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ color: MUDO, fontSize: 15, marginRight: 2 }}>Compartilhar</span>
+          <a data-testid="loja-produto-zap" href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer" aria-label="Compartilhar no WhatsApp" style={redonda}><Icone d={IC_SHARE.zap} size={20} /></a>
+          <a data-testid="loja-produto-facebook" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`} target="_blank" rel="noopener noreferrer" aria-label="Compartilhar no Facebook" style={{ ...redonda, fontWeight: 800, fontSize: 18 }}>f</a>
+          {celular && <a data-testid="loja-produto-messenger" href={`fb-messenger://share/?link=${encodeURIComponent(url)}`} aria-label="Compartilhar no Messenger" style={{ ...redonda, fontSize: 18 }}>✉</a>}
+          <button type="button" data-testid="loja-produto-copiar" onClick={onCopiar} aria-label="Copiar link do produto" style={redonda}><Icone d={IC_SHARE.link} size={20} /></button>
+          {podeCompartilhar && <button type="button" data-testid="loja-produto-compartilhar" onClick={() => { try { navigator.share({ title: produto.nome, text: texto, url }).catch(() => {}); } catch (e) { /* cancelado */ } }} aria-label="Mais opções de compartilhar" style={redonda}><Icone d={IC_SHARE.compartilhar} size={20} /></button>}
+          {linkCopiado && <span data-testid="loja-produto-copiado" role="status" style={{ fontSize: 13, color: OK, fontWeight: 700 }}>Link copiado!</span>}
+        </div>
+        <section data-testid="loja-produto-loja" style={{ borderTop: `1px solid ${LINHA}`, marginTop: 22, paddingTop: 18 }}>
+          <h2 style={{ fontSize: 20, margin: '0 0 12px' }}>{loja.nome}</h2>
+          {(loja.whatsapp || loja.endereco_loja || loja.horario) && <h3 style={{ fontSize: 15, margin: '8px 0 6px' }}>Atendimento</h3>}
+          {loja.whatsapp && <a data-testid="loja-produto-atendimento" href={zap} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: TEXTO, textDecoration: 'none', fontSize: 16 }}><Icone d={IC_SHARE.zap} size={22} />{telefoneBonito(loja.whatsapp)}</a>}
+          {loja.endereco_loja && <div style={{ color: MUDO, marginTop: 6, overflowWrap: 'anywhere' }}>{loja.endereco_loja}</div>}
+          {loja.horario && <div style={{ color: MUDO, overflowWrap: 'anywhere' }}>Horário: {loja.horario}</div>}
+          <h3 style={{ fontSize: 15, margin: '18px 0 8px' }}>Formas de pagamento</h3>
+          <div data-testid="loja-produto-pagamentos" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{loja.pagamentos.map((x) => <span key={x} style={{ border: `1px solid ${LINHA}`, background: '#fff', borderRadius: 10, padding: '7px 12px', fontSize: 14, color: MUDO }}>{L.ROTULO_PAGAMENTO[x]}</span>)}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 18 }}>
+            <span aria-hidden="true" style={{ width: 46, height: 46, borderRadius: 12, background: FUNDO, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone d="M6 11V8a6 6 0 1112 0v3M5 11h14v10H5z" size={22} /></span>
+            <div><div style={{ fontWeight: 800 }}>Conexão segura</div><div style={{ color: MUDO, fontSize: 14 }}>Seus dados são enviados com criptografia.</div></div>
+          </div>
+        </section>
+        <div style={{ borderTop: `1px solid ${LINHA}`, marginTop: 22, paddingTop: 14, color: MUDO, fontSize: 13, lineHeight: 1.5 }}>© {new Date().getFullYear()} {loja.nome}. Ofertas e produtos de responsabilidade da loja.</div>
+      </div>
+    </div>
   );
 }
 
@@ -125,17 +194,17 @@ export default function LojaPublica({ slug, previa }) {
     let vivo = true; carregarMidia(slug).then((m) => { if (vivo && m.ok) setMidiaReal({ capa: L.capaValida(m.capa), banners: L.bannersLimpos(m.banners) }); });
     return () => { vivo = false; };
   }, [emPrevia, dadosReal, slug]);
-  // link de um produto (…/loja/nome?p=<id>): rola até ele e destaca por alguns segundos
-  const [destaque, setDestaque] = useState('');
+  // Página do produto (…/loja/nome?p=<id>): foto grande, preço, estoque, quantidade, "Adicionar ao carrinho", compartilhar e informações da loja.
+  const lerParamProduto = () => { try { return new URLSearchParams(window.location.search).get('p') || ''; } catch (e) { return ''; } };
+  const [pAberto, setPAberto] = useState(() => (emPrevia ? '' : lerParamProduto()));
+  const [qtdProduto, setQtdProduto] = useState(1); const [adicionado, setAdicionado] = useState(false); const [linkCopiado, setLinkCopiado] = useState(false);
   useEffect(() => {
-    if (!dados || !dados.produtos) return undefined;
-    let id = ''; try { id = new URLSearchParams(window.location.search).get('p') || ''; } catch (e) { id = ''; }
-    if (!id || !dados.produtos.some((x) => x.id === id)) return undefined;
-    setDestaque(id);
-    const t1 = setTimeout(() => { try { const el = document.querySelector(`[data-testid="loja-produto-${CSS.escape(id)}"]`); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* sem rolagem */ } }, 350);
-    const t2 = setTimeout(() => setDestaque(''), 6000);
-    return () => { clearTimeout(t1); clearTimeout(t2); };
-  }, [dados]);
+    if (emPrevia) return undefined;
+    const aoVoltar = () => { setPAberto(lerParamProduto()); setQtdProduto(1); setAdicionado(false); try { window.scrollTo(0, 0); } catch (e) { /* sem rolagem */ } };
+    window.addEventListener('popstate', aoVoltar); return () => window.removeEventListener('popstate', aoVoltar);
+  }, [emPrevia]);
+  const abrirProduto = (id) => { try { window.history.pushState({}, '', `${window.location.pathname}?p=${encodeURIComponent(id)}`); } catch (e) { /* sem histórico */ } setPAberto(id); setQtdProduto(1); setAdicionado(false); try { window.scrollTo(0, 0); } catch (e) { /* sem rolagem */ } };
+  const fecharProduto = () => { try { window.history.pushState({}, '', window.location.pathname); } catch (e) { /* sem histórico */ } setPAberto(''); try { window.scrollTo(0, 0); } catch (e) { /* sem rolagem */ } };
   useEffect(() => { if (!emPrevia && dados && dados.loja) document.title = `${dados.loja.nome || 'Loja'} — pedidos online`; }, [dados]);
   useEffect(() => { guardar(chaveLS, { carrinho, form: { ...form, troco: '' } }); }, [chaveLS, carrinho, form]);
   // pedido online em andamento: se a pessoa recarregar a página, volta para o pagamento (se ainda estiver no prazo)
@@ -177,6 +246,7 @@ export default function LojaPublica({ slug, previa }) {
     }, 120);
   }, [slug, emPrevia]);
   useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => { if (emPrevia || !pAberto || !dados) return; const pr = dados.produtos.find((x) => x.id === pAberto); if (pr && pr.foto) pedirFoto(pAberto); }, [emPrevia, pAberto, dados, pedirFoto]);
 
   const categorias = useMemo(() => L.agruparPorCategoria(produtos).map((g) => g.categoria), [produtos]);
   const visiveis = useMemo(() => L.filtrarCatalogo(produtos, { busca, categoria }), [produtos, busca, categoria]);
@@ -294,10 +364,11 @@ export default function LojaPublica({ slug, previa }) {
 
   // ---------- loja ----------
   const nItens = resumo.qtdItens;
+  const produtoAtual = !emPrevia && pAberto ? (produtos.find((x) => x.id === pAberto) || null) : null;
   return casca(
     <>
       {!!tema.texto_cabecalho && <div data-testid="loja-aviso-topo" style={{ background: COR, color: TXT_COR, textAlign: 'center', fontSize: 13, fontWeight: 700, padding: '8px 14px', overflowWrap: 'anywhere' }}>{tema.texto_cabecalho}</div>}
-      {loja.tema && loja.tema.tem_capa && (
+      {!produtoAtual && loja.tema && loja.tema.tem_capa && (
         <div data-testid="loja-capa" style={{ maxWidth: 1000, margin: '0 auto' }}>
           {midia.capa ? <img src={midia.capa} alt="" style={{ width: '100%', height: tema.layout === 'compacto' ? 110 : 170, objectFit: 'cover', display: 'block', borderRadius: '0 0 18px 18px' }} /> : <div aria-hidden="true" style={{ width: '100%', height: tema.layout === 'compacto' ? 110 : 170, background: COR_SUAVE, borderRadius: '0 0 18px 18px' }} />}
         </div>
@@ -328,11 +399,11 @@ export default function LojaPublica({ slug, previa }) {
             </div>
           );
         })()}
-        <div style={{ maxWidth: 1000, margin: '0 auto', padding: '4px 16px 8px', position: 'relative' }}>
+        {!produtoAtual && <div style={{ maxWidth: 1000, margin: '0 auto', padding: '4px 16px 8px', position: 'relative' }}>
           <span style={{ position: 'absolute', left: 28, top: 17, color: MUDO, pointerEvents: 'none' }}><Icone d={ICONE.busca} size={18} /></span>
           <input type="search" data-testid="loja-busca" aria-label="Buscar produto" placeholder="Buscar produto" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ ...campo, paddingLeft: 42, background: FUNDO }} />
-        </div>
-        {categorias.length > 1 && (
+        </div>}
+        {!produtoAtual && categorias.length > 1 && (
           <nav aria-label="Categorias" className="lj-chips" style={{ maxWidth: 1000, margin: '0 auto' }}>
             <button type="button" data-testid="loja-cat-todas" aria-pressed={!categoria} style={chip(!categoria)} onClick={() => setCategoria('')}>Todos</button>
             {categorias.map((c) => <button key={c} type="button" data-testid={`loja-cat-${c}`} aria-pressed={categoria === c} style={chip(categoria === c)} onClick={() => setCategoria(c)}>{c}</button>)}
@@ -341,6 +412,8 @@ export default function LojaPublica({ slug, previa }) {
       </header>
 
       <main style={{ maxWidth: 1000, margin: '0 auto', padding: '16px 16px 120px' }}>
+        {produtoAtual && <PaginaProduto produto={produtoAtual} loja={loja} foto={fotos[produtoAtual.id]} qtdNoCarrinho={carrinho[produtoAtual.id] || 0} qtd={qtdProduto} setQtd={setQtdProduto} adicionado={adicionado} onAdicionar={() => { mudar(produtoAtual, qtdProduto); setAdicionado(true); setQtdProduto(1); }} onVoltar={fecharProduto} onVerCarrinho={() => setPainel('carrinho')} linkCopiado={linkCopiado} onCopiar={async () => { try { await navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}?p=${encodeURIComponent(produtoAtual.id)}`); setLinkCopiado(true); setTimeout(() => setLinkCopiado(false), 2500); } catch (e) { setLinkCopiado(false); } }} />}
+        {!produtoAtual && (<>
         {midia.banners.length > 0 && (
           <div data-testid="loja-banners" className="lj-banners" aria-label="Promoções">
             {midia.banners.map((b, k) => (
@@ -356,7 +429,7 @@ export default function LojaPublica({ slug, previa }) {
         {grupos.map((g) => (
           <section key={g.categoria} data-testid={`loja-secao-${g.categoria}`} style={{ marginBottom: 26 }} aria-label={g.categoria}>
             <h2 style={{ fontSize: 16, fontWeight: 800, margin: '0 0 10px' }}>{g.categoria} <span style={{ fontSize: 12.5, fontWeight: 600, color: MUDO }}>({g.itens.length})</span></h2>
-            <div className={tema.estilo_produtos === 'lista' ? 'lj-lista' : tema.estilo_produtos === 'grande' ? 'lj-grande' : 'lj-grade'}>{g.itens.map((p) => <Cartao key={p.id} estilo={tema.estilo_produtos} produto={p} qtd={carrinho[p.id] || 0} foto={fotos[p.id]} destacado={destaque === p.id} onVisivel={pedirFoto} onMais={() => mudar(p, 1)} onMenos={() => mudar(p, -1)} />)}</div>
+            <div className={tema.estilo_produtos === 'lista' ? 'lj-lista' : tema.estilo_produtos === 'grande' ? 'lj-grande' : 'lj-grade'}>{g.itens.map((p) => <Cartao key={p.id} estilo={tema.estilo_produtos} produto={p} qtd={carrinho[p.id] || 0} foto={fotos[p.id]} onAbrir={() => (emPrevia ? null : abrirProduto(p.id))} onVisivel={pedirFoto} onMais={() => mudar(p, 1)} onMenos={() => mudar(p, -1)} />)}</div>
           </section>
         ))}
         {(tema.texto_rodape || loja.horario || loja.endereco_loja || loja.instagram) && (
@@ -367,6 +440,7 @@ export default function LojaPublica({ slug, previa }) {
             {loja.instagram && <a data-testid="loja-rodape-instagram" href={`https://instagram.com/${encodeURIComponent(loja.instagram)}`} target="_blank" rel="noopener noreferrer" style={{ color: COR_ESCURA, fontWeight: 700 }}>Instagram @{loja.instagram}</a>}
           </footer>
         )}
+        </>)}
       </main>
 
       {nItens > 0 && !painel && (

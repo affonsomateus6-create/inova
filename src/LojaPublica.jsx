@@ -74,30 +74,30 @@ function Miniatura({ produto, foto, onVisivel, cards }) {
   );
 }
 
-function Passo({ produto, qtd, onMais, onMenos }) {
+function Passo({ produto, qtd, onMais, onMenos, dest }) {
   const max = L.maximoDoItem(produto);
   if (!L.disponivel(produto)) return <div style={{ fontSize: 13, fontWeight: 800, color: ERRO, padding: '9px 0', textAlign: 'center' }}>Esgotado</div>;
-  if (!qtd) return <button type="button" data-testid={`loja-add-${produto.id}`} onClick={onMais} style={btnPrim({ padding: '10px 12px', fontSize: 14, borderRadius: 12 })}>Adicionar</button>;
+  if (!qtd) return <button type="button" data-testid={`loja-${dest ? 'dest-' : ''}add-${produto.id}`} onClick={onMais} style={btnPrim({ padding: '10px 12px', fontSize: 14, borderRadius: 12 })}>Adicionar</button>;
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', border: `1px solid ${COR}`, borderRadius: 12, overflow: 'hidden' }}>
-      <button type="button" aria-label={`Tirar um ${produto.nome}`} data-testid={`loja-menos-${produto.id}`} onClick={onMenos} style={{ border: 'none', background: COR_SUAVE, color: COR_ESCURA, width: 40, height: 40, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone d={ICONE.menos} size={18} /></button>
-      <span data-testid={`loja-qtd-${produto.id}`} style={{ fontWeight: 800, fontSize: 15 }}>{qtd}</span>
-      <button type="button" aria-label={`Colocar mais um ${produto.nome}`} data-testid={`loja-mais-${produto.id}`} disabled={qtd >= max} onClick={onMais} style={{ border: 'none', background: COR_SUAVE, color: COR_ESCURA, width: 40, height: 40, cursor: qtd >= max ? 'not-allowed' : 'pointer', opacity: qtd >= max ? 0.4 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone d={ICONE.mais} size={18} /></button>
+      <button type="button" aria-label={`Tirar um ${produto.nome}`} data-testid={`loja-${dest ? 'dest-' : ''}menos-${produto.id}`} onClick={onMenos} style={{ border: 'none', background: COR_SUAVE, color: COR_ESCURA, width: 40, height: 40, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone d={ICONE.menos} size={18} /></button>
+      <span data-testid={`loja-${dest ? 'dest-' : ''}qtd-${produto.id}`} style={{ fontWeight: 800, fontSize: 15 }}>{qtd}</span>
+      <button type="button" aria-label={`Colocar mais um ${produto.nome}`} data-testid={`loja-${dest ? 'dest-' : ''}mais-${produto.id}`} disabled={qtd >= max} onClick={onMais} style={{ border: 'none', background: COR_SUAVE, color: COR_ESCURA, width: 40, height: 40, cursor: qtd >= max ? 'not-allowed' : 'pointer', opacity: qtd >= max ? 0.4 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone d={ICONE.mais} size={18} /></button>
     </div>
   );
 }
 
-function Cartao({ produto, qtd, foto, estilo, cards, onAbrir, onVisivel, onMais, onMenos }) {
+function Cartao({ produto, qtd, foto, estilo, cards, onAbrir, onVisivel, onMais, onMenos, dest }) {
   const lista = estilo === 'lista'; const reto = cards && cards.cantos === 'retos';
   return (
-    <article data-testid={`loja-produto-${produto.id}`} data-estilo={estilo || 'grade'} style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: reto ? 0 : 16, overflow: 'hidden', display: 'flex', flexDirection: lista ? 'row' : 'column', opacity: L.disponivel(produto) ? 1 : 0.7 }}>
+    <article data-testid={`loja-${dest ? 'dest-' : ''}produto-${produto.id}`} data-estilo={estilo || 'grade'} style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: reto ? 0 : 16, overflow: 'hidden', display: 'flex', flexDirection: lista ? 'row' : 'column', opacity: L.disponivel(produto) ? 1 : 0.7 }}>
       <div onClick={onAbrir} style={{ cursor: 'pointer', ...(lista ? { width: 112, flexShrink: 0 } : null) }}><Miniatura produto={produto} foto={foto} onVisivel={onVisivel} cards={cards} /></div>
       <div style={{ padding: 12, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
-        <h3 style={{ margin: 0, fontSize: estilo === 'grande' ? 17 : 14.5, fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}><button type="button" data-testid={`loja-abrir-${produto.id}`} onClick={onAbrir} style={{ all: 'unset', cursor: 'pointer', display: 'block' }}>{produto.nome}</button></h3>
+        <h3 style={{ margin: 0, fontSize: estilo === 'grande' ? 17 : 14.5, fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}><button type="button" data-testid={`loja-${dest ? 'dest-' : ''}abrir-${produto.id}`} onClick={onAbrir} style={{ all: 'unset', cursor: 'pointer', display: 'block' }}>{produto.nome}</button></h3>
         {produto.marca && <div style={{ fontSize: 12, color: MUDO }}>{produto.marca}</div>}
-        {produto.descricao && <div data-testid={`loja-desc-${produto.id}`} style={{ fontSize: 12.5, color: MUDO, lineHeight: 1.35, overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{produto.descricao}</div>}
+        {produto.descricao && <div data-testid={`loja-${dest ? 'dest-' : ''}desc-${produto.id}`} style={{ fontSize: 12.5, color: MUDO, lineHeight: 1.35, overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{produto.descricao}</div>}
         <div style={{ fontSize: 17, fontWeight: 800, color: TEXTO, marginTop: 2 }}>{L.brlCent(produto.preco)}{produto.unidade && produto.unidade !== 'un' && <span style={{ fontSize: 12, fontWeight: 600, color: MUDO }}> / {produto.unidade}</span>}</div>
-        <div style={{ marginTop: 'auto', paddingTop: 8 }}><Passo produto={produto} qtd={qtd} onMais={onMais} onMenos={onMenos} /></div>
+        <div style={{ marginTop: 'auto', paddingTop: 8 }}><Passo dest={dest} produto={produto} qtd={qtd} onMais={onMais} onMenos={onMenos} /></div>
       </div>
     </article>
   );
@@ -483,7 +483,7 @@ export default function LojaPublica({ slug, previa }) {
             </section>);
           if (id === 'novidades' || id === 'mais_vendidos') return (
             <section key={id} data-testid={`loja-sec-${id}`} style={{ marginBottom: 26 }} aria-label={L.SECOES[id]}>{titulo(L.SECOES[id])}
-              <div className="lj-carrossel">{dadosSecoes[id].map((p) => <Cartao key={p.id} estilo="grade" cards={tema.pagina.cards} produto={p} qtd={carrinho[p.id] || 0} foto={fotos[p.id]} onAbrir={() => (emPrevia ? null : abrirProduto(p.id))} onVisivel={pedirFoto} onMais={() => mudar(p, 1)} onMenos={() => mudar(p, -1)} />)}</div>
+              <div className="lj-carrossel">{dadosSecoes[id].map((p) => <Cartao key={p.id} dest estilo="grade" cards={tema.pagina.cards} produto={p} qtd={carrinho[p.id] || 0} foto={fotos[p.id]} onAbrir={() => (emPrevia ? null : abrirProduto(p.id))} onVisivel={pedirFoto} onMais={() => mudar(p, 1)} onMenos={() => mudar(p, -1)} />)}</div>
             </section>);
           return (<div key={id} data-testid="loja-sec-produtos">{blocoGrupos}</div>);
         })}

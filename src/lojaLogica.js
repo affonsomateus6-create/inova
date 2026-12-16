@@ -171,7 +171,7 @@ export const CARDS_FORMATOS = { quadrado: 'Quadrado', vertical: 'Vertical' };
 export const CARDS_AJUSTES = { recortar: 'Recortar', inteira: 'Inteira' };
 export const CARDS_CANTOS = { arredondados: 'Arredondados', retos: 'Retos' };
 export const FAIXAS_ESTILO = { claro: 'Claro', marca: 'Cor da marca', escuro: 'Escuro' };
-export const PAGINA_PADRAO = { modo: 'todos', secoes: SECOES_ORDEM.map((id) => ({ id, ativo: id !== 'vantagens' })), vantagens: [], cards: { formato: 'quadrado', ajuste: 'inteira', cantos: 'arredondados' }, cabecalho: 'claro', rodape: 'claro', faixa_cor: '' };
+export const PAGINA_PADRAO = { modo: 'personalizada', secoes: SECOES_ORDEM.map((id) => ({ id, ativo: id !== 'vantagens' })), vantagens: [], cards: { formato: 'quadrado', ajuste: 'inteira', cantos: 'arredondados' }, cabecalho: 'claro', rodape: 'claro', faixa_cor: '' };
 const em = (obj, v, pad) => (typeof v === 'string' && Object.prototype.hasOwnProperty.call(obj, v) ? v : pad);
 // Aceita o que vier (do banco ou da tela) e devolve SEMPRE um objeto completo e válido: seções conhecidas, sem repetir, na ordem dada (as que faltam entram no fim).
 // `editando`: usado pela tela do dono — mantém vantagens ainda em branco/sem aparar para dar para digitar; ao salvar e na loja elas são limpas.
@@ -183,7 +183,7 @@ export function paginaLimpa(x, editando = false) {
   const lv = (Array.isArray(p.vantagens) ? p.vantagens : []).slice(0, 4).filter((v) => v && typeof v === 'object');
   const vant = editando ? lv.map((v) => ({ titulo: String(v.titulo == null ? '' : v.titulo).slice(0, 40), texto: String(v.texto == null ? '' : v.texto).slice(0, 80) })) : lv.map((v) => ({ titulo: limpo(v.titulo, 40), texto: limpo(v.texto, 80) })).filter((v) => v.titulo);
   const c = p.cards && typeof p.cards === 'object' ? p.cards : {};
-  return { modo: p.modo === 'personalizada' ? 'personalizada' : 'todos', secoes, vantagens: vant,
+  return { modo: p.modo === 'todos' ? 'todos' : 'personalizada', secoes, vantagens: vant,
     cards: { formato: em(CARDS_FORMATOS, c.formato, 'quadrado'), ajuste: em(CARDS_AJUSTES, c.ajuste, 'inteira'), cantos: em(CARDS_CANTOS, c.cantos, 'arredondados') },
     cabecalho: em(FAIXAS_ESTILO, p.cabecalho, 'claro'), rodape: em(FAIXAS_ESTILO, p.rodape, 'claro'), faixa_cor: typeof p.faixa_cor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(p.faixa_cor.trim()) ? p.faixa_cor.trim().toUpperCase() : '' };
 }

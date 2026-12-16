@@ -125,6 +125,16 @@ const TELAS = [
 ];
 const FAIXA_TXT = ROTULO_FAIXA;
 const SETA = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>;
+const ico = (d) => <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
+const ICONES_TELA = {
+  pagina: ico(<><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M4 9h16M9 9v11" /></>),
+  cards: ico(<><rect x="4" y="4" width="7" height="7" rx="1.6" /><rect x="13" y="4" width="7" height="7" rx="1.6" /><rect x="4" y="13" width="7" height="7" rx="1.6" /><rect x="13" y="13" width="7" height="7" rx="1.6" /></>),
+  marca: ico(<><circle cx="12" cy="12" r="8" /><circle cx="9" cy="10" r="1" /><circle cx="14.5" cy="9.5" r="1" /><circle cx="15" cy="14.5" r="1" /></>),
+  cabecalho: ico(<><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M4 9h16M4 16h16" /></>),
+  fonte: ico(<><path d="M5 19L12 5l7 14M8 14h8" /></>),
+  faixa: ico(<><path d="M4 9v6l9 3V6L4 9z" /><path d="M13 9.5a3 3 0 010 5M7 15.5V19" /></>),
+  banners: ico(<><rect x="3" y="6" width="18" height="12" rx="2.5" /><circle cx="9" cy="11" r="1.6" /><path d="M21 16l-5-4-7 6" /></>),
+};
 function HubTelas({ c, tema, setTela, restaurar }) {
   const pg = L.paginaLimpa(c.pagina);
   return (
@@ -132,6 +142,7 @@ function HubTelas({ c, tema, setTela, restaurar }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {TELAS.map((x) => (
           <button key={x.id} type="button" data-testid={`loja-tela-abrir-${x.id}`} onClick={() => setTela(x.id)} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', border: `1px solid ${LINHA}`, background: 'var(--k-white-bg,white)', color: TEXTO, borderRadius: 12, padding: '12px 14px', cursor: 'pointer' }}>
+            <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 12, background: 'var(--k-f3ebff-bg,#F3EBFF)', color: K.PURPLE_TEXT, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: '0 0 auto' }}>{ICONES_TELA[x.id]}</span>
             <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontSize: 14.5, fontWeight: 800 }}>{x.titulo()}</span><span style={{ display: 'block', fontSize: 12, color: MUDO, marginTop: 2, overflowWrap: 'anywhere' }}>{x.sub(pg, tema)}</span></span>
             <span style={{ color: MUDO, display: 'inline-flex' }}>{SETA}</span>
           </button>
@@ -185,8 +196,8 @@ function PaginaInicial({ c, set, inp }) {
   );
 }
 
-function Aparencia({ c, set, produtos, taxaTxt, minTxt, erros = {} }) {
-  const [aberto, setAberto] = useState(false); const [previaVisivel, setPreviaVisivel] = useState(true); const [msg, setMsg] = useState(''); const [tela, setTela] = useState(null);
+function Aparencia({ c, set, produtos, taxaTxt, minTxt, erros = {}, abrirAgora = false }) {
+  const [aberto, setAberto] = useState(!!abrirAgora); const [previaVisivel, setPreviaVisivel] = useState(true); const [msg, setMsg] = useState(''); const [tela, setTela] = useState(null);
   const inp = { ...K.inputStyle };
   const tema = L.temaDaLoja(c);
   const pg = L.paginaLimpa(c.pagina, true); const setPg = (patch) => set('pagina', { ...pg, ...patch });
@@ -322,7 +333,7 @@ function AvisosPedidos() {
 }
 
 // ---------- formulário da loja ----------
-function ConfigLoja({ inicial, produtos, pixCadastrado, asaasOk, onSalvo, onCancelar }) {
+function ConfigLoja({ inicial, produtos, pixCadastrado, asaasOk, onSalvo, onCancelar, soPersonalizar = false }) {
   const [c, setC] = useState({ ...L.CONFIG_PADRAO, ...inicial });
   const [taxaTxt, setTaxaTxt] = useState(L.centParaCampo(inicial.taxa_entrega_centavos || 0));
   const [minTxt, setMinTxt] = useState(L.centParaCampo(inicial.pedido_minimo_centavos || 0));
@@ -349,6 +360,7 @@ function ConfigLoja({ inicial, produtos, pixCadastrado, asaasOk, onSalvo, onCanc
   const inp = { ...K.inputStyle };
   return (
     <form onSubmit={salvar} data-testid="loja-config-form" noValidate>
+      <div style={{ display: soPersonalizar ? 'none' : 'block' }}>
       <K.Field label={t('Nome da loja')}><input data-testid="loja-cfg-nome" style={inp} maxLength={60} value={c.nome} onChange={(e) => set('nome', e.target.value)} placeholder={t('Ex.: Mercadinho do Zé')} />{erros.nome && <Aviso data-testid="loja-cfg-erro-nome" style={{ marginTop: 6 }}>{MSG_ERRO.nome()}</Aviso>}</K.Field>
       <K.Field label={t('Endereço do link da loja')}>
         <input data-testid="loja-cfg-slug" style={inp} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} value={c.slug} onChange={(e) => set('slug', L.limparSlugDigitado(e.target.value))} placeholder="mercadinho-ze" />
@@ -370,7 +382,9 @@ function ConfigLoja({ inicial, produtos, pixCadastrado, asaasOk, onSalvo, onCanc
       <K.Field label={t('Descrição (opcional)')}><input data-testid="loja-cfg-descricao" style={inp} maxLength={200} value={c.descricao} onChange={(e) => set('descricao', e.target.value)} placeholder={t('Ex.: Entregamos em toda a região. Seg a sáb, 8h às 20h.')} /></K.Field>
       <K.Field label={t('WhatsApp de atendimento (com DDD)')}><input data-testid="loja-cfg-whatsapp" style={inp} inputMode="tel" maxLength={20} value={c.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} placeholder="21 99999-9999" />{erros.whatsapp && <Aviso style={{ marginTop: 6 }}>{MSG_ERRO.whatsapp()}</Aviso>}<div style={{ fontSize: 11.5, color: MUDO, marginTop: 5 }}>{t('O cliente usa este número para avisar você do pedido.')}</div></K.Field>
 
-      <Aparencia c={c} set={set} produtos={produtos} taxaTxt={taxaTxt} minTxt={minTxt} erros={erros} />
+      </div>
+      <Aparencia c={c} set={set} produtos={produtos} taxaTxt={taxaTxt} minTxt={minTxt} erros={erros} abrirAgora={soPersonalizar} />
+      <div style={{ display: soPersonalizar ? 'none' : 'block' }}>
       <K.Field label={t('Formas de pagamento')}>
         {L.PAGAMENTOS.map((p) => (
           <label key={p} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0', fontSize: 14, cursor: L.ehPagamentoOnline(p) && !asaasOk ? 'not-allowed' : 'pointer', opacity: L.ehPagamentoOnline(p) && !asaasOk ? 0.55 : 1 }}>
@@ -398,6 +412,7 @@ function ConfigLoja({ inicial, produtos, pixCadastrado, asaasOk, onSalvo, onCanc
         <input type="checkbox" data-testid="loja-cfg-ativa" checked={c.ativa} onChange={(e) => set('ativa', e.target.checked)} style={{ width: 20, height: 20, accentColor: K.PURPLE }} />{t('Loja aberta para receber pedidos')}
       </label>
       <div style={{ fontSize: 12, color: MUDO, marginBottom: 12 }}>{t('Aparecem na loja os produtos com nome e preço de venda. Produtos sem estoque aparecem como "Esgotado". Para esconder um produto, abra o produto e desligue "Mostrar na loja".')} ({produtos.visiveis}/{produtos.total})</div>
+      </div>
       {msg && <Aviso data-testid="loja-cfg-msg" style={{ marginBottom: 10 }}>{msg}</Aviso>}
       <div style={{ display: 'flex', gap: 8 }}>
         <button type="submit" data-testid="loja-cfg-salvar" disabled={salvando} style={{ ...K.btnPrimary, flex: 1, opacity: salvando ? 0.6 : 1 }}>{salvando ? t('Salvando…') : t('Salvar loja')}</button>
@@ -669,7 +684,7 @@ export function LojaModule({ products = [], account = {}, settings = {}, onNovos
   const asaasMudou = useCallback((conectado, recarregar) => { setAsaasOk(conectado); if (recarregar) carregarTudoRef.current(true); }, []);
   const carregarTudoRef = useRef(() => {});
   const [avisoCompart, setAvisoCompart] = useState('');
-  const [editando, setEditando] = useState(false);
+  const [editando, setEditando] = useState(false); const [personalizando, setPersonalizando] = useState(false);   // personalizando = abre só a tela "Personalizar loja"
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState(''); const [copiado, setCopiado] = useState(false);
   const vivo = useRef(true);
@@ -760,7 +775,7 @@ export function LojaModule({ products = [], account = {}, settings = {}, onNovos
         <div data-testid="loja-aba-loja">
           {!loja && !editando && <div style={caixa({ textAlign: 'center', marginBottom: 12 })}><div style={{ fontWeight: 800, fontSize: 15, marginBottom: 4 }}>{t('Crie sua loja online')}</div><div style={{ fontSize: 13, color: MUDO, marginBottom: 12, lineHeight: 1.5 }}>{t('Seus produtos viram um catálogo por categoria, com carrinho, retirada ou entrega e pagamento.')}</div></div>}
           {(editando || !loja) ? (
-            <div style={caixa()}><ConfigLoja inicial={inicialCfg} produtos={estatProdutos} pixCadastrado={pixCadastrado} asaasOk={asaasOk} onSalvo={(l) => { setLoja(l); setEditando(false); setAviso(''); }} onCancelar={loja ? () => setEditando(false) : null} /></div>
+            <div style={caixa()}><ConfigLoja inicial={inicialCfg} produtos={estatProdutos} pixCadastrado={pixCadastrado} asaasOk={asaasOk} onSalvo={(l) => { setLoja(l); setEditando(false); setPersonalizando(false); setAviso(''); }} onCancelar={loja ? () => { setEditando(false); setPersonalizando(false); } : null} soPersonalizar={personalizando} /></div>
           ) : (
             <>
               <div data-testid="loja-link-card" style={caixa({ marginBottom: 12 })}>
@@ -771,16 +786,20 @@ export function LojaModule({ products = [], account = {}, settings = {}, onNovos
                 <div data-testid="loja-url" style={{ fontSize: 13, background: SUAVE, borderRadius: 10, padding: '10px 12px', overflowWrap: 'anywhere', color: TEXTO }}>{url}</div>
                 {avisoCompart && <div data-testid="loja-aviso-compartilhar" style={{ fontSize: 12.5, color: MUDO, marginTop: 8 }}>{avisoCompart}</div>}
                 {!loja.ativa && <Aviso tipo="aviso" style={{ marginTop: 8 }}>{t('A loja está fechada: quem abrir o link verá "Loja não encontrada". Abra a loja para receber pedidos.')}</Aviso>}
+                <button type="button" data-testid="loja-personalizar" onClick={() => { setPersonalizando(true); setEditando(true); }} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', marginTop: 12, textAlign: 'left', border: 'none', cursor: 'pointer', fontFamily: 'inherit', color: '#fff', borderRadius: 14, padding: '13px 14px', background: 'linear-gradient(135deg,#7C3AED,#A855F7)', boxShadow: '0 8px 18px rgba(124,58,237,.28)' }}>
+                  <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 12, background: 'rgba(255,255,255,.22)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: '0 0 auto' }}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></svg></span>
+                  <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontSize: 15, fontWeight: 800 }}>{t('Personalizar loja')}</span><span style={{ display: 'block', fontSize: 12, opacity: 0.9, marginTop: 2 }}>{t('Página inicial, cards, cores, cabeçalho, fonte e banners')}</span></span>
+                  <span aria-hidden="true" style={{ display: 'inline-flex' }}>{SETA}</span>
+                </button>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
                   <button type="button" data-testid="loja-copiar" onClick={copiar} style={{ ...K.btnPrimary, flex: '1 1 130px', padding: '11px 14px', fontSize: 14 }}>{copiado ? t('Link copiado!') : t('Copiar link')}</button>
                   <button type="button" data-testid="loja-compartilhar" onClick={compartilhar} style={{ ...miniBtn(K.PURPLE_TEXT, 'var(--k-f3ebff-bg,#F3EBFF)'), flex: '1 1 130px', padding: '11px 14px', fontSize: 14 }}>{t('Compartilhar')}</button>
                   <button type="button" data-testid="loja-qr" onClick={() => setQrAberto(true)} style={{ ...miniBtn(), flex: '1 1 100px', padding: '11px 14px', fontSize: 14 }}>{t('QR Code')}</button>
                   <button type="button" data-testid="loja-enviar-zap" onClick={() => abrirLink(`https://wa.me/?text=${encodeURIComponent(textoCompartilhar)}`)} style={{ ...miniBtn(OK, OK_BG), flex: '1 1 130px', padding: '11px 14px', fontSize: 14 }}>{t('Enviar no WhatsApp')}</button>
-                  <button type="button" data-testid="loja-instagram" onClick={async () => { await copiar(); setAvisoCompart(t('Link copiado. No Instagram, cole o link na bio, nos stories (adesivo de link) ou numa mensagem.')); abrirLink('https://www.instagram.com/'); }} style={{ ...miniBtn(), flex: '1 1 100px', padding: '11px 14px', fontSize: 14 }}>{t('Instagram')}</button>
                   <button type="button" data-testid="loja-abrir" onClick={() => abrirLink(url)} style={{ ...miniBtn(), flex: '1 1 100px', padding: '11px 14px', fontSize: 14 }}>{t('Ver loja')}</button>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-                  <button type="button" data-testid="loja-editar" onClick={() => setEditando(true)} style={{ ...miniBtn(), padding: '10px 14px' }}>{t('Configurar loja')}</button>
+                  <button type="button" data-testid="loja-editar" onClick={() => { setPersonalizando(false); setEditando(true); }} style={{ ...miniBtn(), padding: '10px 14px' }}>{t('Configurar loja')}</button>
                   <button type="button" data-testid="loja-ligar" onClick={ligarDesligar} style={{ ...miniBtn(loja.ativa ? ERRO : OK, loja.ativa ? ERRO_BG : OK_BG), padding: '10px 14px' }}>{loja.ativa ? t('Fechar loja') : t('Abrir loja')}</button>
                 </div>
               </div>

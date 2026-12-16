@@ -1,4 +1,4 @@
-# Personalizar loja (Minha loja → Configurar loja → Aparência da loja)
+# Personalizar loja (Loja → Minha loja → botão "Personalizar loja")
 
 Formato organizado, como uma lista de telas. Cada tela abre sozinha, com a **prévia ao vivo** da loja por cima e o botão de voltar.
 
@@ -16,8 +16,8 @@ Formato organizado, como uma lista de telas. Cada tela abre sozinha, com a **pr�
 `Compre por categoria` · `Vantagens` (até 4, título + texto; vem desligada) · `Novidades` (últimos 8 cadastrados) · `Mais vendidos` (8 que mais saíram, só os que já venderam) · `Nossos produtos` (lista completa).
 Seção sem conteúdo some sozinha. Ao buscar ou tocar numa categoria a loja mostra só a lista filtrada.
 
-## Nada muda para quem já tem loja
-`lojas.pagina` começa `{}` e o padrão é "Todos os produtos" + cards como antes. Só muda quando o dono escolhe "Personalizada" ou altera uma tela.
+## Padrão
+Loja sem escolha salva (`lojas.pagina = {}`) já abre no formato por seções (Personalizada). Quem preferir a lista de sempre escolhe "Todos os produtos" na tela Página inicial. O acesso é o botão **Personalizar loja** na tela Minha loja.
 
 ## Técnico
 - Migration `0036_loja_pagina_inicial.sql`: coluna `lojas.pagina jsonb` com a checagem `loja_pagina_ok` (chaves e tamanhos permitidos, ≤ 3000 bytes) e `loja_publica` devolvendo `tema.pagina` e `destaques {novidades, mais_vendidos}` (ids).

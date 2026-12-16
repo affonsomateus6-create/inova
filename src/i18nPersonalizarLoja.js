@@ -1,6 +1,7 @@
 // Traduções (en/es) do "Personalizar loja": lista de telas, página inicial por seções, cards, cabeçalho/rodapé e faixa promocional.
 export const I18N_PERSONALIZAR_LOJA = {
   en: {
+    "Página inicial, cards, cores, cabeçalho, fonte e banners": "Home page, cards, colors, header, font and banners",
     "A lista de produtos com busca e categorias": "The product list with search and categories",
     "Adicionar vantagem": "Add benefit",
     "Arredondados": "Rounded",
@@ -50,6 +51,7 @@ export const I18N_PERSONALIZAR_LOJA = {
     "Nossos produtos": "Our products",
   },
   es: {
+    "Página inicial, cards, cores, cabeçalho, fonte e banners": "Página de inicio, tarjetas, colores, encabezado, fuente y banners",
     "A lista de produtos com busca e categorias": "La lista de productos con búsqueda y categorías",
     "Adicionar vantagem": "Agregar ventaja",
     "Arredondados": "Redondeadas",

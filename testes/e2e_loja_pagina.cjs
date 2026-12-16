@@ -52,8 +52,8 @@ const novoProduto = async (p, nome, cat, estoque, preco, desc) => { await btn(p,
 
   // ---------- página inicial ----------
   await tid(p, 'loja-tela-abrir-pagina').click();
-  check((await tid(p, 'loja-pag-modo-todos').getAttribute('aria-checked')) === 'true' && (await tid(p, 'loja-pag-secoes').count()) === 0, 'começa em "Todos os produtos" (como sempre foi), sem seções');
-  check((await previa.locator('[data-testid^="loja-sec-"]').count()) === 0, 'prévia sem seções no modo "Todos os produtos"');
+  check((await tid(p, 'loja-pag-modo-personalizada').getAttribute('aria-checked')) === 'true' && (await tid(p, 'loja-pag-secoes').count()) === 1, 'loja nova já vem no formato por seções (Personalizada)');
+  await tid(p, 'loja-pag-modo-todos').click(); check((await tid(p, 'loja-pag-secoes').count()) === 0 && (await previa.locator('[data-testid^="loja-sec-"]').count()) === 0, '"Todos os produtos" tira as seções (a lista de sempre)');
   await tid(p, 'loja-pag-modo-personalizada').click(); await tid(p, 'loja-pag-secoes').waitFor();
   const ordem = async () => p.locator('[data-testid^="loja-pag-secao-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid').replace('loja-pag-secao-', '') + ':' + e.getAttribute('data-ativo')));
   check(JSON.stringify(await ordem()) === JSON.stringify(['categorias:sim', 'vantagens:nao', 'novidades:sim', 'mais_vendidos:sim', 'produtos:sim']), 'seções na ordem do modelo, com "Vantagens" desligada', JSON.stringify(await ordem()));
@@ -106,9 +106,9 @@ const novoProduto = async (p, nome, cat, estoque, preco, desc) => { await btn(p,
   const c1 = await clienteAbre(browser, 'mercadinho-ze'); const c = c1.page; await tid(c, 'loja-nome').waitFor(); await tid(c, 'loja-sec-produtos').waitFor();
   const idsC = await c.locator('[data-testid^="loja-sec-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid').replace('loja-sec-', '')).filter((x) => !x.startsWith('cat-')));
   check(JSON.stringify(idsC) === JSON.stringify(['categorias', 'mais_vendidos', 'vantagens', 'novidades', 'produtos']), 'o cliente vê as seções na ordem escolhida', JSON.stringify(idsC));
-  const topo = await tid(c, 'loja-sec-mais_vendidos').locator('[data-testid^="loja-abrir-"]').allInnerTexts();
+  const topo = await tid(c, 'loja-sec-mais_vendidos').locator('[data-testid^="loja-dest-abrir-"]').allInnerTexts();
   check(topo[0] === 'Coca-Cola 2L' && topo[1] === 'Água 500ml' && topo.length === 2, 'Mais vendidos: só o que já vendeu, do que mais vendeu para o que menos', JSON.stringify(topo));
-  const nov = await tid(c, 'loja-sec-novidades').locator('[data-testid^="loja-abrir-"]').allInnerTexts();
+  const nov = await tid(c, 'loja-sec-novidades').locator('[data-testid^="loja-dest-abrir-"]').allInnerTexts();
   check(nov.length === 3 && nov[0] === 'Arroz 5kg', 'Novidades: os últimos cadastrados primeiro', JSON.stringify(nov));
   check(/Envio com cuidado/.test(await tid(c, 'loja-sec-vantagens').innerText()), 'o cliente vê as vantagens');
   check((await c.locator('header').evaluate((e) => getComputedStyle(e).backgroundColor)) === 'rgb(31, 27, 51)' && (await tid(c, 'loja-rodape').evaluate((e) => getComputedStyle(e).backgroundColor)) === 'rgb(124, 58, 237)' && (await tid(c, 'loja-aviso-topo').evaluate((e) => getComputedStyle(e).backgroundColor)) === 'rgb(185, 28, 28)', 'cliente vê cabeçalho escuro, rodapé na cor da marca e faixa vermelha');
@@ -126,7 +126,9 @@ const novoProduto = async (p, nome, cat, estoque, preco, desc) => { await btn(p,
   check(c.__erros.length === 0, 'cliente: nenhum erro de JavaScript', JSON.stringify(c.__erros));
 
   // ---------- voltar ao modo "Todos os produtos": a loja volta ao normal, sem perder o resto ----------
-  await tid(p, 'loja-editar').click(); await tid(p, 'loja-config-form').waitFor(); await tid(p, 'loja-aparencia-abrir').click(); await tid(p, 'loja-hub').waitFor();
+  await p.screenshot({ path: SAIDA + '/04-botao-personalizar.png' });
+  await tid(p, 'loja-personalizar').click(); await tid(p, 'loja-hub').waitFor(); await p.screenshot({ path: SAIDA + '/05-hub.png' });
+  check((await tid(p, 'loja-cfg-slug').isVisible()) === false && (await tid(p, 'loja-cfg-salvar').isVisible()), 'o botão "Personalizar loja" abre direto as telas (sem o resto do formulário) e deixa o Salvar');
   await tid(p, 'loja-tela-abrir-pagina').click(); await tid(p, 'loja-pag-modo-todos').click(); await tid(p, 'loja-cfg-salvar').click(); await p.waitForTimeout(900);
   const l2 = servidor.S.loja.lojas.find((x) => x.user_id === uid); check(l2.pagina.modo === 'todos' && l2.pagina.cabecalho === 'escuro' && l2.pagina.secoes.length === 5, 'trocar para "Todos os produtos" guarda o resto das escolhas', JSON.stringify(l2.pagina));
   await c.reload(); await tid(c, 'loja-nome').waitFor(); await tid(c, 'loja-secao-Bebidas').waitFor(); check((await c.locator('[data-testid^="loja-sec-"]:not([data-testid^="loja-secao-"])').count()) === 0, 'no modo "Todos os produtos" a loja é a lista de sempre');

@@ -29,6 +29,7 @@ function pngRGB(arq, W, H, pixel) { const ih = Buffer.alloc(13); ih.writeUInt32B
 
 (async () => {
   pngRGB(SAIDA + '/calca.png', 480, 480, (x, y) => (Math.abs(x - 240) < 70 && Math.abs(y - 250) < 170 ? [30, 60 + (x % 5), 140] : [(x * 13 + y * 7) % 200 + 40, (x * 5 + y * 3) % 160 + 60, 200]));
+  pngRGB(SAIDA + '/inedita.png', 480, 480, (x, y) => (Math.abs(x - 200) < 90 && Math.abs(y - 260) < 140 ? [20 + (x % 11), 150, 60 + (y % 13)] : [250, 240 - (x % 7), 230]));
   pngRGB(SAIDA + '/outra.png', 480, 480, (x, y) => (Math.abs(x - 240) < 120 && Math.abs(y - 240) < 120 ? [200, 40 + (y % 9), 40] : [235, 235, 235]));
   const browser = await chromium.launch();
   const A = 'ia@teste.com'; const d1 = await aparelho(browser); const p = d1.page; await irParaEntrar(p); await cadastrar(p, A, 'senhaA123'); await esperarApp(p); const uid = servidor.uidPorEmail(A);
@@ -131,8 +132,9 @@ function pngRGB(arq, W, H, pixel) { const ih = Buffer.alloc(13); ih.writeUInt32B
   check(await tid(p, 'produto-fp-modo-modelo').isDisabled() && (await tid(p, 'produto-fp-modelo-aviso').count()) === 1 && (await tid(p, 'produto-fp-opcoes-produto').count()) === 1, 'bebida: não oferece "em modelo", só o produto, com explicação');
   await tid(p, 'produto-fp-tipo-vestido').click(); check((await tid(p, 'produto-fp-opcoes-modelo').count()) === 1 && (await tid(p, 'produto-fp-modo-modelo').getAttribute('aria-pressed')) === 'true', 'vestido: volta a oferecer o modelo');
   // identificação falhou: usa o palpite pelo nome e deixa continuar
-  FP.falharAnalise = 'ia_falhou'; await tid(p, 'produto-fp-fechar').click(); await tid(p, 'produto-fp-abrir').click();
-  await p.waitForFunction(() => document.querySelector('[data-testid="produto-fp-tipo"]')?.getAttribute('data-leitura') !== 'lendo', null, { timeout: 8000 });
+  // foto que nunca foi analisada (a leitura de fotos repetidas fica em memória) + a leitura falha
+  FP.falharAnalise = 'ia_falhou'; await tid(p, 'produto-fp-camera').setInputFiles(SAIDA + '/inedita.png');
+  await p.waitForFunction(() => document.querySelector('[data-testid="produto-fp-tipo"]')?.getAttribute('data-leitura') === 'nome', null, { timeout: 8000 });
   check(/Parece ser/.test(await tid(p, 'produto-fp-tipo-texto').innerText()) && !(await tid(p, 'produto-fp-gerar').isDisabled()), 'identificação falhou: usa o nome do produto ("Parece ser…") e não trava a pessoa');
   FP.falharAnalise = null;
   // erro de geração e "tentar de novo"

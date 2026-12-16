@@ -29,6 +29,13 @@ const CSS = `
 .lj-banners figure{flex:0 0 min(88%,440px);scroll-snap-align:start;position:relative;margin:0;border-radius:16px;overflow:hidden;aspect-ratio:16/7;background:var(--lj-suave,#EFE8FD)}
 .lj-banners img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .lj-banners figcaption{position:absolute;left:0;right:0;bottom:0;padding:22px 14px 10px;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.62));color:#fff}
+.lj-carrossel{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x proximity;padding:2px 2px 8px;margin:0 -2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.lj-carrossel::-webkit-scrollbar{display:none}
+.lj-carrossel>*{flex:0 0 min(46%,190px);scroll-snap-align:start}
+.lj-categorias{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (min-width:640px){.lj-categorias{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.lj-vantagens{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+@media (min-width:640px){.lj-vantagens{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .lj-previa .lj-grade{grid-template-columns:repeat(2,minmax(0,1fr))}
 .lj-previa .lj-grande{grid-template-columns:minmax(0,1fr)}
 /* ===== Vidro (mesmo visual do INOVA) nas partes que flutuam: topo, botão do carrinho e painéis ===== */
@@ -51,7 +58,7 @@ const ler = (k, padrao) => { try { const t = localStorage.getItem(k); return t ?
 const Icone = ({ d, size = 20, cor = 'currentColor' }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={cor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 const ICONE = { carrinho: 'M6 6h15l-1.5 9h-12zM6 6L5 3H2M9 20a1 1 0 100-2 1 1 0 000 2zM18 20a1 1 0 100-2 1 1 0 000 2z', busca: 'M21 21l-4.3-4.3M11 18a7 7 0 100-14 7 7 0 000 14z', fechar: 'M18 6L6 18M6 6l12 12', mais: 'M12 5v14M5 12h14', menos: 'M5 12h14', zap: 'M21 11.5a8.5 8.5 0 01-12.5 7.5L3 20.5l1.5-5A8.5 8.5 0 1121 11.5z', ok: 'M20 6L9 17l-5-5', copiar: 'M9 9h11v11H9zM5 15V4h11' };
 
-function Miniatura({ produto, foto, onVisivel }) {
+function Miniatura({ produto, foto, onVisivel, cards }) {
   const ref = useRef(null);
   useEffect(() => {
     if (!produto.foto || foto || !ref.current) return undefined;
@@ -60,8 +67,8 @@ function Miniatura({ produto, foto, onVisivel }) {
     io.observe(ref.current); return () => io.disconnect();
   }, [produto.id, produto.foto, foto, onVisivel]);
   return (
-    <div ref={ref} style={{ aspectRatio: '1 / 1', background: '#fff', borderBottom: `1px solid ${LINHA}`, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-      {foto ? <img src={foto} alt={produto.nome} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+    <div ref={ref} style={{ aspectRatio: cards && cards.formato === 'vertical' ? '3 / 4' : '1 / 1', background: '#fff', borderBottom: `1px solid ${LINHA}`, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+      {foto ? <img src={foto} alt={produto.nome} loading="lazy" style={{ width: '100%', height: '100%', objectFit: cards && cards.ajuste === 'recortar' ? 'cover' : 'contain' }} />
         : <span aria-hidden="true" style={{ fontSize: 34, fontWeight: 800, color: '#CFC8E3' }}>{String(produto.nome || '?').trim().charAt(0).toUpperCase()}</span>}
     </div>
   );
@@ -80,11 +87,11 @@ function Passo({ produto, qtd, onMais, onMenos }) {
   );
 }
 
-function Cartao({ produto, qtd, foto, estilo, onAbrir, onVisivel, onMais, onMenos }) {
-  const lista = estilo === 'lista';
+function Cartao({ produto, qtd, foto, estilo, cards, onAbrir, onVisivel, onMais, onMenos }) {
+  const lista = estilo === 'lista'; const reto = cards && cards.cantos === 'retos';
   return (
-    <article data-testid={`loja-produto-${produto.id}`} data-estilo={estilo || 'grade'} style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: lista ? 'row' : 'column', opacity: L.disponivel(produto) ? 1 : 0.7 }}>
-      <div onClick={onAbrir} style={{ cursor: 'pointer', ...(lista ? { width: 112, flexShrink: 0 } : null) }}><Miniatura produto={produto} foto={foto} onVisivel={onVisivel} /></div>
+    <article data-testid={`loja-produto-${produto.id}`} data-estilo={estilo || 'grade'} style={{ background: '#fff', border: `1px solid ${LINHA}`, borderRadius: reto ? 0 : 16, overflow: 'hidden', display: 'flex', flexDirection: lista ? 'row' : 'column', opacity: L.disponivel(produto) ? 1 : 0.7 }}>
+      <div onClick={onAbrir} style={{ cursor: 'pointer', ...(lista ? { width: 112, flexShrink: 0 } : null) }}><Miniatura produto={produto} foto={foto} onVisivel={onVisivel} cards={cards} /></div>
       <div style={{ padding: 12, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
         <h3 style={{ margin: 0, fontSize: estilo === 'grande' ? 17 : 14.5, fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}><button type="button" data-testid={`loja-abrir-${produto.id}`} onClick={onAbrir} style={{ all: 'unset', cursor: 'pointer', display: 'block' }}>{produto.nome}</button></h3>
         {produto.marca && <div style={{ fontSize: 12, color: MUDO }}>{produto.marca}</div>}
@@ -177,7 +184,7 @@ export default function LojaPublica({ slug, previa }) {
   const [estado, setEstado] = useState(emPrevia ? 'ok' : 'carregando');   // carregando | ok | nao_encontrada | rede
   const [dadosReal, setDados] = useState(null);
   const [midiaReal, setMidiaReal] = useState({ capa: '', banners: [] });
-  const dados = useMemo(() => (emPrevia ? { loja: previa.loja, produtos: previa.produtos || [] } : dadosReal), [emPrevia, previa, dadosReal]);
+  const dados = useMemo(() => (emPrevia ? { loja: previa.loja, produtos: previa.produtos || [], destaques: previa.destaques || {} } : dadosReal), [emPrevia, previa, dadosReal]);
   const midia = emPrevia ? { capa: previa.capa || '', banners: previa.banners || [] } : midiaReal;
   const [fotosReal, setFotos] = useState({});
   const fotos = emPrevia ? (previa.fotos || {}) : fotosReal;
@@ -265,6 +272,12 @@ export default function LojaPublica({ slug, previa }) {
   const categorias = useMemo(() => L.agruparPorCategoria(produtos).map((g) => g.categoria), [produtos]);
   const visiveis = useMemo(() => L.filtrarCatalogo(produtos, { busca, categoria }), [produtos, busca, categoria]);
   const grupos = useMemo(() => L.agruparPorCategoria(visiveis), [visiveis]);
+  // 0036: página inicial por seções (só quando a loja escolheu "Personalizada"; com busca ou categoria escolhida mostra só a lista filtrada)
+  const destaques = dados && dados.destaques ? dados.destaques : {};
+  const listaDe = (ids) => (Array.isArray(ids) ? ids : []).map((id) => produtos.find((x) => x.id === id)).filter(Boolean);
+  const dadosSecoes = useMemo(() => ({ categorias, novidades: listaDe(destaques.novidades), mais_vendidos: listaDe(destaques.mais_vendidos) }), [categorias, destaques, produtos]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const filtrando = !!busca.trim() || !!categoria;
+  const secoesIds = !filtrando && !(!emPrevia && pAberto) ? L.secoesVisiveis(tema.pagina, dadosSecoes) : [];
   const tipoEfetivo = loja && form.tipo === 'entrega' && loja.entrega ? 'entrega' : loja && form.tipo === 'retirada' && loja.retirada ? 'retirada' : loja && loja.retirada ? 'retirada' : 'entrega';
   const resumo = useMemo(() => L.resumoCarrinho(carrinho, produtos, { tipo: tipoEfetivo, taxaEntrega: loja ? loja.taxa_entrega : 0, pedidoMinimo: loja ? loja.pedido_minimo : 0 }), [carrinho, produtos, tipoEfetivo, loja]);
   const mudar = (p, n) => setCarrinho((c) => L.somarQtd(c, p, n));
@@ -381,15 +394,25 @@ export default function LojaPublica({ slug, previa }) {
   // ---------- loja ----------
   const nItens = resumo.qtdItens;
   const produtoAtual = !emPrevia && pAberto ? (produtos.find((x) => x.id === pAberto) || null) : null;
+  const pg = tema.pagina; const corCab = L.coresFaixa(pg.cabecalho, tema.cor_principal); const corRod = L.coresFaixa(pg.rodape, tema.cor_principal);
+  const faixaFundo = pg.faixa_cor || ''; 
+  const blocoGrupos = (<>
+        {grupos.map((g) => (
+          <section key={g.categoria} data-testid={`loja-secao-${g.categoria}`} style={{ marginBottom: 26 }} aria-label={g.categoria}>
+            <h2 style={{ fontSize: 16, fontWeight: 800, margin: '0 0 10px' }}>{g.categoria} <span style={{ fontSize: 12.5, fontWeight: 600, color: MUDO }}>({g.itens.length})</span></h2>
+            <div className={tema.estilo_produtos === 'lista' ? 'lj-lista' : tema.estilo_produtos === 'grande' ? 'lj-grande' : 'lj-grade'}>{g.itens.map((p) => <Cartao key={p.id} estilo={tema.estilo_produtos} cards={tema.pagina.cards} produto={p} qtd={carrinho[p.id] || 0} foto={fotos[p.id]} onAbrir={() => (emPrevia ? null : abrirProduto(p.id))} onVisivel={pedirFoto} onMais={() => mudar(p, 1)} onMenos={() => mudar(p, -1)} />)}</div>
+          </section>
+        ))}
+  </>);
   return casca(
     <>
-      {!!tema.texto_cabecalho && <div data-testid="loja-aviso-topo" style={{ background: COR, color: TXT_COR, textAlign: 'center', fontSize: 13, fontWeight: 700, padding: '8px 14px', overflowWrap: 'anywhere' }}>{tema.texto_cabecalho}</div>}
+      {!!tema.texto_cabecalho && <div data-testid="loja-aviso-topo" style={{ background: faixaFundo || COR, color: faixaFundo ? L.corDoTextoSobre(faixaFundo) : TXT_COR, textAlign: 'center', fontSize: 13, fontWeight: 700, padding: '8px 14px', overflowWrap: 'anywhere' }}>{tema.texto_cabecalho}</div>}
       {!produtoAtual && loja.tema && loja.tema.tem_capa && (
         <div data-testid="loja-capa" style={{ maxWidth: 1000, margin: '0 auto' }}>
           {midia.capa ? <img src={midia.capa} alt="" style={{ width: '100%', height: tema.layout === 'compacto' ? 110 : 170, objectFit: 'cover', display: 'block', borderRadius: '0 0 18px 18px' }} /> : <div aria-hidden="true" style={{ width: '100%', height: tema.layout === 'compacto' ? 110 : 170, background: COR_SUAVE, borderRadius: '0 0 18px 18px' }} />}
         </div>
       )}
-      <header className="lj-vidro-topo" data-layout={tema.layout} style={{ position: 'sticky', top: 0, zIndex: 20 }}>
+      <header className="lj-vidro-topo" data-layout={tema.layout} data-estilo={pg.cabecalho} style={{ position: 'sticky', top: 0, zIndex: 20, ...(corCab.fundo ? { background: corCab.fundo, color: corCab.texto, WebkitBackdropFilter: 'none', backdropFilter: 'none' } : null) }}>
         {(() => {
           const compacto = tema.layout === 'compacto'; const central = tema.layout === 'centralizado'; const tam = compacto ? 36 : central ? 64 : 44;
           const identidade = (
@@ -397,7 +420,7 @@ export default function LojaPublica({ slug, previa }) {
               {loja.logo && <img data-testid="loja-logo" src={loja.logo} alt={`Logotipo de ${loja.nome}`} style={{ width: tam, height: tam, borderRadius: 12, objectFit: 'cover', flexShrink: 0, border: `1px solid ${LINHA}` }} />}
               <div style={{ flex: central ? 'none' : 1, minWidth: 0 }}>
                 <h1 data-testid="loja-nome" style={{ margin: 0, fontSize: compacto ? 16 : central ? 21 : 19, fontWeight: 800, letterSpacing: '-0.01em', overflowWrap: 'anywhere' }}>{loja.nome}</h1>
-                {!compacto && loja.descricao && <div style={{ fontSize: 12.5, color: MUDO, marginTop: 1, overflowWrap: 'anywhere' }}>{loja.descricao}</div>}
+                {!compacto && loja.descricao && <div style={{ fontSize: 12.5, color: corCab.fundo ? corCab.texto : MUDO, opacity: corCab.fundo ? 0.85 : 1, marginTop: 1, overflowWrap: 'anywhere' }}>{loja.descricao}</div>}
               </div>
             </>
           );
@@ -442,18 +465,35 @@ export default function LojaPublica({ slug, previa }) {
         )}
         {!produtos.length && <div data-testid="loja-vazia" style={{ textAlign: 'center', color: MUDO, padding: '60px 10px' }}>Esta loja ainda não tem produtos à venda.</div>}
         {!!produtos.length && !grupos.length && <div data-testid="loja-sem-resultado" style={{ textAlign: 'center', color: MUDO, padding: '50px 10px' }}>Nenhum produto encontrado para "{busca}".</div>}
-        {grupos.map((g) => (
-          <section key={g.categoria} data-testid={`loja-secao-${g.categoria}`} style={{ marginBottom: 26 }} aria-label={g.categoria}>
-            <h2 style={{ fontSize: 16, fontWeight: 800, margin: '0 0 10px' }}>{g.categoria} <span style={{ fontSize: 12.5, fontWeight: 600, color: MUDO }}>({g.itens.length})</span></h2>
-            <div className={tema.estilo_produtos === 'lista' ? 'lj-lista' : tema.estilo_produtos === 'grande' ? 'lj-grande' : 'lj-grade'}>{g.itens.map((p) => <Cartao key={p.id} estilo={tema.estilo_produtos} produto={p} qtd={carrinho[p.id] || 0} foto={fotos[p.id]} onAbrir={() => (emPrevia ? null : abrirProduto(p.id))} onVisivel={pedirFoto} onMais={() => mudar(p, 1)} onMenos={() => mudar(p, -1)} />)}</div>
-          </section>
-        ))}
+        {secoesIds.length > 0 && secoesIds.map((id) => {
+          const titulo = (txt) => <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 10px' }}>{txt}</h2>;
+          if (id === 'categorias') return (
+            <section key={id} data-testid="loja-sec-categorias" style={{ marginBottom: 26 }} aria-label={L.SECOES.categorias}>{titulo(L.SECOES.categorias)}
+              <div className="lj-categorias">{categorias.map((c) => (
+                <button key={c} type="button" data-testid={`loja-sec-cat-${c}`} onClick={() => { setCategoria(c); try { window.scrollTo({ top: 0 }); } catch (e) { /* sem rolagem */ } }} style={{ border: `1px solid ${LINHA}`, background: '#fff', borderRadius: tema.pagina.cards.cantos === 'retos' ? 0 : 14, padding: '14px 12px', textAlign: 'left', cursor: 'pointer', color: TEXTO }}>
+                  <div style={{ fontWeight: 800, fontSize: 14.5, overflowWrap: 'anywhere' }}>{c}</div><div style={{ fontSize: 12, color: MUDO, marginTop: 2 }}>{(grupos.find((g) => g.categoria === c) || { itens: [] }).itens.length || produtos.filter((x) => x.categoria === c).length} itens</div>
+                </button>))}</div>
+            </section>);
+          if (id === 'vantagens') return (
+            <section key={id} data-testid="loja-sec-vantagens" style={{ marginBottom: 26 }} aria-label={L.SECOES.vantagens}>{titulo(L.SECOES.vantagens)}
+              <div className="lj-vantagens">{L.vantagensDaLoja(tema.pagina).map((v, i) => (
+                <div key={i} data-testid={`loja-vantagem-${i}`} style={{ background: COR_SUAVE, borderRadius: tema.pagina.cards.cantos === 'retos' ? 0 : 14, padding: '12px 14px' }}>
+                  <div style={{ fontWeight: 800, fontSize: 14, color: COR_ESCURA, overflowWrap: 'anywhere' }}>{v.titulo}</div>{v.texto && <div style={{ fontSize: 12.5, color: MUDO, marginTop: 2, overflowWrap: 'anywhere' }}>{v.texto}</div>}
+                </div>))}</div>
+            </section>);
+          if (id === 'novidades' || id === 'mais_vendidos') return (
+            <section key={id} data-testid={`loja-sec-${id}`} style={{ marginBottom: 26 }} aria-label={L.SECOES[id]}>{titulo(L.SECOES[id])}
+              <div className="lj-carrossel">{dadosSecoes[id].map((p) => <Cartao key={p.id} estilo="grade" cards={tema.pagina.cards} produto={p} qtd={carrinho[p.id] || 0} foto={fotos[p.id]} onAbrir={() => (emPrevia ? null : abrirProduto(p.id))} onVisivel={pedirFoto} onMais={() => mudar(p, 1)} onMenos={() => mudar(p, -1)} />)}</div>
+            </section>);
+          return (<div key={id} data-testid="loja-sec-produtos">{blocoGrupos}</div>);
+        })}
+        {secoesIds.length === 0 && (<>{blocoGrupos}</>)}
         {(tema.texto_rodape || loja.horario || loja.endereco_loja || loja.instagram) && (
-          <footer data-testid="loja-rodape" style={{ marginTop: 10, paddingTop: 16, borderTop: `1px solid ${LINHA}`, fontSize: 13.5, lineHeight: 1.55, color: MUDO, textAlign: tema.layout === 'centralizado' ? 'center' : 'left' }}>
-            {tema.texto_rodape && <div data-testid="loja-rodape-texto" style={{ color: TEXTO, fontWeight: 600, overflowWrap: 'anywhere' }}>{tema.texto_rodape}</div>}
+          <footer data-testid="loja-rodape" data-estilo={pg.rodape} style={{ marginTop: 10, paddingTop: 16, borderTop: `1px solid ${LINHA}`, fontSize: 13.5, lineHeight: 1.55, color: MUDO, textAlign: tema.layout === 'centralizado' ? 'center' : 'left', ...(corRod.fundo ? { background: corRod.fundo, color: corRod.texto, borderTop: 'none', borderRadius: 16, padding: 16 } : null) }}>
+            {tema.texto_rodape && <div data-testid="loja-rodape-texto" style={{ color: corRod.fundo ? corRod.texto : TEXTO, fontWeight: 600, overflowWrap: 'anywhere' }}>{tema.texto_rodape}</div>}
             {loja.endereco_loja && <div data-testid="loja-rodape-endereco" style={{ overflowWrap: 'anywhere' }}>{loja.endereco_loja}</div>}
             {loja.horario && <div data-testid="loja-rodape-horario" style={{ overflowWrap: 'anywhere' }}>Horário: {loja.horario}</div>}
-            {loja.instagram && <a data-testid="loja-rodape-instagram" href={`https://instagram.com/${encodeURIComponent(loja.instagram)}`} target="_blank" rel="noopener noreferrer" style={{ color: COR_ESCURA, fontWeight: 700 }}>Instagram @{loja.instagram}</a>}
+            {loja.instagram && <a data-testid="loja-rodape-instagram" href={`https://instagram.com/${encodeURIComponent(loja.instagram)}`} target="_blank" rel="noopener noreferrer" style={{ color: corRod.fundo ? corRod.texto : COR_ESCURA, fontWeight: 700, textDecoration: corRod.fundo ? 'underline' : 'none' }}>Instagram @{loja.instagram}</a>}
           </footer>
         )}
         </>)}

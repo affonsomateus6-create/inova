@@ -109,16 +109,95 @@ function CampoCor({ id, valor, padrao, onMudar }) {
     </div>
   );
 }
+const ROTULO_CARDS_FORMATO = { quadrado: () => t('Quadrado'), vertical: () => t('Vertical') };
+const ROTULO_CARDS_AJUSTE = { recortar: () => t('Recortar'), inteira: () => t('Inteira') };
+const ROTULO_CARDS_CANTOS = { arredondados: () => t('Arredondados'), retos: () => t('Retos') };
+const ROTULO_FAIXA = { claro: () => t('Claro'), marca: () => t('Cor da marca'), escuro: () => t('Escuro') };
+// As telas do "Personalizar loja" (mesma ideia de uma lista de ajustes: toca, mexe, volta; a prévia fica sempre no topo).
+const TELAS = [
+  { id: 'pagina', titulo: () => t('Página inicial'), sub: (pg) => (pg.modo === 'personalizada' ? t('Personalizada, com seções') : t('Todos os produtos')) },
+  { id: 'cards', titulo: () => t('Cards dos produtos'), sub: () => t('Formato, tamanho da imagem e cantos') },
+  { id: 'marca', titulo: () => t('Logo e cor'), sub: () => t('Cores da loja e imagem de capa') },
+  { id: 'cabecalho', titulo: () => t('Cabeçalho e rodapé'), sub: (pg) => `${FAIXA_TXT[pg.cabecalho]()} / ${FAIXA_TXT[pg.rodape]()}` },
+  { id: 'fonte', titulo: () => t('Fonte'), sub: (pg, tema) => (ROTULO_FONTE[tema.fonte] || ROTULO_FONTE.padrao)() },
+  { id: 'faixa', titulo: () => t('Faixa promocional'), sub: (pg, tema) => (tema.texto_cabecalho ? tema.texto_cabecalho : t('Destaque ofertas no topo da loja')) },
+  { id: 'banners', titulo: () => t('Banners'), sub: () => t('Imagens para destacar ofertas') },
+];
+const FAIXA_TXT = ROTULO_FAIXA;
+const SETA = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>;
+function HubTelas({ c, tema, setTela, restaurar }) {
+  const pg = L.paginaLimpa(c.pagina);
+  return (
+    <div data-testid="loja-hub">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {TELAS.map((x) => (
+          <button key={x.id} type="button" data-testid={`loja-tela-abrir-${x.id}`} onClick={() => setTela(x.id)} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', border: `1px solid ${LINHA}`, background: 'var(--k-white-bg,white)', color: TEXTO, borderRadius: 12, padding: '12px 14px', cursor: 'pointer' }}>
+            <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontSize: 14.5, fontWeight: 800 }}>{x.titulo()}</span><span style={{ display: 'block', fontSize: 12, color: MUDO, marginTop: 2, overflowWrap: 'anywhere' }}>{x.sub(pg, tema)}</span></span>
+            <span style={{ color: MUDO, display: 'inline-flex' }}>{SETA}</span>
+          </button>
+        ))}
+      </div>
+      <button type="button" data-testid="loja-aparencia-restaurar" onClick={restaurar} style={{ ...miniBtn(), marginTop: 12 }}>{t('Voltar ao visual padrão')}</button>
+    </div>
+  );
+}
+// Página inicial: "Todos os produtos" (a lista de sempre) ou "Personalizada" (seções que se liga, desliga e reordena).
+function PaginaInicial({ c, set, inp }) {
+  const pg = L.paginaLimpa(c.pagina, true); const mexe = (novo) => set('pagina', novo);
+  const vant = pg.vantagens; const vantagemMuda = (i, k, v) => { const l = vant.map((x, n) => (n === i ? { ...x, [k]: v } : x)); mexe({ ...pg, vantagens: l }); };
+  const opcao = (modo, titulo, sub) => (
+    <button type="button" role="radio" aria-checked={pg.modo === modo} data-testid={`loja-pag-modo-${modo}`} onClick={() => mexe({ ...pg, modo })} style={{ display: 'block', width: '100%', textAlign: 'left', border: pg.modo === modo ? `2px solid ${K.PURPLE}` : `1px solid ${LINHA}`, background: pg.modo === modo ? 'var(--k-f3ebff-bg,#F3EBFF)' : 'var(--k-white-bg,white)', color: TEXTO, borderRadius: 12, padding: '11px 13px', cursor: 'pointer', marginBottom: 8 }}>
+      <span style={{ display: 'block', fontWeight: 800, fontSize: 14, color: pg.modo === modo ? K.PURPLE_TEXT : TEXTO }}>{titulo}</span><span style={{ display: 'block', fontSize: 12, color: MUDO, marginTop: 2 }}>{sub}</span>
+    </button>
+  );
+  return (
+    <div>
+      <div role="radiogroup" aria-label={t('Layout')}>
+        {opcao('todos', t('Todos os produtos'), t('A lista de produtos com busca e categorias'))}
+        {opcao('personalizada', t('Personalizada'), t('Monte a página com seções'))}
+      </div>
+      {pg.modo === 'personalizada' && (
+        <div data-testid="loja-pag-secoes" style={{ marginTop: 6 }}>
+          <div style={{ fontSize: 13, fontWeight: 800, margin: '8px 0 6px' }}>{t('Seções')}</div>
+          <div style={{ fontSize: 12, color: MUDO, marginBottom: 8 }}>{t('Ligue ou desligue cada seção e use as setas para mudar a ordem.')}</div>
+          {pg.secoes.map((sc, i) => (
+            <div key={sc.id} data-testid={`loja-pag-secao-${sc.id}`} data-ativo={sc.ativo ? 'sim' : 'nao'} style={{ display: 'flex', alignItems: 'center', gap: 8, border: `1px solid ${LINHA}`, borderRadius: 12, padding: '9px 10px', marginBottom: 8, opacity: sc.ativo ? 1 : 0.6, background: 'var(--k-white-bg,white)' }}>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700 }}>{t(L.SECOES[sc.id])}</span>
+              <button type="button" data-testid={`loja-pag-subir-${sc.id}`} aria-label={t('Mover para cima')} disabled={i === 0} onClick={() => mexe(L.moverSecao(pg, sc.id, -1))} style={{ ...miniBtn(), padding: '7px 10px', opacity: i === 0 ? 0.4 : 1 }}>↑</button>
+              <button type="button" data-testid={`loja-pag-descer-${sc.id}`} aria-label={t('Mover para baixo')} disabled={i === pg.secoes.length - 1} onClick={() => mexe(L.moverSecao(pg, sc.id, 1))} style={{ ...miniBtn(), padding: '7px 10px', opacity: i === pg.secoes.length - 1 ? 0.4 : 1 }}>↓</button>
+              <button type="button" role="switch" aria-checked={sc.ativo} aria-label={`${t(L.SECOES[sc.id])}: ${sc.ativo ? t('ligada') : t('desligada')}`} data-testid={`loja-pag-ligar-${sc.id}`} onClick={() => mexe(L.ligarSecao(pg, sc.id, !sc.ativo))} style={{ width: 46, height: 26, borderRadius: 999, border: 'none', cursor: 'pointer', position: 'relative', background: sc.ativo ? K.PURPLE : 'var(--k-d9d5ea-line,#D9D5EA)', flexShrink: 0 }}><span style={{ position: 'absolute', top: 3, left: sc.ativo ? 23 : 3, width: 20, height: 20, borderRadius: 999, background: '#fff', transition: 'left .15s' }} /></button>
+            </div>
+          ))}
+          <div style={{ fontSize: 11.5, color: MUDO, marginBottom: 10 }}>{t('Seções sem produtos não aparecem na loja. "Novidades" são os últimos cadastrados e "Mais vendidos" vêm das suas vendas.')}</div>
+          <div style={{ fontSize: 13, fontWeight: 800, margin: '12px 0 6px' }}>{t('Texto das vantagens')}</div>
+          <div style={{ fontSize: 12, color: MUDO, marginBottom: 8 }}>{t('Até 4 destaques curtos (ex.: Envio com cuidado). Se deixar vazio, a loja mostra 3 de exemplo.')}</div>
+          {vant.map((v, i) => (
+            <div key={i} data-testid={`loja-pag-vantagem-${i}`} style={{ border: `1px solid ${LINHA}`, borderRadius: 12, padding: 10, marginBottom: 8 }}>
+              <input data-testid={`loja-pag-vantagem-${i}-titulo`} style={{ ...inp, marginBottom: 6 }} maxLength={40} value={v.titulo} onChange={(e) => vantagemMuda(i, 'titulo', e.target.value)} placeholder={t('Título (ex.: Envio com cuidado)')} />
+              <input data-testid={`loja-pag-vantagem-${i}-texto`} style={inp} maxLength={80} value={v.texto} onChange={(e) => vantagemMuda(i, 'texto', e.target.value)} placeholder={t('Texto curto (opcional)')} />
+              <button type="button" data-testid={`loja-pag-vantagem-${i}-remover`} onClick={() => mexe({ ...pg, vantagens: vant.filter((_, n) => n !== i) })} style={{ ...miniBtn(ERRO, ERRO_BG), marginTop: 6 }}>{t('Remover')}</button>
+            </div>
+          ))}
+          {vant.length < 4 && <button type="button" data-testid="loja-pag-vantagem-nova" onClick={() => mexe({ ...pg, vantagens: [...vant, { titulo: '', texto: '' }] })} style={miniBtn(K.PURPLE_TEXT, 'var(--k-f3ebff-bg,#F3EBFF)')}>+ {t('Adicionar vantagem')}</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Aparencia({ c, set, produtos, taxaTxt, minTxt, erros = {} }) {
-  const [aberto, setAberto] = useState(false); const [previaVisivel, setPreviaVisivel] = useState(true); const [msg, setMsg] = useState('');
+  const [aberto, setAberto] = useState(false); const [previaVisivel, setPreviaVisivel] = useState(true); const [msg, setMsg] = useState(''); const [tela, setTela] = useState(null);
   const inp = { ...K.inputStyle };
   const tema = L.temaDaLoja(c);
+  const pg = L.paginaLimpa(c.pagina, true); const setPg = (patch) => set('pagina', { ...pg, ...patch });
   const previa = useMemo(() => {
-    const exemplo = [['Produto de exemplo', 'Categoria', 1290], ['Outro produto', 'Categoria', 890], ['Mais um produto', 'Categoria', 2490], ['Produto novo', 'Categoria', 550]].map(([nome, categoria, preco], i) => ({ id: 'ex' + i, nome, categoria, marca: '', descricao: '', preco, unidade: 'un', estoque: 5, foto: false }));
-    const banners = L.bannersLimpos(c.banners); const capa = L.capaValida(c.capa);
+    const exemplo = [['Produto de exemplo', 'Categoria', 1290], ['Outro produto', 'Categoria', 890], ['Mais um produto', 'Outra categoria', 2490], ['Produto novo', 'Outra categoria', 550]].map(([nome, categoria, preco], i) => ({ id: 'ex' + i, nome, categoria, marca: '', descricao: '', preco, unidade: 'un', estoque: 5, foto: false }));
+    const banners = L.bannersLimpos(c.banners); const capa = L.capaValida(c.capa); const lista = produtos.amostra && produtos.amostra.length ? produtos.amostra : exemplo;
     return {
       loja: { nome: String(c.nome || '').trim() || t('Nome da sua loja'), descricao: String(c.descricao || ''), logo: L.logoValido(c.logo), whatsapp: L.soDigitos(c.whatsapp), pagamentos: L.PAGAMENTOS.filter((x) => (c.pagamentos || []).includes(x)), retirada: !!c.retirada, entrega: !!c.entrega, taxa_entrega: L.reaisParaCent(taxaTxt), pedido_minimo: L.reaisParaCent(minTxt), area_entrega: String(c.area_entrega || ''), endereco_loja: String(c.endereco_loja || ''), horario: String(c.horario || ''), instagram: L.instagramLimpo(c.instagram), tema: { ...tema, tem_capa: !!capa, banners: banners.length } },
-      produtos: produtos.amostra && produtos.amostra.length ? produtos.amostra : exemplo, fotos: produtos.fotos || {}, capa, banners,
+      produtos: lista, fotos: produtos.fotos || {}, capa, banners,
+      // na prévia, "Novidades" são os primeiros produtos e "Mais vendidos" os últimos (só para mostrar o desenho das seções)
+      destaques: { novidades: lista.slice(0, 6).map((x) => x.id), mais_vendidos: lista.slice(-6).reverse().map((x) => x.id) },
     };
   }, [c, tema, produtos, taxaTxt, minTxt]);
   async function escolherCapa(arquivo) { setMsg(''); const d = await reduzirImagemLarga(arquivo, 1000, 340, L.LIM.capa); if (!L.capaValida(d)) { setMsg(t('Não consegui usar essa imagem. Tente outra foto.')); return; } set('capa', d); }
@@ -147,6 +226,21 @@ function Aparencia({ c, set, produtos, taxaTxt, minTxt, erros = {} }) {
           {msg && <Aviso data-testid="loja-aparencia-msg" style={{ marginBottom: 8 }}>{msg}</Aviso>}
           {erros.cor && <Aviso data-testid="loja-cfg-erro-cor" style={{ marginBottom: 8 }}>{MSG_ERRO.cor()}</Aviso>}
           {erros.instagram && <Aviso data-testid="loja-cfg-erro-instagram" style={{ marginBottom: 8 }}>{MSG_ERRO.instagram()}</Aviso>}
+          {tela === null ? <HubTelas c={c} tema={tema} setTela={setTela} restaurar={() => { for (const k of ['cor_principal', 'cor_botao', 'cor_fundo', 'fonte', 'layout', 'estilo_produtos', 'texto_cabecalho', 'texto_rodape']) set(k, L.TEMA_PADRAO[k]); set('capa', ''); set('banners', []); set('pagina', L.PAGINA_PADRAO); }} /> : (
+            <div data-testid={`loja-tela-${tela}`}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0 10px' }}>
+                <button type="button" data-testid="loja-tela-voltar" aria-label={t('Voltar')} onClick={() => setTela(null)} style={{ ...miniBtn(K.PURPLE_TEXT, 'var(--k-f3ebff-bg,#F3EBFF)'), padding: '8px 11px' }}>←</button>
+                <div style={{ fontSize: 15.5, fontWeight: 800 }}>{TELAS.find((x) => x.id === tela).titulo()}</div>
+              </div>
+              {tela === 'pagina' && <PaginaInicial c={c} set={set} inp={inp} />}
+              {tela === 'cards' && (<>
+                <K.Field label={t('Como mostrar os produtos')}><Escolha id="loja-cfg-estilo" valor={tema.estilo_produtos} opcoes={Object.keys(L.ESTILOS_PRODUTOS)} rotulos={ROTULO_ESTILO} onMudar={(v) => set('estilo_produtos', v)} /></K.Field>
+                <K.Field label={t('Formato da imagem')}><Escolha id="loja-card-formato" valor={pg.cards.formato} opcoes={Object.keys(L.CARDS_FORMATOS)} rotulos={ROTULO_CARDS_FORMATO} onMudar={(v) => setPg({ cards: { ...pg.cards, formato: v } })} /></K.Field>
+                <K.Field label={t('Tamanho da imagem')}><Escolha id="loja-card-ajuste" valor={pg.cards.ajuste} opcoes={Object.keys(L.CARDS_AJUSTES)} rotulos={ROTULO_CARDS_AJUSTE} onMudar={(v) => setPg({ cards: { ...pg.cards, ajuste: v } })} /></K.Field>
+                <div style={{ fontSize: 11.5, color: MUDO, margin: '-6px 0 10px' }}>{t('Recortar preenche o espaço (bom para fotos com fundo branco). Inteira mostra a foto toda (bom para fotos variadas).')}</div>
+                <K.Field label={t('Cantos')}><Escolha id="loja-card-cantos" valor={pg.cards.cantos} opcoes={Object.keys(L.CARDS_CANTOS)} rotulos={ROTULO_CARDS_CANTOS} onMudar={(v) => setPg({ cards: { ...pg.cards, cantos: v } })} /></K.Field>
+              </>)}
+              {tela === 'marca' && (<>
           <K.Field label={t('Cores prontas')}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{CORES_PRONTAS.map(([nome, cor]) => <button key={cor} type="button" data-testid={`loja-cor-pronta-${nome.toLowerCase()}`} aria-label={t(nome)} title={t(nome)} onClick={() => { set('cor_principal', cor); set('cor_botao', cor); }} style={{ width: 34, height: 34, borderRadius: 999, background: cor, border: tema.cor_principal === cor ? `3px solid ${TEXTO}` : `2px solid ${LINHA}`, cursor: 'pointer' }} />)}</div>
           </K.Field>
@@ -155,6 +249,7 @@ function Aparencia({ c, set, produtos, taxaTxt, minTxt, erros = {} }) {
             <K.Field label={t('Cor dos botões')}><CampoCor id="loja-cfg-cor-botao" valor={c.cor_botao} padrao={L.TEMA_PADRAO.cor_botao} onMudar={(v) => set('cor_botao', v)} /></K.Field>
             <K.Field label={t('Cor de fundo')}><CampoCor id="loja-cfg-cor-fundo" valor={c.cor_fundo} padrao={L.TEMA_PADRAO.cor_fundo} onMudar={(v) => set('cor_fundo', v)} /></K.Field>
           </div>
+
           <K.Field label={t('Imagem de capa (opcional)')}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               {c.capa && <img data-testid="loja-cfg-capa-previa" src={c.capa} alt="" style={{ width: 120, height: 40, objectFit: 'cover', borderRadius: 8, border: `1px solid ${LINHA}` }} />}
@@ -162,6 +257,30 @@ function Aparencia({ c, set, produtos, taxaTxt, minTxt, erros = {} }) {
               {c.capa && <button type="button" data-testid="loja-cfg-capa-remover" onClick={() => set('capa', '')} style={miniBtn(ERRO, ERRO_BG)}>{t('Remover')}</button>}
             </div>
           </K.Field>
+
+              </>)}
+              {tela === 'cabecalho' && (<>
+                <K.Field label={t('Layout do cabeçalho')}><Escolha id="loja-cfg-layout" valor={tema.layout} opcoes={Object.keys(L.LAYOUTS)} rotulos={ROTULO_LAYOUT} onMudar={(v) => set('layout', v)} /></K.Field>
+                <K.Field label={t('Cabeçalho')}><Escolha id="loja-cab-estilo" valor={pg.cabecalho} opcoes={Object.keys(L.FAIXAS_ESTILO)} rotulos={ROTULO_FAIXA} onMudar={(v) => setPg({ cabecalho: v })} /></K.Field>
+                <K.Field label={t('Rodapé')}><Escolha id="loja-rod-estilo" valor={pg.rodape} opcoes={Object.keys(L.FAIXAS_ESTILO)} rotulos={ROTULO_FAIXA} onMudar={(v) => setPg({ rodape: v })} /></K.Field>
+                <K.Field label={t('Texto do rodapé (opcional)')}><input data-testid="loja-cfg-texto-rodape" style={inp} maxLength={L.LIM.rodape} value={c.texto_rodape || ''} onChange={(e) => set('texto_rodape', e.target.value)} placeholder={t('Ex.: Obrigado pela preferência!')} /></K.Field>
+                <K.Field label={t('Instagram (opcional)')}><input data-testid="loja-cfg-instagram" style={inp} autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={40} value={c.instagram || ''} onChange={(e) => set('instagram', e.target.value)} placeholder="@minhaloja" /></K.Field>
+              </>)}
+              {tela === 'fonte' && (<>
+          <K.Field label={t('Fonte')}><Escolha id="loja-cfg-fonte" valor={tema.fonte} opcoes={Object.keys(L.FONTES)} rotulos={ROTULO_FONTE} onMudar={(v) => set('fonte', v)} /></K.Field>
+
+              </>)}
+              {tela === 'faixa' && (<>
+                <div style={{ fontSize: 12.5, color: MUDO, marginBottom: 10 }}>{t('Uma faixa colorida no topo da loja para destacar uma oferta ou aviso.')}</div>
+                <K.Field label={t('Aviso no topo (opcional)')}><input data-testid="loja-cfg-texto-cabecalho" style={inp} maxLength={L.LIM.cabecalho} value={c.texto_cabecalho || ''} onChange={(e) => set('texto_cabecalho', e.target.value)} placeholder={t('Ex.: Entrega grátis acima de R$ 50')} /></K.Field>
+                <K.Field label={t('Cor da faixa')}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <CampoCor id="loja-faixa-cor" valor={pg.faixa_cor || L.corValida(c.cor_principal, L.TEMA_PADRAO.cor_principal)} padrao={L.TEMA_PADRAO.cor_principal} onMudar={(v) => setPg({ faixa_cor: v })} />
+                    {pg.faixa_cor && <button type="button" data-testid="loja-faixa-cor-padrao" onClick={() => setPg({ faixa_cor: '' })} style={miniBtn()}>{t('Usar a cor da loja')}</button>}
+                  </div>
+                </K.Field>
+              </>)}
+              {tela === 'banners' && (<>
           <K.Field label={t('Banners promocionais (até 3)')}>
             {banners.map((b, i) => (
               <div key={i} data-testid={`loja-cfg-banner-${i}`} style={{ border: `1px solid ${LINHA}`, borderRadius: 12, padding: 10, marginBottom: 8 }}>
@@ -177,13 +296,10 @@ function Aparencia({ c, set, produtos, taxaTxt, minTxt, erros = {} }) {
             {banners.length < 3 && <button type="button" data-testid="loja-cfg-banner-novo" onClick={() => set('banners', [...banners, { imagem: '', titulo: '', texto: '' }])} style={miniBtn(K.PURPLE_TEXT, 'var(--k-f3ebff-bg,#F3EBFF)')}>+ {t('Adicionar banner')}</button>}
             <div style={{ fontSize: 11.5, color: MUDO, marginTop: 6 }}>{t('Banner sem imagem não aparece na loja.')}</div>
           </K.Field>
-          <K.Field label={t('Fonte')}><Escolha id="loja-cfg-fonte" valor={tema.fonte} opcoes={Object.keys(L.FONTES)} rotulos={ROTULO_FONTE} onMudar={(v) => set('fonte', v)} /></K.Field>
-          <K.Field label={t('Layout do cabeçalho')}><Escolha id="loja-cfg-layout" valor={tema.layout} opcoes={Object.keys(L.LAYOUTS)} rotulos={ROTULO_LAYOUT} onMudar={(v) => set('layout', v)} /></K.Field>
-          <K.Field label={t('Como mostrar os produtos')}><Escolha id="loja-cfg-estilo" valor={tema.estilo_produtos} opcoes={Object.keys(L.ESTILOS_PRODUTOS)} rotulos={ROTULO_ESTILO} onMudar={(v) => set('estilo_produtos', v)} /></K.Field>
-          <K.Field label={t('Aviso no topo (opcional)')}><input data-testid="loja-cfg-texto-cabecalho" style={inp} maxLength={L.LIM.cabecalho} value={c.texto_cabecalho || ''} onChange={(e) => set('texto_cabecalho', e.target.value)} placeholder={t('Ex.: Entrega grátis acima de R$ 50')} /></K.Field>
-          <K.Field label={t('Texto do rodapé (opcional)')}><input data-testid="loja-cfg-texto-rodape" style={inp} maxLength={L.LIM.rodape} value={c.texto_rodape || ''} onChange={(e) => set('texto_rodape', e.target.value)} placeholder={t('Ex.: Obrigado pela preferência!')} /></K.Field>
-          <K.Field label={t('Instagram (opcional)')}><input data-testid="loja-cfg-instagram" style={inp} autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={40} value={c.instagram || ''} onChange={(e) => set('instagram', e.target.value)} placeholder="@minhaloja" /></K.Field>
-          <button type="button" data-testid="loja-aparencia-restaurar" onClick={() => { for (const k of ['cor_principal', 'cor_botao', 'cor_fundo', 'fonte', 'layout', 'estilo_produtos', 'texto_cabecalho', 'texto_rodape']) set(k, L.TEMA_PADRAO[k]); set('capa', ''); set('banners', []); }} style={miniBtn()}>{t('Voltar ao visual padrão')}</button>
+
+              </>)}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -10,6 +10,7 @@ const servidor = criarServidor();
 const btn = (p, n) => p.getByRole('button', { name: n, exact: true }); const corpo = (p) => p.locator('body').innerText();
 const tid = (p, id) => p.locator(`[data-testid="${id}"]`); const campo = (p, rotulo) => p.locator(`div:has(> label:text-is("${rotulo}")) > input`).first();
 const nav = async (p, id) => { await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(450); await p.locator(`[data-nav-id="${id}"]`).first().click(); await p.waitForTimeout(300); };
+const tela = async (p, id) => { if ((await tid(p, 'loja-hub').count()) === 0) await tid(p, 'loja-tela-voltar').click(); await tid(p, 'loja-tela-abrir-' + id).click(); };
 const semRolagem = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const irParaEntrar = async (p) => { await p.getByText('Entrar no INOVA').or(p.getByText('Crie sua conta agora')).first().waitFor(); if (await p.getByText('Crie sua conta agora').count()) { await p.getByRole('button', { name: 'Entrar', exact: true }).first().click(); await p.waitForSelector('text=Entrar no INOVA'); } };
 async function cadastrar(p, email, senha) { await p.getByRole('button', { name: 'Cadastrar', exact: true }).click({ timeout: 2500 }).catch(() => {}); await p.getByTestId('cad-nome').fill('Teste da Silva'); await p.getByTestId('cad-loja').fill('Loja do Teste'); await p.getByTestId('auth-email').fill(email); await p.getByTestId('cad-senha').fill(senha); await p.getByTestId('cad-confirmar').fill(senha); await btn(p, 'Criar conta').click(); }
@@ -41,27 +42,35 @@ const novoProduto = async (p, nome, cat, estoque, preco, desc) => { await btn(p,
   check((await previa.locator('[data-testid="loja-nome"]').innerText()) === 'Loja do Teste', 'prévia mostra o nome da loja');
   check((await previa.locator('[data-testid^="loja-produto-"]').count()) === 2, 'prévia mostra os produtos reais do dono');
   // cor
+  await tela(p, 'marca');
   await tid(p, 'loja-cor-pronta-verde').click();
   const corPrev = () => previa.locator('.lj').evaluate((el) => getComputedStyle(el).getPropertyValue('--lj-cor').trim());
   check((await corPrev()) === '#059669', 'cor pronta (verde) muda a prévia na hora', await corPrev());
   await tid(p, 'loja-cfg-cor-botao').fill('#112233'); check((await previa.locator('.lj').evaluate((el) => getComputedStyle(el).getPropertyValue('--lj-btn').trim())) === '#112233', 'cor dos botões muda a prévia');
   await tid(p, 'loja-cfg-cor-fundo').fill('#FFF8E1'); check((await previa.locator('.lj').evaluate((el) => getComputedStyle(el).getPropertyValue('--lj-fundo').trim())) === '#FFF8E1', 'cor de fundo muda a prévia');
   // textos
+  await tela(p, 'faixa');
   await tid(p, 'loja-cfg-texto-cabecalho').fill('Entrega grátis acima de R$ 50');
+  await tela(p, 'cabecalho');
   await tid(p, 'loja-cfg-texto-rodape').fill('Obrigado pela preferência!');
   await tid(p, 'loja-cfg-instagram').fill('@Mercadinho.Ze');
   await tid(p, 'loja-cfg-endereco-loja').fill('Rua das Flores, 120 - Centro'); await tid(p, 'loja-cfg-horario').fill('Seg a sáb, 8h às 20h');
   check(/Entrega grátis/.test(await previa.locator('[data-testid="loja-aviso-topo"]').innerText()) && /Obrigado/.test(await previa.locator('[data-testid="loja-rodape-texto"]').innerText()), 'prévia mostra aviso do topo e rodapé');
   check(/mercadinho\.ze/i.test(await previa.locator('[data-testid="loja-rodape-instagram"]').innerText()) && /Seg a sáb/.test(await previa.locator('[data-testid="loja-rodape-horario"]').innerText()), 'prévia mostra Instagram e horário');
   // layout / estilo / fonte
+  await tela(p, 'cabecalho');
   await tid(p, 'loja-cfg-layout-centralizado').click(); check((await previa.locator('header').getAttribute('data-layout')) === 'centralizado', 'layout centralizado na prévia');
+  await tela(p, 'cards');
   await tid(p, 'loja-cfg-estilo-lista').click(); check((await previa.locator('[data-testid^="loja-produto-"]').first().getAttribute('data-estilo')) === 'lista', 'estilo lista na prévia');
+  await tela(p, 'fonte');
   await tid(p, 'loja-cfg-fonte-serifada').click(); check(/Georgia/.test(await previa.locator('.lj').evaluate((el) => getComputedStyle(el).getPropertyValue('--lj-fonte'))), 'fonte serifada na prévia');
   // imagens: capa e banner (PNG 40x20 de verdade)
   const png = '/tmp/sb/capa_teste.png';
   { const { execSync } = require('child_process'); try { execSync(`python3 -c "import zlib,struct;w,h=60,30;raw=b''.join(b'\\x00'+bytes([200,120,40])*w for _ in range(h));c=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff);open('${png}','wb').write(b'\\x89PNG\\r\\n\\x1a\\n'+c(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+c(b'IDAT',zlib.compress(raw))+c(b'IEND',b''))"`); } catch (e) { fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')); } }
+  await tela(p, 'marca');
   await tid(p, 'loja-cfg-capa-arquivo').setInputFiles(png); await tid(p, 'loja-cfg-capa-previa').waitFor({ timeout: 5000 });
   check((await previa.locator('[data-testid="loja-capa"] img').count()) === 1, 'capa aparece na prévia');
+  await tela(p, 'banners');
   await tid(p, 'loja-cfg-banner-novo').click(); await tid(p, 'loja-cfg-banner-0-arquivo').setInputFiles(png); await tid(p, 'loja-cfg-banner-0-titulo').fill('Promoção da semana'); await tid(p, 'loja-cfg-banner-0-texto').fill('Leve 3 pague 2');
   await previa.locator('[data-testid="loja-banner-0"] img').waitFor({ timeout: 5000 });
   check(/Promoção da semana/.test(await previa.locator('[data-testid="loja-banner-0"]').innerText()), 'banner com título aparece na prévia');
@@ -69,6 +78,7 @@ const novoProduto = async (p, nome, cat, estoque, preco, desc) => { await btn(p,
   await tid(p, 'loja-cfg-banner-1-remover').click(); check((await tid(p, 'loja-cfg-banner-1').count()) === 0, 'remover banner');
   await p.screenshot({ path: SAIDA + '/aparencia-dono.png', fullPage: true });
   // cor inválida é recusada
+  await tela(p, 'marca');
   await tid(p, 'loja-cfg-cor-principal').fill('verde'); await tid(p, 'loja-cfg-salvar').click(); await tid(p, 'loja-cfg-erro-cor').waitFor({ timeout: 3000 }); check(true, 'cor inválida mostra aviso e não salva');
   check(!servidor.S.loja.lojas.length, 'nada foi gravado com cor inválida');
   await tid(p, 'loja-cor-pronta-verde').click();

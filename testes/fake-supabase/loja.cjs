@@ -5,9 +5,23 @@ const UNIDADES = ['un', 'cx', 'pct', 'fd', 'dz', 'par', 'sc', 'kg', 'g', 'l', 'm
 const STATUS = ['novo', 'aguardando_pagamento', 'pago', 'preparando', 'pronto', 'saiu_entrega', 'finalizado', 'cancelado'];
 const PASSA = { novo: ['aguardando_pagamento', 'pago', 'preparando', 'pronto', 'saiu_entrega', 'finalizado', 'cancelado'], aguardando_pagamento: ['pago', 'cancelado'], pago: ['preparando', 'pronto', 'saiu_entrega', 'finalizado', 'cancelado'], preparando: ['pronto', 'saiu_entrega', 'finalizado', 'cancelado'], pronto: ['preparando', 'saiu_entrega', 'finalizado', 'cancelado'], saiu_entrega: ['pronto', 'finalizado', 'cancelado'] };   // 0034: saiu_entrega só em pedido de entrega
 // 0034: padrões e regras da personalização (espelham os checks do banco)
-const TEMA0 = { cor_principal: '#7C3AED', cor_botao: '#7C3AED', cor_fundo: '#FFFFFF', fonte: 'padrao', layout: 'classico', estilo_produtos: 'grade', texto_cabecalho: '', texto_rodape: '', capa: '', endereco_loja: '', horario: '', instagram: '', banners: [] };
+const TEMA0 = { cor_principal: '#7C3AED', cor_botao: '#7C3AED', cor_fundo: '#FFFFFF', fonte: 'padrao', layout: 'classico', estilo_produtos: 'grade', texto_cabecalho: '', texto_rodape: '', capa: '', endereco_loja: '', horario: '', instagram: '', banners: [], pagina: {} };
 const IMG = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+// espelha loja_pagina_ok (0036)
+function paginaInvalida(p) {
+  const ok = (c) => c === true; const hex = /^#[0-9A-Fa-f]{6}$/; const o = (x) => x && typeof x === 'object' && !Array.isArray(x);
+  if (!o(p) || JSON.stringify(p).length > 3000) return true;
+  if (Object.keys(p).some((k) => !['modo', 'secoes', 'vantagens', 'cards', 'cabecalho', 'rodape', 'faixa_cor'].includes(k))) return true;
+  if ('modo' in p && !['todos', 'personalizada'].includes(p.modo)) return true;
+  for (const k of ['cabecalho', 'rodape']) if (k in p && !['claro', 'marca', 'escuro'].includes(p[k])) return true;
+  if ('faixa_cor' in p && !hex.test(p.faixa_cor)) return true;
+  if ('secoes' in p && (!Array.isArray(p.secoes) || p.secoes.length > 8 || p.secoes.some((e) => !o(e) || Object.keys(e).some((k) => !['id', 'ativo'].includes(k)) || !['categorias', 'vantagens', 'novidades', 'mais_vendidos', 'produtos'].includes(e.id) || typeof e.ativo !== 'boolean'))) return true;
+  if ('vantagens' in p && (!Array.isArray(p.vantagens) || p.vantagens.length > 4 || p.vantagens.some((e) => !o(e) || Object.keys(e).some((k) => !['titulo', 'texto'].includes(k)) || typeof e.titulo !== 'string' || e.titulo.length > 40 || ('texto' in e && (typeof e.texto !== 'string' || e.texto.length > 80))))) return true;
+  if ('cards' in p) { const c = p.cards; if (!o(c) || Object.keys(c).some((k) => !['formato', 'ajuste', 'cantos'].includes(k)) || ('formato' in c && !['quadrado', 'vertical'].includes(c.formato)) || ('ajuste' in c && !['recortar', 'inteira'].includes(c.ajuste)) || ('cantos' in c && !['arredondados', 'retos'].includes(c.cantos))) return true; }
+  return !ok(true);
+}
 function temaInvalido(v) {
+  if (v.pagina != null && paginaInvalida(v.pagina)) return 'lojas_pagina_ok';
   for (const k of ['cor_principal', 'cor_botao', 'cor_fundo']) if (v[k] != null && !/^#[0-9A-Fa-f]{6}$/.test(v[k])) return 'lojas_' + k + '_chk';
   if (v.fonte != null && !['padrao', 'serifada', 'arredondada', 'condensada'].includes(v.fonte)) return 'lojas_fonte_chk';
   if (v.layout != null && !['classico', 'compacto', 'centralizado'].includes(v.layout)) return 'lojas_layout_chk';
@@ -47,6 +61,14 @@ function criar(S, { uidDoToken, acessoDe, perfilDe, agoraMs }) {
   const expirar = (uid) => { let n = 0; for (const p of L.pedidos) if (p.user_id === uid && p.status === 'aguardando_pagamento' && p.pagamento_status === 'pendente' && ONLINE.includes(p.pagamento) && p.expira_em && Date.parse(p.expira_em) < agoraMs()) { p.status = 'cancelado'; n++; } return n; };
   const un = (d) => (UNIDADES.includes(d.unidade) ? d.unidade : 'un');
 
+  // 0036: ids de novidades (últimos cadastrados) e mais vendidos (soma de unidades vendidas), só de produtos que aparecem na loja
+  function destaques(l, prods) {
+    const vis = new Set(prods.map((p) => p.id)); const brutos = produtosDe(l.user_id);
+    const nov = brutos.filter((p) => vis.has(p.id)).sort((a, b) => String(b.criado_em || '').localeCompare(String(a.criado_em || '')) || (a.id < b.id ? -1 : 1)).slice(0, 8).map((p) => p.id);
+    const q = new Map(); for (const v of S.tabelas.vendas.filter((x) => x.user_id === l.user_id)) { const pid = v.produto_id || (v.dados || {}).produtoId; if (pid && vis.has(pid)) q.set(pid, (q.get(pid) || 0) + (num((v.dados || {}).quantidade) || 0)); }
+    const top = [...q.entries()].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 8).map(([id]) => id);
+    return { novidades: nov, mais_vendidos: top };
+  }
   function publica(slug) {
     const l = doSlug(slug); if (!l) return { ok: false, erro: 'nao_encontrada' };
     const prods = produtosDe(l.user_id).filter((p) => visivel(p) && (num(p.dados.valorVenda) || 0) > 0 && String(p.dados.nome || '').trim() !== '').map((p) => {
@@ -54,7 +76,7 @@ function criar(S, { uidDoToken, acessoDe, perfilDe, agoraMs }) {
       return { id: p.id, nome: String(d.nome || '').slice(0, 120), categoria: (String(d.categoria || '').trim() || 'Outros').slice(0, 60), marca: String(d.marca || '').slice(0, 60), descricao: limpaCtl(d.descricao).slice(0, 300), preco: Math.round(num(d.valorVenda) * 100), unidade: un(d), estoque: Math.min(Math.max((num(d.estoque) || 0) - reservado(l.user_id, p.id), 0), 999), foto: String(d.foto || '').startsWith('data:image/') };
     }).sort((a, b) => (a.categoria < b.categoria ? -1 : a.categoria > b.categoria ? 1 : a.nome < b.nome ? -1 : a.nome > b.nome ? 1 : 0)).slice(0, 500);
     const pix = l.pagamentos.includes('pix') ? pixDe(l.user_id) : null;
-    return { ok: true, loja: { nome: l.nome, descricao: l.descricao, logo: l.logo || '', whatsapp: l.whatsapp, pagamentos: l.pagamentos.filter((x) => (x !== 'pix' || pix) && (!ONLINE.includes(x) || L.conexoes.has(l.user_id))), retirada: l.retirada, entrega: l.entrega, taxa_entrega: l.taxa_entrega_centavos, pedido_minimo: l.pedido_minimo_centavos, area_entrega: l.area_entrega, endereco_loja: l.endereco_loja || '', horario: l.horario || '', instagram: l.instagram || '', tema: { cor_principal: l.cor_principal || TEMA0.cor_principal, cor_botao: l.cor_botao || TEMA0.cor_botao, cor_fundo: l.cor_fundo || TEMA0.cor_fundo, fonte: l.fonte || 'padrao', layout: l.layout || 'classico', estilo_produtos: l.estilo_produtos || 'grade', texto_cabecalho: l.texto_cabecalho || '', texto_rodape: l.texto_rodape || '', tem_capa: !!l.capa, banners: (l.banners || []).length } }, produtos: prods };
+    return { ok: true, loja: { nome: l.nome, descricao: l.descricao, logo: l.logo || '', whatsapp: l.whatsapp, pagamentos: l.pagamentos.filter((x) => (x !== 'pix' || pix) && (!ONLINE.includes(x) || L.conexoes.has(l.user_id))), retirada: l.retirada, entrega: l.entrega, taxa_entrega: l.taxa_entrega_centavos, pedido_minimo: l.pedido_minimo_centavos, area_entrega: l.area_entrega, endereco_loja: l.endereco_loja || '', horario: l.horario || '', instagram: l.instagram || '', tema: { cor_principal: l.cor_principal || TEMA0.cor_principal, cor_botao: l.cor_botao || TEMA0.cor_botao, cor_fundo: l.cor_fundo || TEMA0.cor_fundo, fonte: l.fonte || 'padrao', layout: l.layout || 'classico', estilo_produtos: l.estilo_produtos || 'grade', texto_cabecalho: l.texto_cabecalho || '', texto_rodape: l.texto_rodape || '', tem_capa: !!l.capa, banners: (l.banners || []).length, pagina: l.pagina || {} } }, produtos: prods, destaques: destaques(l, prods) };
   }
   function fotos(slug, ids) {
     const l = doSlug(slug); if (!l || !Array.isArray(ids) || !ids.length || ids.length > 12) return {};

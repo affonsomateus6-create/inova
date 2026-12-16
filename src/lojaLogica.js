@@ -163,11 +163,59 @@ export function textoAvisoCliente(p, status, loja = '') {
 // ---- dono: configuração da loja ----
 export const LIM = { nome: 60, descricao: 200, area: 200, cabecalho: 120, rodape: 200, endereco: 200, horario: 200, bannerTitulo: 60, bannerTexto: 120, capa: 150000, banner: 110000 };
 const limpo = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+// ---- 0036: página inicial por seções, cards dos produtos, cabeçalho/rodapé e vantagens (tudo em `pagina`) ----
+export const SECOES = { categorias: 'Compre por categoria', vantagens: 'Vantagens', novidades: 'Novidades', mais_vendidos: 'Mais vendidos', produtos: 'Nossos produtos' };
+export const SECOES_ORDEM = Object.keys(SECOES);
+export const VANTAGENS_PADRAO = [{ titulo: 'Atendimento rápido', texto: 'Tire suas dúvidas pelo WhatsApp' }, { titulo: 'Pagamento fácil', texto: 'Pix, dinheiro ou cartão' }, { titulo: 'Compra segura', texto: 'Seus dados são protegidos' }];
+export const CARDS_FORMATOS = { quadrado: 'Quadrado', vertical: 'Vertical' };
+export const CARDS_AJUSTES = { recortar: 'Recortar', inteira: 'Inteira' };
+export const CARDS_CANTOS = { arredondados: 'Arredondados', retos: 'Retos' };
+export const FAIXAS_ESTILO = { claro: 'Claro', marca: 'Cor da marca', escuro: 'Escuro' };
+export const PAGINA_PADRAO = { modo: 'todos', secoes: SECOES_ORDEM.map((id) => ({ id, ativo: id !== 'vantagens' })), vantagens: [], cards: { formato: 'quadrado', ajuste: 'inteira', cantos: 'arredondados' }, cabecalho: 'claro', rodape: 'claro', faixa_cor: '' };
+const em = (obj, v, pad) => (typeof v === 'string' && Object.prototype.hasOwnProperty.call(obj, v) ? v : pad);
+// Aceita o que vier (do banco ou da tela) e devolve SEMPRE um objeto completo e válido: seções conhecidas, sem repetir, na ordem dada (as que faltam entram no fim).
+// `editando`: usado pela tela do dono — mantém vantagens ainda em branco/sem aparar para dar para digitar; ao salvar e na loja elas são limpas.
+export function paginaLimpa(x, editando = false) {
+  const p = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+  const vistos = new Set(); const secoes = [];
+  for (const e of Array.isArray(p.secoes) ? p.secoes : []) { if (e && typeof e === 'object' && Object.prototype.hasOwnProperty.call(SECOES, e.id) && !vistos.has(e.id)) { vistos.add(e.id); secoes.push({ id: e.id, ativo: e.ativo !== false }); } }
+  for (const d of PAGINA_PADRAO.secoes) if (!vistos.has(d.id)) secoes.push({ ...d });
+  const lv = (Array.isArray(p.vantagens) ? p.vantagens : []).slice(0, 4).filter((v) => v && typeof v === 'object');
+  const vant = editando ? lv.map((v) => ({ titulo: String(v.titulo == null ? '' : v.titulo).slice(0, 40), texto: String(v.texto == null ? '' : v.texto).slice(0, 80) })) : lv.map((v) => ({ titulo: limpo(v.titulo, 40), texto: limpo(v.texto, 80) })).filter((v) => v.titulo);
+  const c = p.cards && typeof p.cards === 'object' ? p.cards : {};
+  return { modo: p.modo === 'personalizada' ? 'personalizada' : 'todos', secoes, vantagens: vant,
+    cards: { formato: em(CARDS_FORMATOS, c.formato, 'quadrado'), ajuste: em(CARDS_AJUSTES, c.ajuste, 'inteira'), cantos: em(CARDS_CANTOS, c.cantos, 'arredondados') },
+    cabecalho: em(FAIXAS_ESTILO, p.cabecalho, 'claro'), rodape: em(FAIXAS_ESTILO, p.rodape, 'claro'), faixa_cor: typeof p.faixa_cor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(p.faixa_cor.trim()) ? p.faixa_cor.trim().toUpperCase() : '' };
+}
+// Só o que o banco aceita (chaves e valores exatos); vantagens só vão se a pessoa preencheu.
+export const paginaParaSalvar = (x) => { const p = paginaLimpa(x); if (!p.faixa_cor) delete p.faixa_cor; return p; };
+// Seções que aparecem na loja, na ordem escolhida, já sem as vazias. `dados`: { categorias:[], produtos:[], novidades:[], mais_vendidos:[] } (listas de itens).
+export function secoesVisiveis(pagina, dados) {
+  const p = paginaLimpa(pagina); if (p.modo !== 'personalizada') return [];
+  const d = dados || {};
+  return p.secoes.filter((s) => s.ativo).filter((s) => (s.id === 'categorias' ? (d.categorias || []).length > 1 : s.id === 'vantagens' ? (p.vantagens.length || VANTAGENS_PADRAO.length) > 0 : s.id === 'produtos' ? true : (d[s.id] || []).length > 0)).map((s) => s.id);
+}
+// Vantagens que aparecem: as da pessoa ou, se não escreveu nenhuma, três de exemplo (ela pode editar).
+export const vantagensDaLoja = (pagina) => { const p = paginaLimpa(pagina); return p.vantagens.length ? p.vantagens : VANTAGENS_PADRAO; };
+// Move a seção `id` uma posição para cima (-1) ou para baixo (+1).
+export function moverSecao(pagina, id, delta) {
+  const p = paginaLimpa(pagina, true); const i = p.secoes.findIndex((s) => s.id === id); const j = i + delta;
+  if (i < 0 || j < 0 || j >= p.secoes.length) return p;
+  const secoes = p.secoes.slice(); [secoes[i], secoes[j]] = [secoes[j], secoes[i]]; return { ...p, secoes };
+}
+export const ligarSecao = (pagina, id, ativo) => { const p = paginaLimpa(pagina, true); return { ...p, secoes: p.secoes.map((s) => (s.id === id ? { ...s, ativo: !!ativo } : s)) }; };
+// Cores do cabeçalho/rodapé conforme o estilo escolhido.
+export function coresFaixa(estilo, corMarca) {
+  if (estilo === 'marca') return { fundo: corMarca, texto: corDoTextoSobre(corMarca) };
+  if (estilo === 'escuro') return { fundo: '#1F1B33', texto: '#FFFFFF' };
+  return { fundo: '', texto: '' };
+}
 // ---- aparência da loja (0034): cores, fonte, layout, estilo dos produtos, textos, capa e banners ----
-export const TEMA_PADRAO = { cor_principal: '#7C3AED', cor_botao: '#7C3AED', cor_fundo: '#FFFFFF', fonte: 'padrao', layout: 'classico', estilo_produtos: 'grade', texto_cabecalho: '', texto_rodape: '', capa: '', endereco_loja: '', horario: '', instagram: '', banners: [] };
+export const TEMA_PADRAO = { cor_principal: '#7C3AED', cor_botao: '#7C3AED', cor_fundo: '#FFFFFF', fonte: 'padrao', layout: 'classico', estilo_produtos: 'grade', texto_cabecalho: '', texto_rodape: '', capa: '', endereco_loja: '', horario: '', instagram: '', banners: [], pagina: PAGINA_PADRAO };
 export const FONTES = { padrao: { rotulo: 'Padrão', css: "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" }, serifada: { rotulo: 'Clássica (serifada)', css: "Georgia, 'Times New Roman', Times, serif" }, arredondada: { rotulo: 'Arredondada', css: "'Trebuchet MS', 'Segoe UI', 'Arial Rounded MT Bold', 'Helvetica Neue', Arial, sans-serif" }, condensada: { rotulo: 'Compacta', css: "'Arial Narrow', 'Roboto Condensed', 'Helvetica Neue', Arial, sans-serif" } };
 export const LAYOUTS = { classico: 'Clássico', compacto: 'Compacto', centralizado: 'Centralizado' };
 export const ESTILOS_PRODUTOS = { grade: 'Grade (2 colunas)', lista: 'Lista', grande: 'Cartões grandes' };
+
 export const corValida = (v, padrao) => (typeof v === 'string' && /^#[0-9A-Fa-f]{6}$/.test(v.trim()) ? v.trim().toUpperCase() : padrao);
 const imagemValida = (v, max) => (typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= max ? v : '');
 export const capaValida = (v) => imagemValida(v, LIM.capa);
@@ -183,7 +231,7 @@ export function bannersLimpos(b) {
 // Tema pronto para a tela (aceita o tema parcial que vem de loja_publica e preenche o resto com o padrão).
 export function temaDaLoja(t) {
   const x = t && typeof t === 'object' ? t : {};
-  return { cor_principal: corValida(x.cor_principal, TEMA_PADRAO.cor_principal), cor_botao: corValida(x.cor_botao, TEMA_PADRAO.cor_botao), cor_fundo: corValida(x.cor_fundo, TEMA_PADRAO.cor_fundo), fonte: FONTES[x.fonte] ? x.fonte : 'padrao', layout: LAYOUTS[x.layout] ? x.layout : 'classico', estilo_produtos: ESTILOS_PRODUTOS[x.estilo_produtos] ? x.estilo_produtos : 'grade', texto_cabecalho: limpo(x.texto_cabecalho, LIM.cabecalho), texto_rodape: limpo(x.texto_rodape, LIM.rodape) };
+  return { cor_principal: corValida(x.cor_principal, TEMA_PADRAO.cor_principal), cor_botao: corValida(x.cor_botao, TEMA_PADRAO.cor_botao), cor_fundo: corValida(x.cor_fundo, TEMA_PADRAO.cor_fundo), fonte: FONTES[x.fonte] ? x.fonte : 'padrao', layout: LAYOUTS[x.layout] ? x.layout : 'classico', estilo_produtos: ESTILOS_PRODUTOS[x.estilo_produtos] ? x.estilo_produtos : 'grade', texto_cabecalho: limpo(x.texto_cabecalho, LIM.cabecalho), texto_rodape: limpo(x.texto_rodape, LIM.rodape), pagina: paginaLimpa(x.pagina) };
 }
 // Cor do texto que lê bem sobre uma cor de fundo (preto ou branco), pelo brilho percebido.
 export function corDoTextoSobre(hex) {
@@ -207,7 +255,7 @@ export function validarConfigLoja(c) {
   if (x.ativa && !limpo(x.nome, LIM.nome)) erros.nome = 'nome';
   for (const k of ['cor_principal', 'cor_botao', 'cor_fundo']) if (x[k] && !/^#[0-9A-Fa-f]{6}$/.test(String(x[k]).trim())) erros.cor = 'cor';
   const insta = instagramLimpo(x.instagram); if (!instagramValido(insta)) erros.instagram = 'instagram';
-  return { ok: !Object.keys(erros).length, erros, valor: { ativa: !!x.ativa, slug, nome: limpo(x.nome, LIM.nome), descricao: limpo(x.descricao, LIM.descricao), logo: logoValido(x.logo), whatsapp: wa, pagamentos, retirada: !!x.retirada, entrega: !!x.entrega, taxa_entrega_centavos: taxa, pedido_minimo_centavos: min, area_entrega: limpo(x.area_entrega, LIM.area), ...temaDaLoja(x), capa: capaValida(x.capa), endereco_loja: limpo(x.endereco_loja, LIM.endereco), horario: limpo(x.horario, LIM.horario), instagram: instagramValido(insta) ? insta : '', banners: bannersLimpos(x.banners) } };
+  return { ok: !Object.keys(erros).length, erros, valor: { ativa: !!x.ativa, slug, nome: limpo(x.nome, LIM.nome), descricao: limpo(x.descricao, LIM.descricao), logo: logoValido(x.logo), whatsapp: wa, pagamentos, retirada: !!x.retirada, entrega: !!x.entrega, taxa_entrega_centavos: taxa, pedido_minimo_centavos: min, area_entrega: limpo(x.area_entrega, LIM.area), ...temaDaLoja(x), pagina: paginaParaSalvar(x.pagina), capa: capaValida(x.capa), endereco_loja: limpo(x.endereco_loja, LIM.endereco), horario: limpo(x.horario, LIM.horario), instagram: instagramValido(insta) ? insta : '', banners: bannersLimpos(x.banners) } };
 }
 
 // ---- dono: pedidos ----

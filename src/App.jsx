@@ -31,6 +31,7 @@ import { montarPayloadPix } from './pix.js';
 import { gerarFotoProfissional, analisarProdutoImagem, reduzirParaProduto, mensagemDeErro } from './fotoProfissional.js';
 import { PainelIaImagens } from './IaImagensUI.jsx';
 import { I18N_IA_IMAGENS } from './i18nIaImagens.js';
+import { I18N_PERSONALIZAR_LOJA } from './i18nPersonalizarLoja.js';
 import { usarKitAssinatura, MeuPlanoSb, AdminAssinaturas, TelaPlanosSb } from './AssinaturaUI.jsx';
 import { souAdmin } from './assinaturaService.js';
 import { acessoAtual, recursoLiberado, planoLimitado, conferirLimite, contarVendasDoMes, planoMinimoDoRecurso, NOME_PLANO } from './planoRecursos.js';
@@ -8710,7 +8711,7 @@ const I18N_TXT = {
 Object.assign(I18N_TXT.en, I18N_ASSINATURA.en); Object.assign(I18N_TXT.es, I18N_ASSINATURA.es);
 Object.assign(I18N_TXT.en, I18N_BOLETOS_PRODUTOS.en); Object.assign(I18N_TXT.es, I18N_BOLETOS_PRODUTOS.es);
 Object.assign(I18N_TXT.en, I18N_CAIXA.en); Object.assign(I18N_TXT.es, I18N_CAIXA.es);
-Object.assign(I18N_TXT.en, I18N_LIMITE_FIADO.en); Object.assign(I18N_TXT.es, I18N_LIMITE_FIADO.es); Object.assign(I18N_TXT.en, I18N_IA_IMAGENS.en); Object.assign(I18N_TXT.es, I18N_IA_IMAGENS.es);   // limite de fiado por cliente   // aba Caixa   // Boletos, campos novos do produto e imagem do produto   // Meu Plano e Clientes e Assinaturas
+Object.assign(I18N_TXT.en, I18N_LIMITE_FIADO.en); Object.assign(I18N_TXT.es, I18N_LIMITE_FIADO.es); Object.assign(I18N_TXT.en, I18N_IA_IMAGENS.en); Object.assign(I18N_TXT.es, I18N_IA_IMAGENS.es); Object.assign(I18N_TXT.en, I18N_PERSONALIZAR_LOJA.en); Object.assign(I18N_TXT.es, I18N_PERSONALIZAR_LOJA.es);   // limite de fiado por cliente   // aba Caixa   // Boletos, campos novos do produto e imagem do produto   // Meu Plano e Clientes e Assinaturas
 
 function detectarIdioma(navLang) {
   const l = String(navLang || '').toLowerCase();

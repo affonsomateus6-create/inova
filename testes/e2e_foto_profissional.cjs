@@ -34,10 +34,13 @@ function pngRGB(arq, W, H, pixel) { const ih = Buffer.alloc(13); ih.writeUInt32B
   await nav(p, 'produtos'); await tid(p, 'prod-visao').getByRole('button', { name: 'Produtos', exact: true }).click(); await p.waitForTimeout(300);
   await btn(p, 'Produto').click(); await campo(p, 'Nome').fill('Camiseta Roxa M'); await tid(p, 'produto-categoria').fill('Roupas');
 
-  check((await tid(p, 'produto-fp-abrir').count()) === 0, 'sem foto: o botão "Foto profissional" não aparece');
+  check((await tid(p, 'produto-fp-abrir').count()) === 1, 'sem foto: o botão "IA de Imagens" aparece (dá para criar pelo nome)');
   await tid(p, 'produto-foto-input').setInputFiles(SAIDA + '/camiseta-na-cama.png'); await tid(p, 'produto-foto-info').waitFor({ timeout: 12000 });
-  check((await tid(p, 'produto-fp-abrir').count()) === 1, 'com foto escolhida: aparece o botão "Foto profissional"');
+  check((await tid(p, 'produto-fp-abrir').count()) === 1, 'com foto escolhida: aparece o botão "IA de Imagens"');
   await tid(p, 'produto-fp-abrir').click(); await tid(p, 'produto-fp-painel').waitFor();
+  await p.waitForFunction(() => document.querySelector('[data-testid="produto-fp-tipo"]')?.getAttribute('data-leitura') === 'ia', null, { timeout: 8000 });
+  check((await tid(p, 'produto-fp-opcoes-modelo').count()) === 1 && (await tid(p, 'produto-fp-modo-modelo').getAttribute('aria-pressed')) === 'true', 'camiseta identificada: abre em "Em um modelo"');
+  await tid(p, 'produto-fp-modo-produto').click();
   check((await tid(p, 'produto-fp-cat-vestuario').getAttribute('aria-pressed')) === 'true' && (await tid(p, 'produto-fp-estilo-cabide').getAttribute('aria-selected')) === 'true', 'produto da categoria "Roupas": já abre em Vestuário com "Roupa suspensa" marcada');
   check((await tid(p, 'produto-fp-estilos').locator('button').count()) === 5 && (await tid(p, 'produto-fp-estilo-fantasma').count()) === 1 && (await tid(p, 'produto-fp-estilo-modelo_fem').count()) === 1, 'Vestuário mostra os 5 estilos (fantasma, suspensa, flat lay, modelo feminino e masculino)');
   await tid(p, 'produto-fp-cat-geral').click(); check((await tid(p, 'produto-fp-estilo-branco').getAttribute('aria-selected')) === 'true' && (await tid(p, 'produto-fp-estilo-cabide').count()) === 0, 'trocar para Geral: mostra os estilos gerais, com "Fundo branco" marcado');
@@ -74,7 +77,7 @@ function pngRGB(arq, W, H, pixel) { const ih = Buffer.alloc(13); ih.writeUInt32B
 
   // limite diário e erros
   FP.limite = 2; FP.usos.clear(); await btn(p, 'Produto').click(); await campo(p, 'Nome').fill('Caneca'); await tid(p, 'produto-foto-input').setInputFiles(SAIDA + '/camiseta-na-cama.png'); await tid(p, 'produto-foto-info').waitFor({ timeout: 12000 });
-  await tid(p, 'produto-fp-abrir').click(); check((await tid(p, 'produto-fp-cat-geral').getAttribute('aria-pressed')) === 'true' && (await tid(p, 'produto-fp-estilo-branco').getAttribute('aria-selected')) === 'true', 'produto "Caneca": abre em Geral com "Fundo branco"');
+  await tid(p, 'produto-fp-abrir').click(); await tid(p, 'produto-fp-painel').waitFor(); await tid(p, 'produto-fp-tipo-objeto').click(); check((await tid(p, 'produto-fp-cat-geral').getAttribute('aria-pressed')) === 'true' && (await tid(p, 'produto-fp-estilo-branco').getAttribute('aria-selected')) === 'true', 'produto "Caneca": abre em Geral com "Fundo branco"');
   await tid(p, 'produto-fp-cat-alimentos').click(); check((await tid(p, 'produto-fp-estilo-rustico').getAttribute('aria-selected')) === 'true' && (await tid(p, 'produto-fp-estilos').locator('button').count()) === 4, 'categoria Alimentos: 4 estilos, "Mesa de madeira rústica" marcada'); await tid(p, 'produto-fp-cat-geral').click();
   await tid(p, 'produto-fp-gerar').click(); await tid(p, 'produto-fp-resultado').waitFor({ timeout: 12000 }); await tid(p, 'produto-fp-outra').click(); await tid(p, 'produto-fp-resultado').waitFor({ timeout: 12000 });
   await tid(p, 'produto-fp-outra').click(); await tid(p, 'produto-fp-erro').waitFor({ timeout: 8000 });

@@ -50,15 +50,18 @@ const SVG = {
   Printer: '<path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
   Bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/><path d="M12 8V4M9 4h6"/>',
   ScanLine: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
+  Image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>',
+  RefreshCw: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/>',
   Camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/>',
   Volume2: '<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
   VolumeX: '<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/>',
+  ThumbsUp: '<path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.5 1 2.5 2.5V9h5.5a1.5 1.5 0 0 1 1.5 1.7l-1 7a2 2 0 0 1-2 1.8H7"/>', ThumbsDown: '<path d="M7 13V4H4v9zM7 13l4 7c1.5 0 2.5-1 2.5-2.5V15h5.5a1.5 1.5 0 0 0 1.5-1.7l-1-7A2 2 0 0 0 17.5 4.5H7"/>',
   Check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', X: '<path d="M6 6l12 12M18 6L6 18"/>', Plus: '<path d="M12 5v14M5 12h14"/>',
 };
 const mk = (n) => (props) => SVG[n]
   ? React.createElement('svg', { 'data-icon': n, width: props.size || 16, height: props.size || 16, viewBox: '0 0 24 24', fill: 'none', stroke: props.color || 'currentColor', strokeWidth: props.strokeWidth || 2, strokeLinecap: 'round', strokeLinejoin: 'round', className: props.className, style: { flexShrink: 0, ...(props.style || {}) }, dangerouslySetInnerHTML: { __html: SVG[n] } })
   : React.createElement('span', { 'data-icon': n, style: { display: 'inline-block', flexShrink: 0, width: props.size || 16, height: props.size || 16, boxSizing: 'border-box', border: '2px solid ' + (props.color || 'currentColor'), borderRadius: 5, opacity: .75 } });
-export const Users=mk('Users'),ShoppingCart=mk('ShoppingCart'),Package=mk('Package'),LayoutDashboard=mk('LayoutDashboard'),Wallet=mk('Wallet'),Plus=mk('Plus'),X=mk('X'),Search=mk('Search'),Phone=mk('Phone'),MapPin=mk('MapPin'),ArrowLeft=mk('ArrowLeft'),TrendingUp=mk('TrendingUp'),TrendingDown=mk('TrendingDown'),AlertCircle=mk('AlertCircle'),Trash2=mk('Trash2'),Edit2=mk('Edit2'),MessageCircle=mk('MessageCircle'),Send=mk('Send'),CreditCard=mk('CreditCard'),Check=mk('Check'),Bell=mk('Bell'),Settings=mk('Settings'),LogOut=mk('LogOut'),ChevronDown=mk('ChevronDown'),Tag=mk('Tag'),Printer=mk('Printer'),Receipt=mk('Receipt'),Truck=mk('Truck');
+export const ThumbsUp=mk('ThumbsUp'),ThumbsDown=mk('ThumbsDown'),Users=mk('Users'),ShoppingCart=mk('ShoppingCart'),Package=mk('Package'),LayoutDashboard=mk('LayoutDashboard'),Wallet=mk('Wallet'),Plus=mk('Plus'),X=mk('X'),Search=mk('Search'),Phone=mk('Phone'),MapPin=mk('MapPin'),ArrowLeft=mk('ArrowLeft'),TrendingUp=mk('TrendingUp'),TrendingDown=mk('TrendingDown'),AlertCircle=mk('AlertCircle'),Trash2=mk('Trash2'),Edit2=mk('Edit2'),MessageCircle=mk('MessageCircle'),Send=mk('Send'),CreditCard=mk('CreditCard'),Check=mk('Check'),Bell=mk('Bell'),Settings=mk('Settings'),LogOut=mk('LogOut'),ChevronDown=mk('ChevronDown'),Tag=mk('Tag'),Printer=mk('Printer'),Receipt=mk('Receipt'),Truck=mk('Truck');
 export const Briefcase=mk('Briefcase');
 export const Sun=mk('Sun');
 export const Moon=mk('Moon');
@@ -82,3 +85,5 @@ export const Bot=mk('Bot');
 
 export const ChevronRight=mk('ChevronRight'),QrCode=mk('QrCode'),Palette=mk('Palette'),ShieldCheck=mk('ShieldCheck'),Store=mk('Store'),UserCog=mk('UserCog');
 export const Menu=mk('Menu');
+export const Image=mk('Image');
+export const RefreshCw=mk('RefreshCw');

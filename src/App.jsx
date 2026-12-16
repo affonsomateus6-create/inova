@@ -28,7 +28,9 @@ import { I18N_BOLETOS_PRODUTOS } from './i18nBoletosProdutos.js';
 import { prepararFoto } from './imagemProduto.js';
 import { LINK_SUPORTE } from './suporte.js';
 import { montarPayloadPix } from './pix.js';
-import { gerarFotoProfissional, reduzirParaProduto, adivinharCategoria, estiloPadraoDaCategoria, estilosDaCategoria, CATEGORIAS_FP, ESTILOS_FP, mensagemDeErro } from './fotoProfissional.js';
+import { gerarFotoProfissional, analisarProdutoImagem, reduzirParaProduto, mensagemDeErro } from './fotoProfissional.js';
+import { PainelIaImagens } from './IaImagensUI.jsx';
+import { I18N_IA_IMAGENS } from './i18nIaImagens.js';
 import { usarKitAssinatura, MeuPlanoSb, AdminAssinaturas, TelaPlanosSb } from './AssinaturaUI.jsx';
 import { souAdmin } from './assinaturaService.js';
 import { acessoAtual, recursoLiberado, planoLimitado, conferirLimite, contarVendasDoMes, planoMinimoDoRecurso, NOME_PLANO } from './planoRecursos.js';
@@ -1802,7 +1804,7 @@ function NovixAppInner() {
                     {Number(p.valorCompra) > 0 && <div style={{ fontSize: 11.5, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{T('Custo')}{' '}{brl(p.valorCompra)}</div>}
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
-                    <button onClick={() => setProductModal(p)} style={{ border: 'none', background: 'var(--k-f3f1fe-bg,#F3F1FE)', borderRadius: 8, width: 30, height: 30, cursor: 'pointer', color: PURPLE_TEXT, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Edit2 size={13} /></button>
+                    <button data-testid="produto-editar" aria-label={T('Editar')} onClick={() => setProductModal(p)} style={{ border: 'none', background: 'var(--k-f3f1fe-bg,#F3F1FE)', borderRadius: 8, width: 30, height: 30, cursor: 'pointer', color: PURPLE_TEXT, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Edit2 size={13} /></button>
                     <button onClick={() => deleteProduct(p.id)} style={{ border: 'none', background: 'var(--k-faece7-bg,#FAECE7)', borderRadius: 8, width: 30, height: 30, cursor: 'pointer', color: 'var(--k-b0472d-text,#B0472D)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Trash2 size={13} /></button>
                   </div>
                 </div>
@@ -2352,23 +2354,32 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
   // Foto com fundo branco: `orig` guarda a foto escolhida (para refazer ao trocar a força); `foto` do formulário é só o resultado final (quadrado branco).
   const [orig, setOrig] = useState(null); const [modoImg, setModoImg] = useState('fundo'); const [forca, setForca] = useState('medio'); const [infoImg, setInfoImg] = useState(null); const [ocupadoImg, setOcupadoImg] = useState(false);
   const idImg = useRef(0);
-  // Foto profissional (IA): gera o produto isolado em fundo branco (roupa: no cabide). A conferência de login, plano e limite diário é no servidor.
-  const [fp, setFp] = useState({ aberto: false, cat: 'geral', estilo: 'branco', estado: 'idle', img: null, erro: null, info: null, variacao: 0 }); const [fpOriginal, setFpOriginal] = useState(false); const idFp = useRef(0);
-  const fonteFp = orig || form.foto;
-  const abrirFp = () => { const cat = adivinharCategoria(form); setFp({ aberto: true, cat, estilo: estiloPadraoDaCategoria(cat), estado: 'idle', img: null, erro: null, info: null, variacao: 0 }); };
-  const fecharFp = () => { idFp.current++; setFpOriginal(false); setFp(x => ({ ...x, aberto: false, estado: 'idle', img: null, erro: null })); };
-  async function gerarFp(estilo, variacao) {
-    if (!fonteFp) return; const meu = ++idFp.current; setFp(x => ({ ...x, estilo, variacao, estado: 'gerando', erro: null }));
-    const r = await gerarFotoProfissional(fonteFp, { estilo, variacao }); if (meu !== idFp.current) return;
-    if (r.ok) setFp(x => ({ ...x, estado: 'pronto', img: r.imagem, info: { restantes: r.restantes, limite: r.limite } })); else setFp(x => ({ ...x, estado: 'erro', erro: mensagemDeErro(r.erro, { limite: r.limite }) }));
+  // IA de Imagens: identifica o produto, cria a foto profissional (produto isolado ou em um modelo) e guarda as versões. A conferência de login, plano e limite diário é no servidor.
+  // Campos do produto: `foto` (principal, a que a loja mostra), `fotoOriginal` (a foto de antes da IA, sempre guardada) e `fotosIA` (outras versões, até 4), `fotoOrigem` ('ia' | '').
+  const [fp, setFp] = useState({ aberto: false, erro: null }); const [fpFonte, setFpFonte] = useState('');
+  const fonteFp = fpFonte || orig || form.fotoOriginal || form.foto;
+  const galeriaFp = useMemo(() => { const v = []; const add = (id, src, rotulo) => { if (src && !v.some(x => x.src === src)) v.push({ id, src, rotulo }); }; add('principal', form.foto, 'Principal'); add('original', form.fotoOriginal, 'Original'); (form.fotosIA || []).forEach((s, i) => add('v' + i, s, 'Versão ' + (i + 1))); return v; }, [form.foto, form.fotoOriginal, form.fotosIA]);
+  const abrirFp = () => { setFpFonte(''); setFp({ aberto: true, erro: null }); };
+  const fecharFp = () => { setFpFonte(''); setFp({ aberto: false, erro: null }); };
+  const guardarVersao = (lista, nova) => [nova, ...(lista || []).filter(x => x !== nova)].slice(0, 4);
+  async function usarFp(img) {
+    const d = await reduzirParaProduto(img, 640, 0.86); if (!d) { setFp(x => ({ ...x, erro: mensagemDeErro('ia_falhou') })); return; }
+    const prev = form.foto; let fotoOriginal = form.fotoOriginal || ''; let fotosIA = form.fotosIA || [];
+    if (prev) { const m = await reduzirParaProduto(!fotoOriginal && form.fotoOrigem !== 'ia' ? (orig || prev) : prev, 520, 0.8); if (m) { if (!fotoOriginal && form.fotoOrigem !== 'ia') fotoOriginal = m; else if (m !== fotoOriginal) fotosIA = guardarVersao(fotosIA, m); } }
+    idImg.current++; setForm(x => ({ ...x, foto: d, fotoOrigem: 'ia', fotoOriginal, fotosIA })); setOrig(null); setInfoImg({ modo: 'ia' }); setOcupadoImg(false); fecharFp();
   }
-  async function usarFp() {
-    const d = await reduzirParaProduto(fp.img); if (!d) { setFp(x => ({ ...x, estado: 'erro', erro: mensagemDeErro('ia_falhou') })); return; }
-    idImg.current++; setForm(x => ({ ...x, foto: d })); setOrig(null); setInfoImg({ modo: 'ia' }); setOcupadoImg(false); fecharFp();
+  async function guardarFp(img) { const m = await reduzirParaProduto(img, 520, 0.8); if (m) setForm(x => ({ ...x, fotosIA: guardarVersao(x.fotosIA, m) })); }
+  // "Tornar principal": a foto principal troca de lugar com a escolhida (nada se perde; a original continua sempre guardada).
+  async function tornarPrincipal(g) {
+    if (g.id === 'principal') return; const prev = form.foto; const ehOriginal = g.id === 'original';
+    const m = prev ? await reduzirParaProduto(prev, 520, 0.8) : null;
+    setForm(x => { let lista = (x.fotosIA || []).filter(s => s !== g.src); if (m && m !== x.fotoOriginal) lista = guardarVersao(lista, m); return { ...x, foto: g.src, fotoOrigem: ehOriginal ? '' : 'ia', fotosIA: lista }; });
+    setInfoImg({ modo: ehOriginal ? 'voltou' : 'ia' }); setOrig(null);
   }
+  const removerVersao = (g) => setForm(x => ({ ...x, fotosIA: (x.fotosIA || []).filter(s => s !== g.src) }));
   async function aplicarImagem(origem, modo, f) {
     const meu = ++idImg.current; setOcupadoImg(true);
-    try { const r = await prepararFoto(origem, { modo, forca: f }); if (meu !== idImg.current) return; setForm(x => ({ ...x, foto: r.foto })); setInfoImg(r); }
+    try { const r = await prepararFoto(origem, { modo, forca: f }); if (meu !== idImg.current) return; setForm(x => ({ ...x, foto: r.foto, fotoOrigem: '' })); setInfoImg(r); }
     catch (e) { if (meu === idImg.current) setInfoImg({ modo: 'erro' }); }
     if (meu === idImg.current) setOcupadoImg(false);
   }
@@ -2383,6 +2394,7 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
   const MSG_IMG = () => {
     if (!infoImg) return null; const m = infoImg.motivo;
     if (infoImg.modo === 'ia') return [T('Foto profissional aplicada. Confira se a cor e os detalhes ficaram iguais ao produto real.'), 'ok'];
+    if (infoImg.modo === 'voltou') return [T('Voltou para a foto original. A versão da IA continua guardada na galeria.'), 'ok'];
     if (infoImg.modo === 'erro') return [T('Não consegui preparar essa imagem. Tente outra foto.'), 'erro'];
     if (infoImg.modo === 'recortada') return [T('Fundo removido e produto centralizado em fundo branco. Se sobrou pedaço do fundo ou cortou o produto, mude a força.'), 'ok'];
     if (m === 'original') return [T('Foto inteira, centralizada em um quadrado branco.'), 'ok'];
@@ -2415,54 +2427,26 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
             {modoImg === 'fundo' && <><span style={{ fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)', marginLeft: 6 }}>{T('Força:')}</span>{[['suave', T('Suave')], ['medio', T('Média')], ['forte', T('Forte')]].map(([id, rot]) => <button key={id} type="button" data-testid={'produto-forca-' + id} aria-pressed={forca === id} style={chipImg(forca === id)} onClick={() => trocarForca(id)}>{rot}</button>)}</>}
           </div>
         )}
-        {fonteFp && !ocupadoImg && !fp.aberto && (
-          <button type="button" data-testid="produto-fp-abrir" onClick={abrirFp} style={{ ...btnGhost, marginTop: 10, padding: '10px 14px', display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: PURPLE, color: PURPLE_TEXT, fontWeight: 700 }}><Sparkles size={15} />{T('Foto profissional')}</button>
+        {!ocupadoImg && !fp.aberto && (
+          <button type="button" data-testid="produto-fp-abrir" onClick={abrirFp} style={{ ...btnGhost, marginTop: 10, padding: '10px 14px', display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: PURPLE, color: PURPLE_TEXT, fontWeight: 700 }}><Sparkles size={15} />{T('IA de Imagens')}</button>
         )}
-        {fp.aberto && (
-          <div data-testid="produto-fp-painel" style={{ marginTop: 10, borderRadius: 14, padding: 12, background: 'var(--k-f6f5fc-bg,#F6F5FC)', border: '1px solid var(--k-e4e1f0-line,#E4E1F0)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <div style={{ fontWeight: 800, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}><Sparkles size={15} color={PURPLE_TEXT} />{T('Foto profissional')}</div>
-              <button type="button" data-testid="produto-fp-fechar" aria-label={T('Fechar')} onClick={fecharFp} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4, color: 'var(--k-8a84a0-text,#8A84A0)' }}><X size={16} /></button>
-            </div>
-            <div style={{ fontSize: 12, lineHeight: 1.45, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 4 }}>{T('A inteligência artificial tira o produto do fundo da foto e coloca no estilo que você escolher.')}</div>
-            <div data-testid="produto-fp-categorias" style={{ display: 'flex', gap: 6, overflowX: 'auto', marginTop: 10, paddingBottom: 2, WebkitOverflowScrolling: 'touch' }}>
-              {CATEGORIAS_FP.map(c => <button key={c.id} type="button" data-testid={`produto-fp-cat-${c.id}`} aria-pressed={fp.cat === c.id} disabled={fp.estado === 'gerando'} style={{ ...chipImg(fp.cat === c.id), flex: '0 0 auto' }} onClick={() => setFp(x => ({ ...x, cat: c.id, estilo: x.cat === c.id ? x.estilo : estiloPadraoDaCategoria(c.id) }))}>{T(c.rotulo)}</button>)}
-            </div>
-            <div data-testid="produto-fp-estilos" role="listbox" aria-label={T('Estilo da foto')} style={{ display: 'flex', gap: 8, overflowX: 'auto', marginTop: 8, padding: '2px 2px 6px', WebkitOverflowScrolling: 'touch' }}>
-              {estilosDaCategoria(fp.cat).map(e => { const sel = fp.estilo === e.id; return (
-                <button key={e.id} type="button" role="option" aria-selected={sel} data-testid={`produto-fp-estilo-${e.id}`} disabled={fp.estado === 'gerando'} onClick={() => setFp(x => ({ ...x, estilo: e.id }))}
-                  style={{ flex: '0 0 auto', width: 84, border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', textAlign: 'center', fontFamily: 'inherit' }}>
-                  <span style={{ display: 'block', width: 84, height: 84, borderRadius: 14, background: e.fundo, border: sel ? `2px solid ${PURPLE}` : '1px solid var(--k-e4e1f0-line,#E4E1F0)', boxShadow: sel ? '0 0 0 3px rgba(124,58,237,.16)' : 'none', position: 'relative', overflow: 'hidden' }}>
-                    {sel && <span style={{ position: 'absolute', right: 5, bottom: 5, width: 18, height: 18, borderRadius: 999, background: PURPLE, color: '#fff', fontSize: 11, fontWeight: 900, lineHeight: '18px' }}>✓</span>}
-                  </span>
-                  <span style={{ display: 'block', fontSize: 11, lineHeight: 1.25, marginTop: 5, fontWeight: sel ? 800 : 600, color: sel ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)' }}>{T(e.rotulo)}</span>
-                </button>); })}
-            </div>
-            {(fp.estado === 'idle' || fp.estado === 'erro') && <button type="button" data-testid="produto-fp-gerar" style={{ ...btnPrimary, marginTop: 10, width: '100%' }} onClick={() => gerarFp(fp.estilo, fp.variacao)}>{fp.estado === 'erro' ? T('Tentar de novo') : T('Criar foto profissional')}</button>}
-            {fp.estado === 'erro' && fp.erro && <div data-testid="produto-fp-erro" role="alert" style={{ marginTop: 8, fontSize: 12, lineHeight: 1.45, fontWeight: 600, color: 'var(--k-b0472d-text,#B0472D)' }}>{T(fp.erro)}</div>}
-            {fp.estado === 'gerando' && (
-              <div data-testid="produto-fp-gerando" style={{ marginTop: 10, textAlign: 'center' }}>
-                <div style={{ width: 'min(200px,100%)', aspectRatio: '1 / 1', margin: '0 auto', borderRadius: 14, background: '#fff', border: '1px solid var(--k-e4e1f0-line,#E4E1F0)', overflow: 'hidden', opacity: 0.55 }}><img src={fonteFp} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
-                <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 8 }}>{T('Criando a foto profissional…')}</div>
-                <div style={{ fontSize: 11.5, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 2 }}>{T('Pode levar até 30 segundos.')}</div>
-              </div>
-            )}
-            {fp.estado === 'pronto' && fp.img && (
-              <div data-testid="produto-fp-resultado" style={{ marginTop: 10 }}>
-                <div data-testid="produto-fp-preview" role="img" aria-label={T('Foto profissional do produto')} onContextMenu={e => e.preventDefault()}
-                  onPointerDown={() => setFpOriginal(true)} onPointerUp={() => setFpOriginal(false)} onPointerLeave={() => setFpOriginal(false)} onPointerCancel={() => setFpOriginal(false)}
-                  style={{ width: 'min(260px,100%)', aspectRatio: '1 / 1', margin: '0 auto', borderRadius: 14, background: '#FFFFFF', border: '1px solid var(--k-e4e1f0-line,#E4E1F0)', position: 'relative', overflow: 'hidden', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', cursor: 'pointer' }}>
-                  <img data-testid="produto-fp-imagem" data-mostrando={fpOriginal ? 'original' : 'depois'} src={fpOriginal ? fonteFp : fp.img} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none' }} />
-                  <span style={{ position: 'absolute', top: 8, left: 8, background: fpOriginal ? 'rgba(20,16,40,.72)' : PURPLE, color: '#fff', fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '3px 10px' }}>{fpOriginal ? T('Original') : T('Depois')}</span>
+        {fp.aberto && <PainelIaImagens t={T} ctx={{ PURPLE, PURPLE_TEXT, btnPrimary, btnGhost }} produto={form} fonte={fonteFp || ''} galeria={galeriaFp} servico={{ gerar: gerarFotoProfissional, analisar: analisarProdutoImagem }} comprimir={(f) => comprimirFoto(f, 720, 0.85)} onFonte={setFpFonte} onUsar={usarFp} onGuardar={guardarFp} onFechar={fecharFp} />}
+        {fp.aberto && fp.erro && <div data-testid="produto-fp-erro-geral" role="alert" style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: 'var(--k-b0472d-text,#B0472D)' }}>{T(fp.erro)}</div>}
+        {!fp.aberto && galeriaFp.length > 1 && (
+          <div data-testid="produto-galeria" style={{ marginTop: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--k-8a84a0-text,#8A84A0)', textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 6 }}>{T('Imagens do produto')}</div>
+            <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 2 }}>
+              {galeriaFp.map(g => (
+                <div key={g.id} data-testid={`produto-galeria-${g.id}`} style={{ flex: '0 0 auto', width: 78, textAlign: 'center' }}>
+                  <div style={{ width: 78, height: 78, borderRadius: 12, overflow: 'hidden', background: '#fff', border: g.id === 'principal' ? `2px solid ${PURPLE}` : '1px solid var(--k-e4e1f0-line,#E4E1F0)', position: 'relative' }}>
+                    <img src={g.src} alt={T(g.rotulo)} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                    {g.id.startsWith('v') && <button type="button" data-testid={`produto-galeria-remover-${g.id}`} aria-label={T('Remover versão')} onClick={() => removerVersao(g)} style={{ position: 'absolute', top: 3, right: 3, width: 20, height: 20, borderRadius: 999, border: 'none', background: 'rgba(20,16,40,.7)', color: '#fff', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><X size={12} /></button>}
+                  </div>
+                  <div style={{ fontSize: 10.5, fontWeight: 700, marginTop: 3, color: g.id === 'principal' ? PURPLE_TEXT : 'var(--k-8a84a0-text,#8A84A0)' }}>{g.id === 'principal' ? T('Principal') : T(g.rotulo)}</div>
+                  {g.id !== 'principal' && <button type="button" data-testid={`produto-galeria-usar-${g.id}`} onClick={() => tornarPrincipal(g)} style={{ ...btnGhost, padding: '3px 8px', fontSize: 10.5, marginTop: 3, borderRadius: 8 }}>{g.id === 'original' ? T('Voltar à original') : T('Tornar principal')}</button>}
                 </div>
-                <div style={{ fontSize: 11.5, textAlign: 'center', color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 6 }}>{T('Segure a imagem para ver o original')}</div>
-                <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                  <button type="button" data-testid="produto-fp-usar" style={{ ...btnPrimary, flex: '2 1 150px' }} onClick={usarFp}>{T('Usar no produto')}</button>
-                  <button type="button" data-testid="produto-fp-outra" style={{ ...btnGhost, flex: '1 1 110px', padding: '10px 14px' }} onClick={() => gerarFp(fp.estilo, (fp.variacao + 1) % 10)}>{T('Gerar outra')}</button>
-                </div>
-              </div>
-            )}
-            <div style={{ fontSize: 11, lineHeight: 1.45, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 10 }}>{T('Imagem feita por IA: confira se a cor, a estampa e os detalhes ficaram iguais ao produto real.')}{fp.info && fp.info.restantes !== undefined && <> {T('Você ainda pode gerar {0} foto(s) hoje.', [fp.info.restantes])}</>}</div>
+              ))}
+            </div>
           </div>
         )}
         {ocupadoImg && <div style={{ fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 8 }}>{T('Preparando a imagem…')}</div>}
@@ -8726,7 +8710,7 @@ const I18N_TXT = {
 Object.assign(I18N_TXT.en, I18N_ASSINATURA.en); Object.assign(I18N_TXT.es, I18N_ASSINATURA.es);
 Object.assign(I18N_TXT.en, I18N_BOLETOS_PRODUTOS.en); Object.assign(I18N_TXT.es, I18N_BOLETOS_PRODUTOS.es);
 Object.assign(I18N_TXT.en, I18N_CAIXA.en); Object.assign(I18N_TXT.es, I18N_CAIXA.es);
-Object.assign(I18N_TXT.en, I18N_LIMITE_FIADO.en); Object.assign(I18N_TXT.es, I18N_LIMITE_FIADO.es);   // limite de fiado por cliente   // aba Caixa   // Boletos, campos novos do produto e imagem do produto   // Meu Plano e Clientes e Assinaturas
+Object.assign(I18N_TXT.en, I18N_LIMITE_FIADO.en); Object.assign(I18N_TXT.es, I18N_LIMITE_FIADO.es); Object.assign(I18N_TXT.en, I18N_IA_IMAGENS.en); Object.assign(I18N_TXT.es, I18N_IA_IMAGENS.es);   // limite de fiado por cliente   // aba Caixa   // Boletos, campos novos do produto e imagem do produto   // Meu Plano e Clientes e Assinaturas
 
 function detectarIdioma(navLang) {
   const l = String(navLang || '').toLowerCase();

@@ -1,9 +1,10 @@
-// Edge Function "foto-produto" (exige login): recebe UMA foto de produto e devolve a imagem profissional (produto isolado em fundo branco).
+// Edge Function "foto-produto" = IA de Imagens (exige login). Duas ações: 'analisar' (identifica o tipo do produto na foto) e 'gerar' (devolve a imagem profissional:
+// produto isolado, ou vestido/usado por um modelo, conforme as opções). O app só manda IDs de listas fixas e um texto curto filtrado.
 // Ordem das conferências, todas no servidor: login -> pedido válido (imagem de verdade, tamanho, modo) -> conta com acesso liberado -> chave do provedor
 // configurada -> limite diário do plano (reserva atômica no banco; falha do provedor devolve a cota) -> chamada ao modelo de imagem.
 // A chave do provedor (secret GEMINI_API_KEY) existe só aqui no Supabase; nunca vai para o app, nunca aparece em log. Responde 200 com { ok, ... }.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { MODELO_PADRAO, limiteDoPlano, validarPedido, montarPrompt, montarCorpoModelo, extrairImagem } from './logica.mjs';
+import { MODELO_PADRAO, LIMITE_ANALISES, limiteDoPlano, validarPedido, montarPromptIA, montarCorpoModelo, montarCorpoAnalise, interpretarAnalise, extrairImagem } from './logica.mjs';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -28,17 +29,39 @@ Deno.serve(async (req: Request) => {
   const modelo = /^[a-z0-9.-]{3,60}$/.test(modeloEnv) ? modeloEnv : MODELO_PADRAO;
   const db = createClient(url, servico, { auth: { persistSession: false, autoRefreshToken: false } });
   try {
+    // ---- ação "analisar": identifica o tipo do produto (limite próprio, bem maior que o de imagens) ----
+    if (v.acao === 'analisar') {
+      const imgA = v.imagem; if (!imgA) return json({ ok: false, erro: 'pedido' });
+      const { data: rs } = await db.rpc('inova_foto_ia_reservar', { p_user: user.id, p_limite: LIMITE_ANALISES, p_tipo: 'analise' });
+      if (!rs) return json({ ok: false, erro: 'limite_analises' });
+      const marcarA = async (status: string) => { try { await db.from('foto_ia_uso').update({ status }).eq('id', rs); } catch (_e) { /* só registro */ } };
+      const modeloTxtEnv = Deno.env.get('FOTO_IA_MODELO_TEXTO') ?? '';
+      const modeloTxt = /^[a-z0-9.-]{3,60}$/.test(modeloTxtEnv) ? modeloTxtEnv : 'gemini-flash-latest';
+      try {
+        const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 25_000);
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modeloTxt}:generateContent`, {
+          method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
+          body: JSON.stringify(montarCorpoAnalise({ mime: imgA.mime, base64: imgA.base64 })),
+        });
+        clearTimeout(t);
+        if (!r.ok) { await marcarA('falhou'); return json({ ok: false, erro: r.status === 429 ? 'ia_ocupada' : 'ia_falhou' }); }
+        const a = interpretarAnalise(await r.json());
+        if (!a) { await marcarA('falhou'); return json({ ok: false, erro: 'ia_sem_resposta' }); }
+        await marcarA('ok');
+        return json({ ok: true, tipo: a.tipo, genero: a.genero });
+      } catch (_e) { await marcarA('falhou'); return json({ ok: false, erro: 'ia_falhou' }); }
+    }
     const { data: perfil } = await db.from('perfis').select('plano').eq('user_id', user.id).maybeSingle();
     const limite = limiteDoPlano(perfil?.plano);
-    const { data: reserva } = await db.rpc('inova_foto_ia_reservar', { p_user: user.id, p_limite: limite });
+    const { data: reserva } = await db.rpc('inova_foto_ia_reservar', { p_user: user.id, p_limite: limite, p_tipo: 'imagem' });
     if (!reserva) return json({ ok: false, erro: 'limite_diario', limite });
     const marcar = async (status: string) => { try { await db.from('foto_ia_uso').update({ status }).eq('id', reserva); } catch (_e) { /* só registro */ } };
     let imagem: { mime: string; base64: string } | null = null;
     try {
-      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 60_000);
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 75_000);
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
         method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
-        body: JSON.stringify(montarCorpoModelo({ prompt: montarPrompt({ estilo: v.estilo, variacao: v.variacao }), mime: v.imagem.mime, base64: v.imagem.base64 })),
+        body: JSON.stringify(montarCorpoModelo({ prompt: montarPromptIA({ estilo: v.estilo, variacao: v.variacao, opcoes: v.opcoes }), mime: v.imagem ? v.imagem.mime : '', base64: v.imagem ? v.imagem.base64 : '' })),
       });
       clearTimeout(t);
       if (!r.ok) { await marcar('falhou'); return json({ ok: false, erro: r.status === 429 ? 'ia_ocupada' : 'ia_falhou' }); }
@@ -47,7 +70,7 @@ Deno.serve(async (req: Request) => {
     if (!imagem) { await marcar('falhou'); return json({ ok: false, erro: 'ia_sem_imagem' }); }
     await marcar('ok');
     const desde = new Date(Date.now() - 24 * 3600e3).toISOString();
-    const { count } = await db.from('foto_ia_uso').select('id', { count: 'exact', head: true }).eq('user_id', user.id).neq('status', 'falhou').gt('criado_em', desde);
+    const { count } = await db.from('foto_ia_uso').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('tipo', 'imagem').neq('status', 'falhou').gt('criado_em', desde);
     return json({ ok: true, imagem: `data:${imagem.mime};base64,${imagem.base64}`, restantes: Math.max(0, limite - (count ?? 0)), limite });
   } catch (_e) { return json({ ok: false, erro: 'interno' }); }
 });

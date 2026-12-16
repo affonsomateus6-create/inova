@@ -224,7 +224,7 @@ function criarServidor() {
   }
   // ---- Edge Function "foto-produto": roda o CÓDIGO REAL (supabase/functions/foto-produto/logica.mjs) com o modelo de imagem SIMULADO (devolve um PNG branco com um "produto" roxo)
   // e a reserva diária em memória (o banco real faz o mesmo em inova_foto_ia_reservar). S.fotoIA = { plano, limite, falhar, atrasoMs, usos, chamadas }.
-  const FOTO = { plano: 'avancado', limite: null, falhar: null, atrasoMs: 400, usos: new Map(), chamadas: [] };
+  const FOTO = { plano: 'avancado', limite: null, falhar: null, atrasoMs: 400, usos: new Map(), chamadas: [], analises: [], tipoAnalise: 'camiseta', generoAnalise: 'masculino', falharAnalise: null, atrasoAnaliseMs: 150 };
   S.fotoIA = FOTO;
   function pngSimulado(W, H) {
     const { deflateSync } = require('zlib'); const tabela = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -237,14 +237,21 @@ function criarServidor() {
   async function fotoProdutoFn(uid, body) {
     const L = await import(require('url').pathToFileURL(require('path').join(__dirname, '..', '..', 'supabase', 'functions', 'foto-produto', 'logica.mjs')).href);
     const v = L.validarPedido(body); if (!v.ok) return { data: { ok: false, erro: v.erro }, error: null };
+    if (v.acao === 'analisar') {   // identificação do produto (o modelo de texto é simulado; a leitura da resposta é o código real)
+      FOTO.analises.push({ uid, bytes: v.imagem.bytes, prompt: L.montarCorpoAnalise({ mime: v.imagem.mime, base64: v.imagem.base64 }).contents[0].parts[0].text });
+      await new Promise((r) => setTimeout(r, FOTO.atrasoAnaliseMs));
+      if (FOTO.falharAnalise) return { data: { ok: false, erro: FOTO.falharAnalise }, error: null };
+      const a = L.interpretarAnalise({ candidates: [{ content: { parts: [{ text: JSON.stringify({ tipo: FOTO.tipoAnalise, genero: FOTO.generoAnalise }) }] } }] });
+      return { data: a ? { ok: true, tipo: a.tipo, genero: a.genero } : { ok: false, erro: 'ia_sem_resposta' }, error: null };
+    }
     if (FOTO.falhar) return { data: { ok: false, erro: FOTO.falhar }, error: null };
     const limite = FOTO.limite ?? L.limiteDoPlano(FOTO.plano); const usadas = FOTO.usos.get(uid) || 0;
     if (usadas >= limite) return { data: { ok: false, erro: 'limite_diario', limite }, error: null };
     FOTO.usos.set(uid, usadas + 1);
-    const corpo = L.montarCorpoModelo({ prompt: L.montarPrompt({ estilo: v.estilo, variacao: v.variacao }), mime: v.imagem.mime, base64: v.imagem.base64 });
-    FOTO.chamadas.push({ uid, estilo: v.estilo, variacao: v.variacao, prompt: corpo.contents[0].parts[0].text, bytes: v.imagem.bytes });
+    const corpo = L.montarCorpoModelo({ prompt: L.montarPromptIA({ estilo: v.estilo, variacao: v.variacao, opcoes: v.opcoes }), mime: v.imagem ? v.imagem.mime : '', base64: v.imagem ? v.imagem.base64 : '' });
+    FOTO.chamadas.push({ uid, estilo: v.estilo, variacao: v.variacao, opcoes: v.opcoes, doZero: !v.imagem, partes: corpo.contents[0].parts.length, prompt: corpo.contents[0].parts[0].text, bytes: v.imagem ? v.imagem.bytes : 0 });
     await new Promise((r) => setTimeout(r, FOTO.atrasoMs));
-    const img = L.extrairImagem({ candidates: [{ content: { parts: [{ text: 'ok' }, { inlineData: { mimeType: 'image/png', data: pngSimulado(240, 240) } }] } }] });
+    const img = L.extrairImagem({ candidates: [{ content: { parts: [{ text: 'ok' }, { inlineData: { mimeType: 'image/png', data: pngSimulado(240, v.opcoes.finalidade === 'redes' ? 300 : 240) } }] } }] });
     return { data: { ok: true, imagem: `data:${img.mime};base64,${img.base64}`, restantes: Math.max(0, limite - usadas - 1), limite }, error: null };
   }
   async function funcao(token, nome, body, origem) {

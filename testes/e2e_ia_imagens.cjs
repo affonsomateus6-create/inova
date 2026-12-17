@@ -41,6 +41,7 @@ function pngRGB(arq, W, H, pixel) { const ih = Buffer.alloc(13); ih.writeUInt32B
   const fotoAntes = await tid(p, 'produto-foto-preview').getAttribute('src');
 
   // ---------- abrir: o app lê a foto e identifica o produto ----------
+  await p.screenshot({ path: SAIDA + '/00-cartao-ia.png' });
   await tid(p, 'produto-fp-abrir').click(); await tid(p, 'produto-fp-painel').waitFor();
   check(/IA de Imagens/.test(await tid(p, 'produto-fp-painel').innerText()), 'a área se chama "IA de Imagens"');
   await p.waitForFunction(() => document.querySelector('[data-testid="produto-fp-tipo"]')?.getAttribute('data-leitura') === 'ia', null, { timeout: 8000 });

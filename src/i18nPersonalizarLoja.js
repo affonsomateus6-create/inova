@@ -1,6 +1,9 @@
 // Traduções (en/es) do "Personalizar loja": lista de telas, página inicial por seções, cards, cabeçalho/rodapé e faixa promocional.
 export const I18N_PERSONALIZAR_LOJA = {
   en: {
+    "Transforme suas fotos com IA": "Transform your photos with AI",
+    "Fotos profissionais em segundos!": "Professional photos in seconds!",
+    "Transformar": "Transform",
     "Página inicial, cards, cores, cabeçalho, fonte e banners": "Home page, cards, colors, header, font and banners",
     "A lista de produtos com busca e categorias": "The product list with search and categories",
     "Adicionar vantagem": "Add benefit",
@@ -51,6 +54,9 @@ export const I18N_PERSONALIZAR_LOJA = {
     "Nossos produtos": "Our products",
   },
   es: {
+    "Transforme suas fotos com IA": "Transforma tus fotos con IA",
+    "Fotos profissionais em segundos!": "¡Fotos profesionales en segundos!",
+    "Transformar": "Transformar",
     "Página inicial, cards, cores, cabeçalho, fonte e banners": "Página de inicio, tarjetas, colores, encabezado, fuente y banners",
     "A lista de produtos com busca e categorias": "La lista de productos con búsqueda y categorías",
     "Adicionar vantagem": "Agregar ventaja",

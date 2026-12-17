@@ -58,7 +58,7 @@ function pngRGB(arq, W, H, pixel) { const ih = Buffer.alloc(13); ih.writeUInt32B
   check((await tid(p, 'produto-fp-imagem').getAttribute('data-mostrando')) === 'depois' && /Depois/.test(await tid(p, 'produto-fp-preview').innerText()), 'mostra o resultado ("Depois")');
   await p.screenshot({ path: SAIDA + '/03-resultado.png' });
   // segurar para ver o original
-  const caixa = await tid(p, 'produto-fp-preview').boundingBox(); await p.mouse.move(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2); await p.mouse.down();
+  await tid(p, 'produto-fp-preview').evaluate((e) => e.scrollIntoView({ block: 'center' })); const caixa = await tid(p, 'produto-fp-preview').boundingBox(); await p.mouse.move(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2); await p.mouse.down();
   check((await tid(p, 'produto-fp-imagem').getAttribute('data-mostrando')) === 'original' && /Original/.test(await tid(p, 'produto-fp-preview').innerText()), 'segurando a imagem: mostra o ORIGINAL');
   await p.screenshot({ path: SAIDA + '/04-segurando-original.png' }); await p.mouse.up();
   check((await tid(p, 'produto-fp-imagem').getAttribute('data-mostrando')) === 'depois', 'soltando: volta para a foto profissional');

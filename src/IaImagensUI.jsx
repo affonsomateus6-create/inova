@@ -5,6 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, X, Camera, Image as IconeImagem, Download, RefreshCw, Check, ThumbsUp, ThumbsDown } from 'lucide-react';
 import * as F from './fotoProfissionalLogica.js';
+import { ExemploEstilo } from './iaExemplos.jsx';
 
 const MUDO = 'var(--k-8a84a0-text,#8A84A0)'; const LINHA = 'var(--k-e4e1f0-line,#E4E1F0)'; const FUNDO = 'var(--k-f6f5fc-bg,#F6F5FC)'; const ERRO = 'var(--k-b0472d-text,#B0472D)'; const OK = 'var(--k-0f6e56-text,#0F6E56)';
 const MSGS_GERANDO = ['Analisando o produto…', 'Montando a cena…', 'Criando a imagem…', 'Ajustando os detalhes…', 'Quase pronto…'];
@@ -189,8 +190,9 @@ export function PainelIaImagens({ t, ctx, produto, fonte, galeria = [], servico,
           </div>
           <div data-testid="produto-fp-estilos" role="listbox" aria-label={t('Estilo da foto')} style={{ display: 'flex', gap: 8, overflowX: 'auto', marginTop: 8, padding: '2px 2px 6px', WebkitOverflowScrolling: 'touch' }}>
             {F.estilosDaCategoria(cat).map((e) => { const s = estilo === e.id; return (
-              <button key={e.id} type="button" role="option" aria-selected={s} data-testid={`produto-fp-estilo-${e.id}`} disabled={fase === 'gerando'} onClick={() => setEstilo(e.id)} style={{ flex: '0 0 auto', width: 84, border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', textAlign: 'center', fontFamily: 'inherit' }}>
-                <span style={{ display: 'block', width: 84, height: 84, borderRadius: 14, background: e.fundo, border: s ? `2px solid ${PURPLE}` : `1px solid ${LINHA}`, boxShadow: s ? '0 0 0 3px rgba(124,58,237,.16)' : 'none', position: 'relative', overflow: 'hidden' }}>
+              <button key={e.id} type="button" role="option" aria-selected={s} data-testid={`produto-fp-estilo-${e.id}`} disabled={fase === 'gerando'} onClick={() => setEstilo(e.id)} style={{ flex: '0 0 auto', width: 92, border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', textAlign: 'center', fontFamily: 'inherit' }}>
+                <span style={{ display: 'block', width: 92, height: 92, borderRadius: 14, background: e.fundo, border: s ? `2px solid ${PURPLE}` : `1px solid ${LINHA}`, boxShadow: s ? '0 0 0 3px rgba(124,58,237,.16)' : 'none', position: 'relative', overflow: 'hidden' }}>
+                  <ExemploEstilo id={e.id} tamanho={92} />
                   {s && <span style={{ position: 'absolute', right: 5, bottom: 5, width: 18, height: 18, borderRadius: 999, background: PURPLE, color: '#fff', fontSize: 11, fontWeight: 900, lineHeight: '18px' }}>✓</span>}
                 </span>
                 <span style={{ display: 'block', fontSize: 11, lineHeight: 1.25, marginTop: 5, fontWeight: s ? 800 : 600, color: s ? PURPLE_TEXT : MUDO }}>{t(e.rotulo)}</span>

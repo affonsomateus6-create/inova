@@ -30,6 +30,8 @@ import { LINK_SUPORTE } from './suporte.js';
 import { montarPayloadPix } from './pix.js';
 import { gerarFotoProfissional, analisarProdutoImagem, reduzirParaProduto, mensagemDeErro } from './fotoProfissional.js';
 import { PainelIaImagens } from './IaImagensUI.jsx';
+import { ExemploEstilo } from './iaExemplos.jsx';
+import { ESTILOS_FP } from './fotoProfissionalLogica.js';
 import { I18N_IA_IMAGENS } from './i18nIaImagens.js';
 import { I18N_PERSONALIZAR_LOJA } from './i18nPersonalizarLoja.js';
 import { usarKitAssinatura, MeuPlanoSb, AdminAssinaturas, TelaPlanosSb } from './AssinaturaUI.jsx';
@@ -2429,7 +2431,15 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
           </div>
         )}
         {!ocupadoImg && !fp.aberto && (
-          <button type="button" data-testid="produto-fp-abrir" onClick={abrirFp} style={{ ...btnGhost, marginTop: 10, padding: '10px 14px', display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: PURPLE, color: PURPLE_TEXT, fontWeight: 700 }}><Sparkles size={15} />{T('IA de Imagens')}</button>
+          <button type="button" data-testid="produto-fp-abrir" onClick={abrirFp} style={{ display: 'block', width: '100%', marginTop: 10, textAlign: 'left', border: 'none', cursor: 'pointer', fontFamily: 'inherit', color: '#fff', borderRadius: 16, padding: '12px 14px', background: 'linear-gradient(135deg,#6D28D9,#A855F7)', boxShadow: '0 8px 18px rgba(124,58,237,.25)' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Sparkles size={16} /><span style={{ fontSize: 14, fontWeight: 800 }}>{T('Transforme suas fotos com IA')}</span></span>
+            <span style={{ display: 'block', fontSize: 12, opacity: 0.9, marginTop: 2 }}>{T('Fotos profissionais em segundos!')}</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10 }}>
+              {['estudio', 'cabide', 'veludo', 'packshot'].map((id, i) => { const e = ESTILOS_FP.find((x) => x.id === id); return <span key={id} aria-hidden="true" style={{ position: 'relative', width: 34, height: 34, borderRadius: 999, overflow: 'hidden', background: e ? e.fundo : '#fff', border: '2px solid rgba(255,255,255,.85)', marginLeft: i ? -12 : 0, flex: '0 0 auto' }}><ExemploEstilo id={id} tamanho={34} /></span>; })}
+              <span style={{ flex: 1 }} />
+              <span style={{ background: '#fff', color: '#6D28D9', borderRadius: 999, padding: '7px 14px', fontSize: 12.5, fontWeight: 800 }}>{T('Transformar')} →</span>
+            </span>
+          </button>
         )}
         {fp.aberto && <PainelIaImagens t={T} ctx={{ PURPLE, PURPLE_TEXT, btnPrimary, btnGhost }} produto={form} fonte={fonteFp || ''} galeria={galeriaFp} servico={{ gerar: gerarFotoProfissional, analisar: analisarProdutoImagem }} comprimir={(f) => comprimirFoto(f, 720, 0.85)} onFonte={setFpFonte} onUsar={usarFp} onGuardar={guardarFp} onFechar={fecharFp} />}
         {fp.aberto && fp.erro && <div data-testid="produto-fp-erro-geral" role="alert" style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: 'var(--k-b0472d-text,#B0472D)' }}>{T(fp.erro)}</div>}

@@ -5,7 +5,7 @@ const { criarServidor } = require('./fake-supabase/servidor.cjs');
 const BUNDLE = process.env.BUNDLE || '/tmp/sb/bundle.js'; const HTML = '/tmp/sb/idx_ciclos.html';
 fs.writeFileSync(HTML, '<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div><script src="' + BUNDLE + '"></script></body></html>');
 let ok = 0, falhas = 0; const check = (c, n, extra = '') => { if (c) { ok++; console.log('OK    ' + n); } else { falhas++; console.log('FALHOU ' + n + ' ' + extra); } };
-const servidor = criarServidor(); servidor.configurar({ testeGratis: true });
+const servidor = criarServidor(); servidor.configurar({ testeGratis: true, testeHabilitado: false });
 const campo = (p, rotulo) => p.locator(`div:has(> label:text-is("${rotulo}")) > input`).first();
 const btn = (p, n) => p.getByRole('button', { name: n, exact: true }); const corpo = (p) => p.locator('body').innerText(); const tid = (p, id) => p.getByTestId(id);
 const DIA = 86400000;
@@ -21,7 +21,7 @@ async function aparelho(browser, { query = '', jaEntrou = false } = {}) {
 async function esperarApp(p) { await p.locator('.nav-scroll').or(p.getByText('Pular por enquanto')).first().waitFor({ timeout: 16000 }); if (!(await p.locator('.nav-scroll').count())) { await btn(p, 'Pular por enquanto').click(); await p.waitForSelector('.nav-scroll'); } }
 async function cadastrar(p, { nome, tel, email, senha = 'senha123' }) {
   await p.getByTestId('cad-nome').waitFor(); await p.getByTestId('cad-nome').fill(nome); 
-  await p.getByTestId('auth-email').fill(email); await p.getByTestId('cad-senha').fill(senha); await p.getByTestId('cad-confirmar').fill(senha); await btn(p, 'Criar conta').click();
+  await p.getByTestId('auth-email').fill(email); await p.getByTestId('cad-senha').fill(senha); await btn(p, 'Criar conta').click();
 }
 // payload no formato do webhook da Cakto (V2: data é objeto/lista)
 let seq = 0;

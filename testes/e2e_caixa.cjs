@@ -13,8 +13,7 @@ const nav = async (p, id) => { await p.evaluate(() => window.scrollTo(0, 0)); aw
 const irParaEntrar = async (p) => { await p.getByText('Entrar no INOVA').or(p.getByText('Crie sua conta agora')).first().waitFor(); };
 async function cadastrar(p, email, senha) {
   await p.getByRole('button', { name: 'Cadastrar', exact: true }).click({ timeout: 2500 }).catch(() => {});
-  await p.getByTestId('cad-nome').fill('Teste da Silva'); await p.getByTestId('auth-email').fill(email); await p.getByTestId('cad-senha').fill(senha); await p.getByTestId('cad-confirmar').fill(senha);
-  await p.getByRole('button', { name: 'Criar conta', exact: true }).click(); await p.getByTestId('tela-acesso').waitFor(); await p.getByTestId('acesso-iniciar').click();
+  await p.getByTestId('cad-nome').fill('Teste da Silva'); await p.getByTestId('auth-email').fill(email); await p.getByTestId('cad-senha').fill(senha);   await p.getByRole('button', { name: 'Criar conta', exact: true }).click();
 }
 async function esperarApp(p) { await p.locator('.nav-scroll').or(p.getByText('Pular por enquanto')).first().waitFor({ timeout: 9000 }); if (!(await p.locator('.nav-scroll').count())) { await btn(p, 'Pular por enquanto').click(); await p.waitForSelector('.nav-scroll'); } }
 const hojeUtc = () => new Date().toISOString().slice(0, 10);

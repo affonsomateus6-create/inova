@@ -7,7 +7,7 @@ const { criarServidor } = require('./fake-supabase/servidor.cjs');
 const BUNDLE = process.env.BUNDLE || '/tmp/sb/bundle.js'; const HTML = '/tmp/sb/idx_as.html';
 fs.writeFileSync(HTML, '<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div><script src="' + BUNDLE + '"></script></body></html>');
 let ok = 0, falhas = 0; const check = (c, n, extra = '') => { if (c) { ok++; console.log('OK    ' + n); } else { falhas++; console.log('FALHOU ' + n + ' ' + extra); } };
-const servidor = criarServidor(); servidor.configurar({ testeGratis: true });
+const servidor = criarServidor(); servidor.configurar({ testeGratis: true, testeHabilitado: false });
 const campo = (p, rotulo) => p.locator(`div:has(> label:text-is("${rotulo}")) > input`).first();
 const btn = (p, n) => p.getByRole('button', { name: n, exact: true }); const corpo = (p) => p.locator('body').innerText(); const tid = (p, id) => p.getByTestId(id);
 const DIA = 86400000;
@@ -23,7 +23,7 @@ async function aparelho(browser, { query = '', jaEntrou = false } = {}) {
 async function esperarApp(p) { await p.locator('.nav-scroll').or(p.getByText('Pular por enquanto')).first().waitFor({ timeout: 16000 }); if (!(await p.locator('.nav-scroll').count())) { await btn(p, 'Pular por enquanto').click(); await p.waitForSelector('.nav-scroll'); } }
 async function cadastrar(p, { nome, tel, email, senha = 'senha123' }) {
   await p.getByTestId('cad-nome').waitFor(); await p.getByTestId('cad-nome').fill(nome); 
-  await p.getByTestId('auth-email').fill(email); await p.getByTestId('cad-senha').fill(senha); await p.getByTestId('cad-confirmar').fill(senha); await btn(p, 'Criar conta').click();
+  await p.getByTestId('auth-email').fill(email); await p.getByTestId('cad-senha').fill(senha); await btn(p, 'Criar conta').click();
 }
 // payload no formato do webhook da Cakto (V2: data é objeto/lista)
 let seq = 0;
@@ -42,11 +42,11 @@ const abrirMeuPlano = async (p) => { await abrirConfig(p); await tid(p, 'config-
   // ============ 1) WHATSAPP: link com ?origem=whatsapp abre direto o CADASTRO (mesmo em aparelho que já usou o app) ============
   const d1 = await aparelho(browser, { query: '?origem=whatsapp', jaEntrou: true }); const p1 = d1.page; const ANA = 'ana@loja.com';
   await p1.getByTestId('cad-nome').waitFor(); check(true, 'link de WhatsApp (?origem=whatsapp) abre direto a tela de cadastro, mesmo em quem já tinha usado o app');
-  await p1.getByTestId('cad-nome').fill('Ana Souza'); await p1.getByTestId('auth-email').fill(ANA); await p1.getByTestId('cad-senha').fill('senha123'); await p1.getByTestId('cad-confirmar').fill('senha123'); await btn(p1, 'Criar conta').click();
+  await p1.getByTestId('cad-nome').fill('Ana Souza'); await p1.getByTestId('auth-email').fill(ANA); await p1.getByTestId('cad-senha').fill('senha123'); await btn(p1, 'Criar conta').click();
   await tid(p1, 'tela-acesso').waitFor(); check(await p1.getByTestId('cad-whatsapp').count() === 0 && !!perfil(ANA), 'o cadastro NÃO pede WhatsApp: a conta é criada só com nome, e-mail e senha');
   const uidAna = servidor.uidPorEmail(ANA);
   check(perfil(ANA).origem === 'whatsapp' && !perfil(ANA).telefone, 'o cadastro gravou a ORIGEM (whatsapp) e ficou sem telefone (não é mais pedido)');
-  check((await tid(p1, 'acesso-titulo').innerText()) === 'Como você quer começar?' && (await tid(p1, 'acesso-iniciar').count()) === 1, 'depois do cadastro aparecem os dois planos e o teste grátis como opção (não obrigatório)');
+  check((await tid(p1, 'acesso-assinar-avancado').count()) === 1 && (await tid(p1, 'acesso-assinar-medio').count()) === 1, 'com o teste desligado, depois do cadastro aparecem os planos para assinar (o teste ligado começa sozinho: coberto em e2e_cadastro_guia)');
   check((await corpo(p1)).includes('R$ 47,00') && (await corpo(p1)).includes('R$ 89,00') && (await corpo(p1)).includes('R$ 137,00') && (await tid(p1, 'acesso-plano-medio').getAttribute('data-destaque')) === '1', 'os três planos aparecem com R$ 47,00, R$ 89,00 e R$ 137,00 (o Médio em destaque)');
   await foto(p1, '01-planos');
   // ---- escolhe o Avançado: abre o checkout da Cakto com a referência da conta

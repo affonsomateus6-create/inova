@@ -16,7 +16,7 @@ let latencia = 0; let chamadas = 0, simultaneas = 0, maxSimultaneas = 0;
   await p.addInitScript(require('./auxiliar_conta_salva.cjs'));
   await p.goto('http://localhost:' + srv.address().port + '/');
   // conta nova (sem latência) e sai
-  await p.getByText('Crie sua conta agora').waitFor(); await p.getByTestId('cad-nome').fill('Maria Souza'); await p.getByTestId('cad-loja').fill('Loja Roxa'); await p.getByTestId('auth-email').fill('maria.souza@gmail.com'); await p.getByTestId('cad-senha').fill('senhaMaria123'); await p.getByTestId('cad-confirmar').fill('senhaMaria123'); await btn(p, 'Criar conta').click();
+  await p.getByText('Crie sua conta agora').waitFor(); await p.getByTestId('cad-nome').fill('Maria Souza'); await p.getByTestId('cad-loja').fill('Loja Roxa'); await p.getByTestId('auth-email').fill('maria.souza@gmail.com'); await p.getByTestId('cad-senha').fill('senhaMaria123'); await btn(p, 'Criar conta').click();
   await p.getByText('Pular por enquanto').waitFor();
   for (let i = 0; i < 8; i++) { const tx = await p.locator('body').innerText(); if (/Você já tem um negócio\?/.test(tx)) { await p.getByText('Sim, já tenho um negócio').click(); await btn(p, 'Continuar').click(); } else if (/Com o que você trabalha\?/.test(tx)) { await p.getByText('Loja ou comércio').click(); await btn(p, 'Continuar').click(); } else if (/Quantas pessoas/.test(tx)) { await p.getByText('Somente eu').click(); await btn(p, 'Concluir').click(); } else if (await tid(p, 'boas-vindas').count()) break; await p.waitForTimeout(350); }
   await tid(p, 'menu-inferior').waitFor({ timeout: 15000 });

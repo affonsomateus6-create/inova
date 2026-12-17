@@ -22,36 +22,34 @@ const fecharModal = async (p) => { await p.locator('.inova-modal-fundo').last().
 const semRolagemLateral = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.body.scrollWidth <= window.innerWidth + 1);
 async function preencherCadastro(p, { nome = 'Maria Souza', loja = 'Mercadinho da Maria', ramo = 'Alimentação', pais = 'Brasil', zap = '11987654321', email, senha, confirma }) {
   await p.getByRole('button', { name: 'Cadastrar', exact: true }).click({ timeout: 2500 }).catch(() => {}); await tid(p, 'cad-nome').fill(nome); await tid(p, 'cad-loja').fill(loja);
-  if (ramo) await tid(p, 'cad-ramo').selectOption(ramo); 
-  await tid(p, 'auth-email').fill(email); await tid(p, 'cad-senha').fill(senha); await tid(p, 'cad-confirmar').fill(confirma === undefined ? senha : confirma);
-}
+  await tid(p, 'auth-email').fill(email); await tid(p, 'cad-senha').fill(senha); }
 
 (async () => {
   await servidor.iniciar(); const browser = await chromium.launch(); const A = 'maria@loja.com'; const S1 = 'senhaForte123';
   // ============ 1) formulário de cadastro: campos e validações ============
   const d1 = await aparelho(browser); const p1 = d1.page; await irParaEntrar(p1);
   await p1.getByRole('button', { name: 'Cadastrar', exact: true }).click({ timeout: 2500 }).catch(() => {});
-  for (const id of ['cad-nome', 'cad-loja', 'cad-ramo', 'auth-email', 'cad-senha', 'cad-confirmar']) check(await tid(p1, id).count() === 1, 'cadastro tem o campo ' + id);
+  for (const id of ['cad-nome', 'cad-loja', 'auth-email', 'cad-senha']) check(await tid(p1, id).count() === 1, 'cadastro tem o campo ' + id);
+  check((await tid(p1, 'cad-ramo').count()) === 0 && (await tid(p1, 'cad-confirmar').count()) === 0, 'cadastro enxuto: sem "ramo de atividade" e sem "repetir senha"');
+  check((await corpo(p1)).includes('Teste 7 dias grátis, sem cartão. Crie sua conta para começar.') && (await tid(p1, 'cad-garantia').innerText()).includes('Você só paga se quiser continuar depois dos 7 dias'), 'cadastro diz "7 dias" no subtítulo e a garantia embaixo do botão');
   await tid(p1, 'cad-senha').fill('abc'); check((await tid(p1, 'forca-senha').innerText()).includes('fraca'), 'indicador de força: "abc" = fraca');
   await tid(p1, 'cad-senha').fill('abcdef12'); check((await tid(p1, 'forca-senha').innerText()).includes('média') || (await tid(p1, 'forca-senha').innerText()).includes('forte'), 'indicador de força: 8 caracteres com letras e números sobe de nível');
   await tid(p1, 'cad-senha').fill('Abcdef12345!xyz'); check((await tid(p1, 'forca-senha').innerText()).includes('forte'), 'indicador de força: senha longa e variada = forte');
-  await tid(p1, 'cad-confirmar').fill('outra'); check(await tid(p1, 'cad-confirmar-erro').count() === 1, 'confirmação diferente mostra aviso na hora');
-  await tid(p1, 'cad-confirmar').fill('Abcdef12345!xyz'); check(await tid(p1, 'cad-confirmar-erro').count() === 0, 'confirmação igual tira o aviso');
   check(await tid(p1, 'cad-senha').getAttribute('type') === 'password', 'senha começa oculta'); await p1.locator('[data-testid="cad-senha"] ~ button').click(); check(await tid(p1, 'cad-senha').getAttribute('type') === 'text', 'olhinho mostra a senha'); await p1.locator('[data-testid="cad-senha"] ~ button').click();
-  await tid(p1, 'cad-loja').fill('Mercadinho da Maria'); await tid(p1, 'cad-ramo').selectOption('Alimentação'); check(await tid(p1, 'cad-whatsapp').count() === 0, 'o cadastro NÃO pede mais o WhatsApp');
+  await tid(p1, 'cad-loja').fill('Mercadinho da Maria'); check(await tid(p1, 'cad-whatsapp').count() === 0, 'o cadastro NÃO pede mais o WhatsApp');
   await p1.waitForTimeout(500); await p1.screenshot({ path: SAIDA + '/01-cadastro.png', fullPage: true });
   // validações que bloqueiam
   await tid(p1, 'auth-email').fill(A); await tid(p1, 'cad-nome').fill(''); await btn(p1, 'Criar conta').click(); await p1.waitForTimeout(300); check((await corpo(p1)).includes('nome completo') && servidor.uidPorEmail(A) === undefined, 'sem nome: não cria a conta e avisa');
   await tid(p1, 'cad-nome').fill('Maria Souza');
-  await tid(p1, 'cad-senha').fill('12345'); await tid(p1, 'cad-confirmar').fill('12345'); await btn(p1, 'Criar conta').click(); await p1.waitForTimeout(300); check((await corpo(p1)).includes(PT('auth.errPassLenCloud')) && servidor.uidPorEmail(A) === undefined, 'senha curta (5): não cria a conta');
-  await tid(p1, 'cad-senha').fill('1234567'); await tid(p1, 'cad-confirmar').fill('1234567'); await btn(p1, 'Criar conta').click(); await p1.waitForTimeout(300); check((await corpo(p1)).includes(PT('auth.errPassLenCloud')) && servidor.uidPorEmail(A) === undefined, 'senha com 7 caracteres: não cria a conta (mínimo agora é 8)');
+  await tid(p1, 'cad-senha').fill('12345'); await btn(p1, 'Criar conta').click(); await p1.waitForTimeout(300); check((await corpo(p1)).includes(PT('auth.errPassLenCloud')) && servidor.uidPorEmail(A) === undefined, 'senha curta (5): não cria a conta');
+  await tid(p1, 'cad-senha').fill('1234567'); await btn(p1, 'Criar conta').click(); await p1.waitForTimeout(300); check((await corpo(p1)).includes(PT('auth.errPassLenCloud')) && servidor.uidPorEmail(A) === undefined, 'senha com 7 caracteres: não cria a conta (mínimo agora é 8)');
   check(PT('auth.errPassLenCloud').includes('8 caracteres'), 'a mensagem diz 8 caracteres');
-  await tid(p1, 'cad-senha').fill(S1); await tid(p1, 'cad-confirmar').fill('senhaDiferente1'); await btn(p1, 'Criar conta').click(); await p1.waitForTimeout(300); check((await corpo(p1)).includes(PT('auth.errPassMatch')) && servidor.uidPorEmail(A) === undefined, 'senhas diferentes: não cria a conta');
+  await tid(p1, 'cad-senha').fill(S1);
   // sucesso
-  await tid(p1, 'cad-confirmar').fill(S1); await btn(p1, 'Criar conta').click(); await esperarApp(p1); const uid = servidor.uidPorEmail(A); check(!!uid, 'conta criada com todos os dados');
+  await btn(p1, 'Criar conta').click(); await esperarApp(p1); const uid = servidor.uidPorEmail(A); check(!!uid, 'conta criada com todos os dados');
   const perf = servidor.linhas('perfis', uid)[0]; const dd = (perf && perf.dados) || {};
   check(perf && perf.nome === 'Maria Souza' && perf.email === A, 'perfil na nuvem: nome e e-mail', JSON.stringify(perf));
-  check(dd.nomeLoja === 'Mercadinho da Maria' && dd.ramoAtividade === 'Alimentação' && dd.pais === 'Brasil' && !dd.whatsapp, 'perfil na nuvem: loja, ramo e país (sem WhatsApp, que não é mais pedido)', JSON.stringify(dd));
+  check(dd.nomeLoja === 'Mercadinho da Maria' && !dd.ramoAtividade && dd.pais === 'Brasil' && !dd.whatsapp, 'perfil na nuvem: loja e país (ramo e WhatsApp ficam para depois, dentro do app)', JSON.stringify(dd));
   check(!JSON.stringify(perf).includes(S1), 'a senha NÃO vai parar no perfil');
 
   // ============ 2) editar meus dados ============

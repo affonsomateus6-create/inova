@@ -22,9 +22,7 @@ const fecharModal = async (p) => { await p.locator('.inova-modal-fundo').last().
 const semRolagemLateral = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.body.scrollWidth <= window.innerWidth + 1);
 async function preencherCadastro(p, { nome = 'Maria Souza', loja = 'Mercadinho da Maria', ramo = 'Alimentação', pais = 'Brasil', zap = '11987654321', email, senha, confirma }) {
   await p.getByRole('button', { name: 'Cadastrar', exact: true }).click({ timeout: 2500 }).catch(() => {}); await tid(p, 'cad-nome').fill(nome); await tid(p, 'cad-loja').fill(loja);
-  if (ramo) await tid(p, 'cad-ramo').selectOption(ramo); 
-  await tid(p, 'auth-email').fill(email); await tid(p, 'cad-senha').fill(senha); await tid(p, 'cad-confirmar').fill(confirma === undefined ? senha : confirma);
-}
+  await tid(p, 'auth-email').fill(email); await tid(p, 'cad-senha').fill(senha); }
 
 (async () => {
   const browser = await chromium.launch(); const A = 'ana@loja.com'; const S1 = 'senhaForte123';

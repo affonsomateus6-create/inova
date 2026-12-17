@@ -13,7 +13,7 @@ const campoClicavel = (p, id) => p.evaluate((id) => { const e = document.querySe
 (async () => {
   const browser = await chromium.launch(); const ctx = await browser.newContext({ locale: 'pt-BR', viewport: { width: 390, height: 900 } }); const p = await ctx.newPage(); p.setDefaultTimeout(8000); const erros = []; p.on('pageerror', e => erros.push(e.message));
   await p.exposeFunction('__sb', (op, x) => servidor.rpc(op, x)); await p.addInitScript(require('./auxiliar_conta_salva.cjs')); await p.goto('file://' + HTML); await p.waitForTimeout(1500);
-  await tid(p, 'cad-nome').waitFor(); await tid(p, 'cad-nome').fill('Dona da Loja'); await tid(p, 'auth-email').fill('dona@loja.com'); await tid(p, 'cad-senha').fill('senhaDona1'); await tid(p, 'cad-confirmar').fill('senhaDona1'); await btn(p, 'Criar conta').click();
+  await tid(p, 'cad-nome').waitFor(); await tid(p, 'cad-nome').fill('Dona da Loja'); await tid(p, 'auth-email').fill('dona@loja.com'); await tid(p, 'cad-senha').fill('senhaDona1'); await btn(p, 'Criar conta').click();
   await p.locator('.nav-scroll').or(p.getByText('Pular por enquanto')).first().waitFor(); if (!(await p.locator('.nav-scroll').count())) { await btn(p, 'Pular por enquanto').click(); await p.waitForSelector('.nav-scroll'); }
   await p.locator('button:has([data-icon="Menu"])').click(); await tid(p, 'config-item-equipe').click(); await tid(p, 'acesso-secao').waitFor(); await tid(p, 'acesso-novo').scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
   // 1) SEM senha do dono: o botão não pode ser "morto"

@@ -31,6 +31,7 @@ import { montarPayloadPix } from './pix.js';
 import { gerarFotoProfissional, analisarProdutoImagem, reduzirParaProduto, mensagemDeErro } from './fotoProfissional.js';
 import { PainelIaImagens } from './IaImagensUI.jsx';
 import { ExemploEstilo } from './iaExemplos.jsx';
+import PrimeirosPassos, { guiaPendente } from './PrimeirosPassos.jsx';
 import { ESTILOS_FP } from './fotoProfissionalLogica.js';
 import { I18N_IA_IMAGENS } from './i18nIaImagens.js';
 import { I18N_PERSONALIZAR_LOJA } from './i18nPersonalizarLoja.js';
@@ -613,6 +614,9 @@ function NovixAppInner() {
   const operacoesFeitas = useRef(new Set());              // trava de duplo clique: cada operação (entrada/venda) só roda uma vez
   const [etiquetasParaImprimir, setEtiquetasParaImprimir] = useState(null);
   const [saleModal, setSaleModal] = useState(false);
+  const chaveGuia = 'inova-guia-oculto:' + String((account && account.email) || '');
+  const [guiaOcultoSessao, setGuiaOculto] = useState(false);
+  const guiaOculto = guiaOcultoSessao || (() => { try { return localStorage.getItem(chaveGuia) === '1'; } catch (e) { return false; } })();
   const [vincularId, setVincularId] = useState(null);   // venda avulsa que o lojista quer ligar a um cliente
   const [paymentModal, setPaymentModal] = useState(null);
   const [investmentModal, setInvestmentModal] = useState(false);
@@ -1531,6 +1535,14 @@ function NovixAppInner() {
                 {T('Histórico de vendas e acrescentar produtos')}
               </button>
             </div>
+
+            {!ehFunc && !guiaOculto && guiaPendente({ produtos: products.length, clientes: clients.length, vendas: sales.length }) && (
+              <PrimeirosPassos T={T} nome={(account.nome || '').split(' ')[0]} produtos={products.length} clientes={clients.length} vendas={sales.length}
+                ramoAtual={account.ramoAtividade} ramos={RAMOS_CADASTRO} rotuloRamo={(r) => (RAMO_CHAVES[r] ? t(RAMO_CHAVES[r]) : r)}
+                onProduto={() => { setTab('produtos'); setProdVisao('lista'); setProductModal({}); }} onCliente={() => { setTab('clientes'); setClientModal({}); }} onVenda={() => setSaleModal(true)}
+                onRamo={(r) => { contaCtl.salvarDados({ ramoAtividade: r }); }}
+                onOcultar={() => { setGuiaOculto(true); try { localStorage.setItem(chaveGuia, '1'); } catch (e) { /* sem armazenamento: só some até recarregar */ } }} />
+            )}
 
             {!ehFunc && <CartaoLoja versao={tab} onAbrir={() => setTab('loja')} testid="inicio-cartao-loja" />}
 
@@ -13729,7 +13741,6 @@ function LoginScreen({ onSignup, onLoginEmail, onRecuperarSenha, prefillEmail, c
       const nome = form.nome.trim().replace(/\s+/g, ' ');
       if (nome.length < 2) return setError(T('Informe seu nome completo.'));
       if (form.senha.length < minSenha) return setError(t(nuvem ? 'auth.errPassLenCloud' : 'auth.errPassLen'));
-      if (form.senha !== form.confirmar) return setError(t('auth.errPassMatch'));
       setBusy(true);
       try {
         falhou(await onSignup({
@@ -13777,7 +13788,7 @@ function LoginScreen({ onSignup, onLoginEmail, onRecuperarSenha, prefillEmail, c
           <div style={{ marginBottom: 22 }}>
             <button type="button" data-testid="cad-voltar" aria-label={T('Voltar')} onClick={voltarEntrar} style={{ border: 'none', background: PURPLE_SOFT, color: PURPLE_TEXT, width: 40, height: 40, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', marginBottom: 18 }}><ArrowLeft size={20} /></button>
             <h1 style={{ fontWeight: 800, fontSize: 28, lineHeight: 1.15, margin: 0, letterSpacing: '-0.02em', textWrap: 'balance' }}>{t('auth.signupTitle')}</h1>
-            <div style={{ fontSize: 14, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 8, lineHeight: 1.45 }}>{T('Teste grátis, sem cartão. Preencha os dados abaixo para começar.')}</div>
+            <div style={{ fontSize: 14, color: 'var(--k-8a84a0-text,#8A84A0)', marginTop: 8, lineHeight: 1.45 }}>{T('Teste 7 dias grátis, sem cartão. Crie sua conta para começar.')}</div>
           </div>
         )}
         {onboardingBanner && !prefillEmail && cadastro && <div role="status" style={{ background: PURPLE_SOFT, color: PURPLE_TEXT, fontSize: 12.5, fontWeight: 600, borderRadius: 8, padding: '9px 12px', marginBottom: 14, textAlign: 'center' }}>{t('onb.signupBanner')}</div>}
@@ -13828,13 +13839,7 @@ function LoginScreen({ onSignup, onLoginEmail, onRecuperarSenha, prefillEmail, c
         {mode === 'cadastrar' && !prefillEmail && (
           <>
             <Field label={T('Nome completo')}><input data-testid="cad-nome" autoComplete="name" maxLength={80} style={inputStyle} value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} placeholder="Maria Silva" /></Field>
-            <Field label={T('Nome da loja ou empresa') + ' (' + T('Opcional').toLowerCase() + ')'}><input data-testid="cad-loja" autoComplete="organization" maxLength={60} style={inputStyle} value={form.nomeLoja} onChange={e => setForm({ ...form, nomeLoja: e.target.value })} /></Field>
-            <Field label={T('Ramo de atividade') + ' (' + T('Opcional').toLowerCase() + ')'}>
-              <select data-testid="cad-ramo" style={{ ...inputStyle, background: 'var(--k-white-bg,white)' }} value={form.ramo} onChange={e => setForm({ ...form, ramo: e.target.value })}>
-                <option value="">{T('Escolha o ramo')}</option>
-                {RAMOS_CADASTRO.map(r => <option key={r} value={r}>{t(RAMO_CHAVES[r])}</option>)}
-              </select>
-            </Field>
+            <Field label={T('Nome da loja')}><input data-testid="cad-loja" autoComplete="organization" maxLength={60} style={inputStyle} value={form.nomeLoja} onChange={e => setForm({ ...form, nomeLoja: e.target.value })} /></Field>
           </>
         )}
         <Field label={t('auth.email')}>
@@ -13842,11 +13847,9 @@ function LoginScreen({ onSignup, onLoginEmail, onRecuperarSenha, prefillEmail, c
         </Field>
         {mode === 'cadastrar' && !prefillEmail && (
           <>
-            <CampoSenha valor={form.senha} onChange={v => setForm({ ...form, senha: v })} rotulo={t('auth.password')} placeholder="••••••••" testid="cad-senha" autoCompleto="new-password" />
+            <CampoSenha valor={form.senha} onChange={v => setForm({ ...form, senha: v })} rotulo={t('auth.password')} placeholder="••••••••" testid="cad-senha" autoCompleto="new-password" onEnter={submit} />
             <ForcaSenha senha={form.senha} />
             {!form.senha && <div data-testid="cad-dica-senha" style={{ fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)', margin: '-6px 0 12px' }}>{T('Use pelo menos {0} caracteres.', [nuvem ? 8 : 4])}</div>}
-            <CampoSenha valor={form.confirmar} onChange={v => setForm({ ...form, confirmar: v })} rotulo={T('Repita a senha')} placeholder="••••••••" testid="cad-confirmar" autoCompleto="new-password" onEnter={submit} />
-            {form.confirmar && form.senha !== form.confirmar && <div data-testid="cad-confirmar-erro" role="alert" style={{ fontSize: 12, color: 'var(--k-b0472d-text,#B0472D)', fontWeight: 600, margin: '-6px 0 12px' }}>{T('As senhas não conferem.')}</div>}
           </>
         )}
         {!(nuvem && mode === 'recuperar') && !(mode === 'cadastrar' && !prefillEmail) && (
@@ -13874,6 +13877,7 @@ function LoginScreen({ onSignup, onLoginEmail, onRecuperarSenha, prefillEmail, c
             <button onClick={submit} disabled={busy} aria-busy={busy} style={{ ...btnPrimary, width: '100%', marginBottom: cadastro ? 0 : prefillEmail ? 10 : 16, opacity: busy ? 0.7 : 1, cursor: busy ? 'wait' : 'pointer', ...(cadastro ? { padding: '16px 20px', borderRadius: 14, textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 14.5 } : {}) }}>
               {busy ? t('auth.btnWorking') : mode === 'recuperar' ? t(nuvem ? 'auth.btnSendReset' : 'auth.btnReset') : mode === 'entrar' || prefillEmail ? t('auth.btnLogin') : t('auth.btnSignup')}
             </button>
+            {cadastro && <div data-testid="cad-garantia" style={{ textAlign: 'center', fontSize: 12, lineHeight: 1.4, color: 'var(--k-6b6580-text,#6B6580)', marginTop: 8 }}>{T('Sem cartão. Você só paga se quiser continuar depois dos 7 dias.')}</div>}
           </div>
         </div>
 

@@ -92,6 +92,12 @@ export default function AuthHost() {
         if (user) {
           // TESTE GRÁTIS / ASSINATURA: antes de baixar qualquer dado, o banco diz se a conta pode usar o app.
           acesso = await obterAcesso(user.uid);
+          // Cadastro novo: a tela de cadastro promete "7 dias grátis, sem cartão", então o teste começa sozinho (sem mais um passo para o lojista que veio de um anúncio).
+          // Se o banco não deixar (e-mail descartável, teste já usado…), cai na tela de escolha como antes.
+          if (!acesso.liberado && acesso.estado === "sem_teste" && acesso.testeDisponivel !== false) {
+            const i0 = pegarIntencao(user);
+            if (i0 && i0.tipo === "cadastro") { try { const a2 = await iniciarTeste(user.uid); if (a2 && a2.liberado) acesso = a2; } catch (e) { /* segue para a tela de escolha */ } }
+          }
           enviarBoasVindas(user.uid);                                       // e-mail de boas-vindas (Resend): só conta nova, uma vez, e sem esperar nem atrapalhar a entrada
           if (!acesso.liberado) {
             if (!vivo || atual.current.chave !== chave) return;

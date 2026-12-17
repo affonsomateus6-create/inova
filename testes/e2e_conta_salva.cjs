@@ -21,7 +21,7 @@ async function aparelho(browser, { semStorageLimpo = false, ctxExistente = null,
   return { ctx, page, cdp, authId };
 }
 async function cadastrar(p, email, senha, nome = 'Maria Aparecida') {
-  await p.getByText('Crie sua conta agora').waitFor(); await p.getByTestId('cad-nome').fill(nome); await p.getByTestId('cad-loja').fill('Loja Roxa'); await p.getByTestId('auth-email').fill(email); await p.getByTestId('cad-senha').fill(senha); await p.getByTestId('cad-confirmar').fill(senha); await btn(p, 'Criar conta').click();
+  await p.getByText('Crie sua conta agora').waitFor(); await p.getByTestId('cad-nome').fill(nome); await p.getByTestId('cad-loja').fill('Loja Roxa'); await p.getByTestId('auth-email').fill(email); await p.getByTestId('cad-senha').fill(senha); await btn(p, 'Criar conta').click();
 }
 async function responderPerguntas(p) {
   await p.getByText('Pular por enquanto').waitFor();

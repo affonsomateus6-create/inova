@@ -13,8 +13,7 @@ const servidor = criarServidor(); const tid = (p, id) => p.getByTestId(id); cons
   await p.getByText('Entrar no INOVA').or(p.getByText('Crie sua conta agora')).first().waitFor();
   await p.getByRole('button', { name: 'Cadastrar', exact: true }).click({ timeout: 2500 }).catch(() => {});
 
-  await tid(p, 'cad-nome').fill('Teste CSP'); await tid(p, 'cad-loja').fill('Loja CSP'); await tid(p, 'cad-ramo').selectOption('Alimentação'); await tid(p, 'auth-email').fill('csp@loja.com'); await tid(p, 'cad-senha').fill('senhaCSP1234'); await tid(p, 'cad-confirmar').fill('senhaCSP1234');
-  await btn(p, 'Criar conta').click(); await p.locator('.nav-scroll').or(p.getByText('Pular por enquanto')).first().waitFor({ timeout: 9000 });
+  await tid(p, 'cad-nome').fill('Teste CSP'); await tid(p, 'cad-loja').fill('Loja CSP'); await tid(p, 'auth-email').fill('csp@loja.com'); await tid(p, 'cad-senha').fill('senhaCSP1234');   await btn(p, 'Criar conta').click(); await p.locator('.nav-scroll').or(p.getByText('Pular por enquanto')).first().waitFor({ timeout: 9000 });
   if (!(await p.locator('.nav-scroll').count())) { await btn(p, 'Pular por enquanto').click(); await p.locator('.nav-scroll').waitFor({ timeout: 9000 }); }
   const aba = async (nome) => { await p.locator('.nav-scroll button', { hasText: nome }).first().click(); await p.waitForTimeout(500); };
 

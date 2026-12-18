@@ -77,6 +77,17 @@ async function esperarApp(p) { await p.locator('.nav-scroll').or(p.getByText('Pu
   await p.reload(); await esperarApp(p); await p.waitForTimeout(800);
   const comCadeado = await p.locator('[data-testid="cadeado-plano"]').count();
   check(comCadeado > 0, `controle: no plano Inicial (assinante) aparecem ${comCadeado} cadeados no menu — o teste grátis NÃO tem esses cadeados`, String(comCadeado));
+  // ---------- 6) A LOJA ONLINE SÓ A PARTIR DO MÉDIO (R$ 89) ----------
+  const lojaTrancada = async () => (await p.locator('[data-nav-id="loja"]').first().locator('[data-testid="cadeado-plano"]').count()) + (await p.locator('[data-nav-id="loja"] [data-testid="cadeado-plano"]').count());
+  check((await lojaTrancada()) > 0, 'plano Inicial (R$ 47): a Loja online aparece com cadeado');
+  await nav(p, 'loja'); await p.waitForTimeout(500);
+  check((await tid(p, 'recurso-upgrade').count()) === 1 && (await corpo(p)).includes('Médio'), 'Inicial: abrir a Loja mostra o convite para o plano Médio (não a loja)');
+  for (const [plano, nome] of [['medio', 'Médio (R$ 89)'], ['avancado', 'Avançado (R$ 137)']]) {
+    pl.plano = plano; await p.reload(); await esperarApp(p); await p.waitForTimeout(600);
+    check((await lojaTrancada()) === 0, 'plano ' + nome + ': a Loja online abre sem cadeado');
+    await nav(p, 'loja'); await p.waitForTimeout(500);
+    check((await tid(p, 'recurso-upgrade').count()) === 0, plano + ': a tela da Loja abre (sem pedir upgrade)');
+  }
   const erros = [...p.__erros, ...p2.__erros]; check(erros.length === 0, 'nenhum erro de JavaScript', erros.join(' | '));
   await browser.close(); console.log(`\n${ok} OK, ${falhas} falharam`); process.exit(falhas ? 1 : 0);
 })().catch((e) => { console.error('ERRO', e); process.exit(1); });

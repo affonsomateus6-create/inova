@@ -1544,7 +1544,7 @@ function NovixAppInner() {
                 onOcultar={() => { setGuiaOculto(true); try { localStorage.setItem(chaveGuia, '1'); } catch (e) { /* sem armazenamento: só some até recarregar */ } }} />
             )}
 
-            {!ehFunc && <CartaoLoja versao={tab} onAbrir={() => setTab('loja')} testid="inicio-cartao-loja" />}
+            {!ehFunc && podeUsar('loja') && <CartaoLoja versao={tab} onAbrir={() => setTab('loja')} testid="inicio-cartao-loja" />}
 
             <div style={{ display: 'grid', gridTemplateColumns: desktop ? '1.3fr 1fr' : '1fr', gap: 16, marginBottom: 20, alignItems: 'start' }}>
               <FaturamentoMes sales={sales} clients={clients} products={products} ocultar={ocultarValores} ehFunc={ehFunc} valoresOcultos={!!valoresOcultos} onAlternarOcultar={() => setValoresOcultos(v => !v)} />
@@ -1729,7 +1729,7 @@ function NovixAppInner() {
             {prodVisao === 'vendas' && <HistoricoVendasView sales={sales} products={products} clients={clients} onAcrescentar={acrescentarVenda} />}
             {prodVisao === 'giro' && <GiroView sales={sales} products={products} onAbrirProduto={(p) => setProductModal(p)} />}
             {prodVisao === 'lista' && <>
-            {!ehFunc && <CartaoLoja versao={tab} onAbrir={() => setTab('loja')} testid="produtos-cartao-loja" />}
+            {!ehFunc && podeUsar('loja') && <CartaoLoja versao={tab} onAbrir={() => setTab('loja')} testid="produtos-cartao-loja" />}
             <button type="button" data-testid="produtos-atalho-loja" onClick={() => setTab('loja')} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', border: '1px solid var(--k-f0eefa-line,#F0EEFA)', background: 'var(--k-white-bg,white)', borderRadius: 14, padding: '12px 14px', marginBottom: 14, cursor: 'pointer', fontFamily: 'inherit', color: 'inherit' }}>
               <Store size={20} color={PURPLE} /><span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontWeight: 800, fontSize: 14 }}>{T('Sua loja online')}</span><span style={{ display: 'block', fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{T('Todo produto cadastrado já aparece na loja. Veja os pedidos e as configurações.')}</span></span><ChevronRight size={18} />
             </button>
@@ -2496,7 +2496,7 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
         <input type="checkbox" data-testid="produto-loja-mostrar" checked={!form.lojaOculto} onChange={e => setForm({ ...form, lojaOculto: !e.target.checked })} style={{ width: 20, height: 20, accentColor: PURPLE }} />
         <span>{T('Mostrar na loja online')}<span style={{ display: 'block', fontWeight: 500, fontSize: 12, color: 'var(--k-8a84a0-text,#8A84A0)' }}>{T('Aparece no link da sua loja, se ela estiver aberta.')}</span></span>
       </label>
-      {data && data.id && <AcoesProdutoLoja produto={{ ...form, id: data.id }} />}
+      {data && data.id && recursoLiberado('loja') && <AcoesProdutoLoja produto={{ ...form, id: data.id }} />}
       <Field label={T('Localização')}>
         <input data-testid="produto-localizacao" list="inova-locais" maxLength={60} style={inputStyle} value={form.localizacao || ''} onChange={e => setForm({ ...form, localizacao: e.target.value })} placeholder={T('Ex.: Corredor 2, prateleira B, depósito')} />
         <datalist id="inova-locais">{PCAMPOS.sugestoes(products, 'localizacao').map(v => <option key={v} value={v} />)}</datalist>

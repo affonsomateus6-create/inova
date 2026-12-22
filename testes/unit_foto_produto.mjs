@@ -1,5 +1,5 @@
 // "Foto profissional" (IA) — validação do pedido e montagem do que vai ao modelo. Sem rede: o modelo e o banco não participam.
-import { validarImagem, validarPedido, montarPrompt, montarCorpoModelo, extrairImagem, limiteDoPlano, LIMITE_DIARIO, TAMANHO_MAX_BYTES, MODELO_PADRAO, ESTILOS } from '../supabase/functions/foto-produto/logica.mjs';
+import { validarImagem, validarPedido, montarPrompt, montarCorpoModelo, extrairImagem, limiteDoPlano, LIMITE_DIARIO, TAMANHO_MAX_BYTES, MODELO_PADRAO, ESTILOS, creditosDoAcesso, CREDITOS_POR_PLANO } from '../supabase/functions/foto-produto/logica.mjs';
 
 let ok = 0, falhas = 0; const check = (c, n) => { if (c) { ok++; console.log('OK    ' + n); } else { falhas++; console.log('FALHOU ' + n); } };
 const b64 = (bytes) => Buffer.from(bytes).toString('base64');
@@ -53,6 +53,9 @@ check(extrairImagem({ candidates: [{ content: { parts: [{ inlineData: { mimeType
 
 // 6) limites por plano
 check(limiteDoPlano('avancado') === 40 && limiteDoPlano('medio') === 15 && limiteDoPlano('inicial') === 5, 'limite diário: Inicial 5, Médio 15, Avançado 40');
+check(creditosDoAcesso({ estado: 'assinante', plano: 'inicial', limitar_inicial: true }) === 1 && creditosDoAcesso({ estado: 'assinante', plano: 'medio', limitar_inicial: true }) === 5 && creditosDoAcesso({ estado: 'assinante', plano: 'avancado', limitar_inicial: true }) === null, 'créditos da IA: Inicial 1, Médio 5, Avançado sem total');
+check(creditosDoAcesso({ estado: 'teste' }) === 1 && creditosDoAcesso(null) === 1 && creditosDoAcesso({ estado: 'expirado' }) === 1, 'créditos da IA: teste grátis (e qualquer estado sem assinatura) = 1');
+check(creditosDoAcesso({ estado: 'assinante', plano: 'desconhecido', limitar_inicial: true }) === null && creditosDoAcesso({ estado: 'assinante', plano: 'inicial', limitar_inicial: false }) === null && creditosDoAcesso({ estado: 'assinante', plano: '__proto__' }) === null, 'créditos da IA: plano desconhecido ou limitação desligada pelo admin = sem total');
 check(limiteDoPlano(null) === 5 && limiteDoPlano('hacker') === 5 && limiteDoPlano('__proto__') === 5 && limiteDoPlano('constructor') === 5, 'plano desconhecido/nulo/estranho cai no menor limite');
 check(Object.values(LIMITE_DIARIO).every((n) => Number.isInteger(n) && n > 0) && /^[a-z0-9.-]+$/.test(MODELO_PADRAO), 'limites e nome do modelo são válidos');
 

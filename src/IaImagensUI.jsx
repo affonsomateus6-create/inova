@@ -22,7 +22,7 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.ia-gerando-caixa::after,.ia-orbita,.ia-pulso{animation:none!important}}
 `;
 
-export function PainelIaImagens({ t, ctx, produto, fonte, galeria = [], servico, comprimir, onFonte, onUsar, onGuardar, onFechar, restanteInicial = null }) {
+export function PainelIaImagens({ t, ctx, produto, fonte, galeria = [], servico, comprimir, onFonte, onUsar, onGuardar, onFechar, onPedirPlano, restanteInicial = null }) {
   const { PURPLE, PURPLE_TEXT, btnPrimary, btnGhost } = ctx;
   const chip = (ativo) => ({ border: 'none', borderRadius: 999, padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', background: ativo ? PURPLE : 'var(--k-white-bg,#fff)', color: ativo ? 'white' : 'var(--k-6b6580-text,#6B6580)', boxShadow: ativo ? 'none' : `inset 0 0 0 1px ${LINHA}`, flex: '0 0 auto', fontFamily: 'inherit' });
   const rotulo = { fontSize: 11.5, fontWeight: 800, color: MUDO, textTransform: 'uppercase', letterSpacing: '.04em', margin: '12px 0 6px' };
@@ -37,8 +37,17 @@ export function PainelIaImagens({ t, ctx, produto, fonte, galeria = [], servico,
   const tipoManual = useRef(false); const tocou = useRef(false);   // tocou = a pessoa já mexeu nas opções: a leitura da foto não pode desfazer isso
   const [fase, setFase] = useState('idle'); const [erro, setErro] = useState('');
   const [versoes, setVersoes] = useState([]); const [sel, setSel] = useState(-1); const [vista, setVista] = useState('depois'); const [corte, setCorte] = useState(50); const [segurando, setSegurando] = useState(false); const [gostou, setGostou] = useState({});
-  const [restantes, setRestantes] = useState(restanteInicial); const [msgI, setMsgI] = useState(0); const [aviso, setAviso] = useState('');
+  const [restantes, setRestantes] = useState(restanteInicial); const [totalCred, setTotalCred] = useState(null); const [saldoLido, setSaldoLido] = useState(false); const [msgI, setMsgI] = useState(0); const [aviso, setAviso] = useState('');
   const idGer = useRef(0); const topo = useRef(null); const variacao = useRef(0);
+
+  // ---- saldo de créditos (consulta ao abrir; não gasta nada) ----
+  useEffect(() => {
+    if (!servico.creditos) return undefined; let vivo = true;
+    Promise.resolve(servico.creditos()).then((r) => { if (!vivo) return; if (r && r.ok) { setTotalCred(r.total); setRestantes(r.restantes); } setSaldoLido(true); }, () => {});
+    return () => { vivo = false; };
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const semCreditos = totalCred !== null && restantes !== null && restantes !== undefined && restantes <= 0;
+  const temTotal = totalCred !== null;
 
   // ---- identifica o produto na foto (uma vez por foto; falhou => fica o palpite pelo nome) ----
   useEffect(() => {
@@ -82,10 +91,10 @@ export function PainelIaImagens({ t, ctx, produto, fonte, galeria = [], servico,
     const r = await servico.gerar(doZero ? null : fonte, { estilo, variacao: variacao.current, opcoes });
     if (meu !== idGer.current) return;   // cancelou ou fechou: descarta
     if (r.ok) {
-      setRestantes(r.restantes);
+      setRestantes(r.restantes); if (r.total !== undefined) setTotalCred(r.total);
       setVersoes((v) => { const novo = [...v, { img: r.imagem, rotulo: F.resumoOpcoesIA(opcoes, estilo), proporcao: opcoes.finalidade === 'redes' ? '4 / 5' : '1 / 1' }].slice(-6); setSel(novo.length - 1); return novo; });
       setVista('depois'); setFase('pronto');
-    } else { setErro(F.mensagemDeErro(r.erro, { limite: r.limite })); setFase('erro'); }
+    } else { if (r.erro === 'sem_creditos') { setRestantes(0); if (typeof r.total === 'number') setTotalCred(r.total); } setErro(F.mensagemDeErro(r.erro, { limite: r.limite })); setFase('erro'); }
   }
   const cancelar = () => { idGer.current++; setFase(versoes.length ? 'pronto' : 'idle'); setAviso(t('Geração cancelada.')); };
   const atual = sel >= 0 ? versoes[sel] : null;
@@ -105,7 +114,9 @@ export function PainelIaImagens({ t, ctx, produto, fonte, galeria = [], servico,
     <div data-testid="produto-fp-painel" ref={topo} style={{ marginTop: 10, borderRadius: 14, padding: 12, background: FUNDO, border: `1px solid ${LINHA}` }}>
       <style>{CSS}</style>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <div style={{ fontWeight: 800, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}><Sparkles size={15} color={PURPLE_TEXT} />{t('IA de Imagens')}</div>
+        <div style={{ fontWeight: 800, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}><Sparkles size={15} color={PURPLE_TEXT} />{t('IA de Imagens')}
+          {temTotal && restantes !== null && restantes !== undefined && <span data-testid="produto-fp-creditos" style={{ marginLeft: 4, fontSize: 11.5, fontWeight: 800, padding: '2px 9px', borderRadius: 99, background: semCreditos ? 'rgba(176,71,45,.12)' : 'rgba(124,58,237,.12)', color: semCreditos ? ERRO : PURPLE_TEXT, whiteSpace: 'nowrap' }}>✦ {restantes}</span>}
+        </div>
         <button type="button" data-testid="produto-fp-fechar" aria-label={t('Fechar')} onClick={() => { idGer.current++; onFechar(); }} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4, color: MUDO }}><X size={16} /></button>
       </div>
       <div style={{ fontSize: 12, lineHeight: 1.45, color: MUDO, marginTop: 4 }}>{t('A inteligência artificial transforma a foto do seu produto em uma imagem profissional, sem estúdio e sem fotógrafo. A foto original continua guardada.')}</div>
@@ -212,7 +223,14 @@ export function PainelIaImagens({ t, ctx, produto, fonte, galeria = [], servico,
       {textoRuim && <div data-testid="produto-fp-texto-erro" role="alert" style={{ marginTop: 6, fontSize: 12, fontWeight: 600, color: ERRO, lineHeight: 1.4 }}>{t(F.mensagemDeErro('texto_invalido'))}</div>}
 
       {/* ---------- 5. criar / gerando / erro ---------- */}
-      {fase !== 'gerando' && <button type="button" data-testid="produto-fp-gerar" disabled={!podeCriar} style={{ ...btnPrimary, marginTop: 12, width: '100%', opacity: podeCriar ? 1 : 0.55, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }} onClick={() => gerar(versoes.length > 0 && fase !== 'erro')}><Sparkles size={16} />{fase === 'erro' ? t('Tentar de novo') : versoes.length ? t('Criar outra versão') : t('Criar imagem')}</button>}
+      {fase !== 'gerando' && <button type="button" data-testid="produto-fp-gerar" disabled={!podeCriar || semCreditos} style={{ ...btnPrimary, marginTop: 12, width: '100%', opacity: podeCriar && !semCreditos ? 1 : 0.55, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }} onClick={() => gerar(versoes.length > 0 && fase !== 'erro')}><Sparkles size={16} />{fase === 'erro' ? t('Tentar de novo') : versoes.length ? t('Criar outra versão') : t('Criar imagem')}{temTotal && !semCreditos && <span data-testid="produto-fp-custo" style={{ opacity: 0.85, fontWeight: 700 }}>(1 ✦)</span>}</button>}
+      {semCreditos && fase !== 'gerando' && (
+        <div data-testid="produto-fp-sem-creditos" role="status" style={{ marginTop: 10, padding: 12, borderRadius: 12, background: 'rgba(124,58,237,.08)', border: `1px solid ${LINHA}`, textAlign: 'center' }}>
+          <div style={{ fontWeight: 800, fontSize: 13 }}>{t('Seus créditos de imagem acabaram')}</div>
+          <div style={{ fontSize: 12, color: MUDO, lineHeight: 1.45, marginTop: 3 }}>{t('O plano Avançado libera a IA de Imagens completa.')}</div>
+          {onPedirPlano && <button type="button" data-testid="produto-fp-upgrade" style={{ ...btnPrimary, marginTop: 8, width: '100%' }} onClick={onPedirPlano}>{t('Ver planos')}</button>}
+        </div>
+      )}
       {aviso && fase !== 'gerando' && !atual && <div data-testid="produto-fp-aviso" style={{ marginTop: 6, fontSize: 12, color: MUDO, textAlign: 'center' }}>{aviso}</div>}
       {fase === 'erro' && erro && <div data-testid="produto-fp-erro" role="alert" style={{ marginTop: 8, fontSize: 12, lineHeight: 1.45, fontWeight: 600, color: ERRO }}>{t(erro)}</div>}
       {fase === 'gerando' && (
@@ -280,7 +298,7 @@ export function PainelIaImagens({ t, ctx, produto, fonte, galeria = [], servico,
         </div>
       )}
 
-      <div style={{ fontSize: 11, lineHeight: 1.45, color: MUDO, marginTop: 10 }}>{t('Imagem feita por IA: confira se a cor, a estampa e os detalhes ficaram iguais ao produto real.')}{restantes !== null && restantes !== undefined && <> {t('Você ainda pode gerar {0} foto(s) hoje.', [restantes])}</>}</div>
+      <div style={{ fontSize: 11, lineHeight: 1.45, color: MUDO, marginTop: 10 }}>{t('Imagem feita por IA: confira se a cor, a estampa e os detalhes ficaram iguais ao produto real.')}{restantes !== null && restantes !== undefined && (temTotal ? <> {t('Você ainda tem {0} de {1} créditos de imagem.', [restantes, totalCred])}</> : <> {t('Você ainda pode gerar {0} foto(s) hoje.', [restantes])}</>)}</div>
     </div>
   );
 }

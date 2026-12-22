@@ -33,6 +33,7 @@ const anonCriar = (id, qtd) => servidor.rpc('rpc', { token: null, nome: 'loja_cr
 const tokenDe = (uid) => { const e = [...servidor.S.sessoes].find(([, u]) => u === uid); return e ? e[0] : null; };
 const irPedidos = async (pg) => { if (!(await tid(pg, 'pedidos-atualizar').count())) await pg.getByRole('button', { name: /^Pedidos da loja/ }).click(); await tid(pg, 'pedidos-atualizar').click(); };
 const CHAVE = 'chave-valida-producao-0000001'; const CPF = '529.982.247-25';
+const abrirOnline = async (p) => { const a = p.locator('[data-testid="loja-online-abrir"]'); if ((await a.getAttribute('aria-expanded')) !== 'true') await a.click(); };
 (async () => {
   const browser = await chromium.launch();
   const d1 = await aparelho(browser); const p = d1.page; await irParaEntrar(p); await cadastrar(p, 'dono@teste.com', 'senhaA123'); await esperarApp(p);
@@ -51,15 +52,15 @@ const CHAVE = 'chave-valida-producao-0000001'; const CPF = '529.982.247-25';
   await tid(p, 'loja-online-card').waitFor(); check((await tid(p, 'loja-online-form').count()) === 1 && (await tid(p, 'loja-online-conectado').count()) === 0, 'card "Pagamento online" pede a chave do Asaas');
   check((await tid(p, 'loja-online-chave').getAttribute('type')) === 'password', 'o campo da chave é mascarado (password)');
   { const pub0 = (await servidor.rpc('rpc', { token: null, nome: 'loja_publica', args: { p_slug: 'mercadinho-ze' } })).data; check(!pub0.loja.pagamentos.some((x) => /online/.test(x)), 'catálogo público não oferece pagamento online antes da conexão'); }
-  await tid(p, 'loja-online-chave').fill('chave-errada-123456789012345'); await tid(p, 'loja-online-conectar').click(); await tid(p, 'loja-online-erro').waitFor();
+  await abrirOnline(p); await tid(p, 'loja-online-chave').fill('chave-errada-123456789012345'); await tid(p, 'loja-online-conectar').click(); await tid(p, 'loja-online-erro').waitFor();
   check(/não aceitou essa chave/.test(await tid(p, 'loja-online-erro').innerText()) && L.conexoes.size === 0, 'chave errada: mensagem clara e nada é guardado');
-  await tid(p, 'loja-online-chave').fill(CHAVE); await tid(p, 'loja-online-conectar').click(); await tid(p, 'loja-online-conectado').waitFor();
+  await abrirOnline(p); await abrirOnline(p); await tid(p, 'loja-online-chave').fill(CHAVE); await tid(p, 'loja-online-conectar').click(); await tid(p, 'loja-online-conectado').waitFor({ state: 'attached' });
   const cx = L.conexoes.get(uidDono); const sim = L.asaas;
   check(!!cx && cx.ambiente === 'producao' && !!cx.webhook_id && cx.chave === CHAVE, 'conectado: a chave fica no servidor (cofre) e o webhook é criado no Asaas');
   { const wh = [...sim.S.webhooks.values()][0]; check(!!wh && wh.url.endsWith('/functions/v1/loja-asaas/webhook') && wh.authToken === cx.token && wh.authToken.length >= 32 && wh.events.includes('PAYMENT_CONFIRMED') && wh.events.includes('PAYMENT_REFUNDED'), 'webhook registrado com URL da função, token secreto e eventos de confirmação/estorno'); }
   check(!JSON.stringify(await p.evaluate(() => ({ ...localStorage }))).includes(CHAVE) && !(await corpo(p)).includes(CHAVE) && (await tid(p, 'loja-online-conectado').count()) === 1, 'a chave não fica no navegador nem na tela depois de enviada');
   check(!JSON.stringify(servidor.linhas('configuracoes', uidDono)).includes(CHAVE) && !JSON.stringify(L.lojas).includes(CHAVE), 'a chave não vai para as tabelas que o app lê');
-  await p.reload(); await esperarApp(p); await nav(p, 'loja'); await btn(p, 'Minha loja').click(); await tid(p, 'loja-online-conectado').waitFor(); check(true, 'depois de recarregar o app continua "Conectado"');
+  await p.reload(); await esperarApp(p); await nav(p, 'loja'); await btn(p, 'Minha loja').click(); await tid(p, 'loja-online-conectado').waitFor({ state: 'attached' }); check(true, 'depois de recarregar o app continua "Conectado"');
   await tid(p, 'loja-editar').click(); await tid(p, 'loja-cfg-pag-pix_online').check(); await tid(p, 'loja-cfg-pag-cartao_online').check(); await tid(p, 'loja-cfg-salvar').click(); await tid(p, 'loja-link-card').waitFor();
   check(lojaDb().pagamentos.includes('pix_online') && lojaDb().pagamentos.includes('cartao_online'), 'dono ativa Pix online e cartão online na loja');
 
@@ -172,7 +173,7 @@ const CHAVE = 'chave-valida-producao-0000001'; const CPF = '529.982.247-25';
   { const r = await servidor.rpc('functions', { token: null, nome: 'loja-asaas', body: { acao: 'cobrar', pedido_id: '00000000-0000-0000-0000-000000000000', documento: CPF } }); check(r.data && r.data.ok === false, 'pedido inexistente: recusado'); }
 
   // ---- desconectar ----
-  await btn(p, 'Minha loja').click(); await tid(p, 'loja-online-desconectar').click(); await btn(p, 'Desconectar').last().click(); await tid(p, 'loja-online-form').waitFor();
+  await btn(p, 'Minha loja').click(); await abrirOnline(p); await tid(p, 'loja-online-desconectar').click(); await btn(p, 'Desconectar').last().click(); await tid(p, 'loja-online-form').waitFor();
   check(L.conexoes.size === 0 && !lojaDb().pagamentos.some((x) => /online/.test(x)) && [...sim.S.webhooks.values()].length === 0, 'desconectar: a chave sai do servidor, o webhook é removido e Pix/cartão online saem da loja');
   { const pub = (await servidor.rpc('rpc', { token: null, nome: 'loja_publica', args: { p_slug: 'mercadinho-ze' } })).data; check(!pub.loja.pagamentos.some((x) => /online/.test(x)), 'catálogo público volta a mostrar só pagamento na loja'); }
 

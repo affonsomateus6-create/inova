@@ -7,6 +7,20 @@ export const MODELO_PADRAO = 'gemini-3.1-flash-image';          // pode ser troc
 export const LIMITE_DIARIO = { inicial: 5, medio: 15, avancado: 40 };   // fotos por 24 h; plano desconhecido/teste = Inicial
 export const TAMANHO_MAX_BYTES = 1_500_000;                      // imagem de entrada (o app já manda ~720 px, bem menor que isso)
 
+// CRÉDITOS da IA de Imagens: total de imagens por conta (vida toda do plano). null = sem total (só o teto diário acima vale).
+export const CREDITOS_POR_PLANO = { inicial: 1, medio: 5, avancado: null };
+export const CREDITOS_TESTE = 1;   // teste grátis = 1 crédito, igual ao Inicial
+// acesso = resposta de inova_meu_acesso() { estado, plano, limitar_inicial }. Assinante de plano desconhecido, ou com a limitação de planos desligada
+// pelo administrador, é tratado como Avançado (sem total). Teste grátis (ou qualquer outro estado) = 1 crédito.
+export const creditosDoAcesso = (acesso) => {
+  if (!acesso || typeof acesso !== 'object') return CREDITOS_TESTE;
+  if (acesso.estado === 'assinante') {
+    if (acesso.limitar_inicial === false) return null;
+    const k = String(acesso.plano || '').toLowerCase();
+    return Object.prototype.hasOwnProperty.call(CREDITOS_POR_PLANO, k) ? CREDITOS_POR_PLANO[k] : null;
+  }
+  return CREDITOS_TESTE;
+};
 export const limiteDoPlano = (plano) => { const k = String(plano || '').toLowerCase(); return Object.prototype.hasOwnProperty.call(LIMITE_DIARIO, k) ? LIMITE_DIARIO[k] : LIMITE_DIARIO.inicial; };
 
 const MIME_OK = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
@@ -43,17 +57,28 @@ export const ESTILOS = {
   flat: ' The product is a garment: show it as a flat lay seen from directly above, neatly arranged and smoothed with no wrinkles, centered, on a clean white (#FFFFFF) surface with soft even light and a very light shadow.',
   modelo_fem: ' The product is clothing: show it worn by an adult female fashion model, full body, standing naturally, in a bright minimal studio with a light neutral background and soft light, like an online fashion store photo. The garment must look exactly like the product in the photo (same color, print, cut and details). Natural, realistic proportions.',
   modelo_masc: ' The product is clothing: show it worn by an adult male fashion model, full body, standing naturally, in a bright minimal studio with a light neutral background and soft light, like an online fashion store photo. The garment must look exactly like the product in the photo (same color, print, cut and details). Natural, realistic proportions.',
+  modelo_pes: ' The product is footwear: show it worn on the feet of an adult model, shot from the knees down, standing naturally on a clean light floor, simple neutral studio background, soft even light, e-commerce look. Only the legs and feet are visible. The shoes must look exactly like the product in the photo.',
+  dobrada: ' The product is a garment: show it neatly folded, seen slightly from the front on a clean white (#FFFFFF) surface, crisp edges, no wrinkles, soft even light, tidy store-shelf look. Keep color, print and details exactly as in the photo.',
   // ----- Beleza e cosméticos -----
   marmore: ' Show only that product, centered, standing on a white marble surface with delicate gray veins, bright soft light, clean elegant beauty-brand look, soft natural shadow.',
   textura: ' Show only that product, centered, with a small elegant smear or swatch of its own texture/color (for example cream, foundation or lipstick) on a clean light surface next to it, macro detail, soft beauty lighting.',
+  spa: ' Show only that product, centered, in a calm natural spa scene: smooth stones, a few green leaves and soft water-like highlights around it, bright diffused daylight, clean skincare-brand look, soft natural shadow.',
+  luz_dramatica: ' Show only that product, centered, in a dark moody luxury shot: deep dark background, a single dramatic side light that traces its edges and glass or metal highlights, subtle reflections on a dark surface, premium perfume-ad look.',
   // ----- Joias e acessórios -----
   veludo: ' Show only that jewelry or accessory, centered, resting on deep black velvet, with soft focused spotlight that makes the metal and stones sparkle, luxury jewelry-store look.',
   no_corpo: ' Show that jewelry or accessory being worn naturally by an adult model on the right part of the body (necklace on the neck, earring on the ear, ring on the finger, watch or bracelet on the wrist), close-up, soft natural light, shallow depth of field. The piece must look exactly like the product in the photo.',
+  relogio_pulso: ' Show that watch or bracelet being worn on the wrist of an adult model: close-up of the wrist and hand resting naturally, natural skin, soft window light, shallow depth of field, premium catalog look. The watch or bracelet must look exactly like the one in the photo.',
+  tornozeleira: ' Show that anklet worn on the ankle of an adult model: close-up of the ankle and foot resting on a light surface, natural skin and soft warm light, shallow depth of field. The anklet must look exactly like the one in the photo.',
+  brinco_orelha: ' Show that earring worn on the ear of an adult model: close-up side view cropped at the ear and jaw (no full face), hair gently pulled back, soft flattering light, shallow depth of field. The earring must look exactly like the one in the photo.',
+  anel_dedo: ' Show that ring worn on the finger of an adult model: close-up of an elegant, relaxed hand on a soft neutral background, natural skin, soft light, shallow depth of field. The ring must look exactly like the one in the photo.',
+  colar_pessoa: ' Show that necklace worn by an adult model: close-up of the neck and collarbone area, cropped below the eyes (no full face), plain neutral top, soft flattering light, shallow depth of field. The necklace must look exactly like the one in the photo.',
   // ----- Alimentos e bebidas -----
   rustico: ' Show only that food or drink, centered, on a rustic dark wooden table with a few discreet ingredients or props, warm natural light, appetizing restaurant-menu look. The food must look exactly like the real product, not idealized into a different dish.',
   lanchonete: ' Show only that food or drink on a clean casual snack-bar counter, served the way it is sold (plate, tray or paper), warm bright light, appetizing, realistic, softly blurred background.',
   packshot: ' Show only that product, centered, as a commercial packshot: cold look with fine water condensation droplets on it, clean gradient background in a color that matches the product, bright crisp light, advertising quality.',
   splash: ' Show only that food or drink, centered, in a dynamic advertising shot with its main ingredients flying around it in mid-air, dark moody background, dramatic light, appetizing. The main product must look exactly like the real one.',
+  tigela: ' Show only that food served in an appetizing bowl or plate, centered, seen slightly from above on a table with a few discreet props, warm natural light, restaurant-menu look. The food must look exactly like the real product.',
+  fresco: ' Show only that food or drink in a bright, fresh and healthy setting: natural light, light wooden board or table, a few fresh ingredients around it, clean green tones, appetizing and realistic. The main product must look exactly like the photo.',
 };
 export const ESTILO_PADRAO = 'branco';
 export const temEstilo = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(ESTILOS, id);
@@ -149,7 +174,8 @@ export function limparOpcoes(o) {
 // (O campo antigo "modo" roupa/objeto ainda vale: roupa => cabide, objeto => branco.)
 export function validarPedido(p) {
   if (!p || typeof p !== 'object') return { ok: false, erro: 'pedido' };
-  const acao = p.acao === 'analisar' ? 'analisar' : 'gerar';
+  const acao = p.acao === 'analisar' ? 'analisar' : p.acao === 'creditos' ? 'creditos' : 'gerar';
+  if (acao === 'creditos') return { ok: true, acao, imagem: null, estilo: ESTILO_PADRAO, variacao: 0, opcoes: limparOpcoes(null) };   // só consulta o saldo
   const opcoes = limparOpcoes(p.opcoes);
   if (opcoes.texto && textoProibido(opcoes.texto)) return { ok: false, erro: 'texto_invalido' };
   if (opcoes.nome && textoProibido(opcoes.nome)) return { ok: false, erro: 'texto_invalido' };

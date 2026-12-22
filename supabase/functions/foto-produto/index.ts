@@ -4,7 +4,7 @@
 // configurada -> limite diário do plano (reserva atômica no banco; falha do provedor devolve a cota) -> chamada ao modelo de imagem.
 // A chave do provedor (secret GEMINI_API_KEY) existe só aqui no Supabase; nunca vai para o app, nunca aparece em log. Responde 200 com { ok, ... }.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { MODELO_PADRAO, LIMITE_ANALISES, limiteDoPlano, validarPedido, montarPromptIA, montarCorpoModelo, montarCorpoAnalise, interpretarAnalise, extrairImagem } from './logica.mjs';
+import { MODELO_PADRAO, LIMITE_ANALISES, LIMITE_DIARIO, creditosDoAcesso, validarPedido, montarPromptIA, montarCorpoModelo, montarCorpoAnalise, interpretarAnalise, extrairImagem } from './logica.mjs';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -23,6 +23,13 @@ Deno.serve(async (req: Request) => {
   if (!v.ok) return json({ ok: false, erro: v.erro });
   const { data: acesso } = await quem.rpc('inova_meu_acesso');                    // o banco decide: teste vigente ou assinatura em dia
   if (!acesso || acesso.liberado !== true) return json({ ok: false, erro: 'sem_acesso' });
+  const creditos = creditosDoAcesso(acesso);   // total de imagens da conta (null = sem total)
+  const dbSaldo = createClient(url, servico, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (v.acao === 'creditos') {                                                    // só mostra o saldo (não gasta nada, não precisa da chave do provedor)
+    const { data: usados } = await dbSaldo.rpc('inova_foto_ia_creditos_usados', { p_user: user.id });
+    const u = typeof usados === 'number' ? usados : 0;
+    return json({ ok: true, total: creditos, usados: u, restantes: creditos === null ? null : Math.max(0, creditos - u) });
+  }
   const chave = Deno.env.get('GEMINI_API_KEY') ?? '';
   if (!chave) return json({ ok: false, erro: 'ia_nao_configurada' });
   const modeloEnv = Deno.env.get('FOTO_IA_MODELO') ?? '';
@@ -51,10 +58,9 @@ Deno.serve(async (req: Request) => {
         return json({ ok: true, tipo: a.tipo, genero: a.genero });
       } catch (_e) { await marcarA('falhou'); return json({ ok: false, erro: 'ia_falhou' }); }
     }
-    const { data: perfil } = await db.from('perfis').select('plano').eq('user_id', user.id).maybeSingle();
-    const limite = limiteDoPlano(perfil?.plano);
-    const { data: reserva } = await db.rpc('inova_foto_ia_reservar', { p_user: user.id, p_limite: limite, p_tipo: 'imagem' });
-    if (!reserva) return json({ ok: false, erro: 'limite_diario', limite });
+    const { data: rc } = await db.rpc('inova_foto_ia_reservar_creditos', { p_user: user.id, p_creditos: creditos, p_diario: LIMITE_DIARIO.avancado });
+    if (!rc || rc.ok !== true) return json({ ok: false, erro: rc && rc.erro === 'sem_creditos' ? 'sem_creditos' : rc && rc.erro === 'limite_diario' ? 'limite_diario' : rc && rc.erro === 'ritmo' ? 'ritmo' : 'interno', total: creditos, limite: LIMITE_DIARIO.avancado });
+    const reserva = rc.id;
     const marcar = async (status: string) => { try { await db.from('foto_ia_uso').update({ status }).eq('id', reserva); } catch (_e) { /* só registro */ } };
     let imagem: { mime: string; base64: string } | null = null;
     try {
@@ -69,8 +75,7 @@ Deno.serve(async (req: Request) => {
     } catch (_e) { await marcar('falhou'); return json({ ok: false, erro: 'ia_falhou' }); }
     if (!imagem) { await marcar('falhou'); return json({ ok: false, erro: 'ia_sem_imagem' }); }
     await marcar('ok');
-    const desde = new Date(Date.now() - 24 * 3600e3).toISOString();
-    const { count } = await db.from('foto_ia_uso').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('tipo', 'imagem').neq('status', 'falhou').gt('criado_em', desde);
-    return json({ ok: true, imagem: `data:${imagem.mime};base64,${imagem.base64}`, restantes: Math.max(0, limite - (count ?? 0)), limite });
+    const restantes = creditos === null ? null : Math.max(0, creditos - Number(rc.usados || 0));
+    return json({ ok: true, imagem: `data:${imagem.mime};base64,${imagem.base64}`, restantes, total: creditos });
   } catch (_e) { return json({ ok: false, erro: 'interno' }); }
 });

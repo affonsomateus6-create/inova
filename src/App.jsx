@@ -28,7 +28,7 @@ import { I18N_BOLETOS_PRODUTOS } from './i18nBoletosProdutos.js';
 import { prepararFoto } from './imagemProduto.js';
 import { LINK_SUPORTE } from './suporte.js';
 import { montarPayloadPix } from './pix.js';
-import { gerarFotoProfissional, analisarProdutoImagem, reduzirParaProduto, mensagemDeErro } from './fotoProfissional.js';
+import { gerarFotoProfissional, analisarProdutoImagem, consultarCreditosIA, reduzirParaProduto, mensagemDeErro } from './fotoProfissional.js';
 import { PainelIaImagens } from './IaImagensUI.jsx';
 import { ExemploEstilo } from './iaExemplos.jsx';
 import PrimeirosPassos, { guiaPendente } from './PrimeirosPassos.jsx';
@@ -37,7 +37,7 @@ import { I18N_IA_IMAGENS } from './i18nIaImagens.js';
 import { I18N_PERSONALIZAR_LOJA } from './i18nPersonalizarLoja.js';
 import { usarKitAssinatura, MeuPlanoSb, AdminAssinaturas, TelaPlanosSb } from './AssinaturaUI.jsx';
 import { souAdmin } from './assinaturaService.js';
-import { acessoAtual, recursoLiberado, planoLimitado, conferirLimite, contarVendasDoMes, planoMinimoDoRecurso, NOME_PLANO } from './planoRecursos.js';
+import { acessoAtual, recursoLiberado, planoLimitado, conferirLimite, contarVendasDoMes, planoMinimoDoRecurso, NOME_PLANO, pedirPlano } from './planoRecursos.js';
 import { querCadastro } from './origem.js';
 import { I18N_ASSINATURA } from './i18nAssinatura.js';
 import { CaixaModule, usarKitCaixa } from './CaixaUI.jsx';
@@ -2453,7 +2453,7 @@ function ProductForm({ data, onSave, onClose, products = [], fornecedores = [], 
             </span>
           </button>
         )}
-        {fp.aberto && <PainelIaImagens t={T} ctx={{ PURPLE, PURPLE_TEXT, btnPrimary, btnGhost }} produto={form} fonte={fonteFp || ''} galeria={galeriaFp} servico={{ gerar: gerarFotoProfissional, analisar: analisarProdutoImagem }} comprimir={(f) => comprimirFoto(f, 720, 0.85)} onFonte={setFpFonte} onUsar={usarFp} onGuardar={guardarFp} onFechar={fecharFp} />}
+        {fp.aberto && <PainelIaImagens t={T} ctx={{ PURPLE, PURPLE_TEXT, btnPrimary, btnGhost }} produto={form} fonte={fonteFp || ''} galeria={galeriaFp} servico={{ gerar: gerarFotoProfissional, analisar: analisarProdutoImagem, creditos: consultarCreditosIA }} onPedirPlano={() => pedirPlano('limite_ia_imagens')} comprimir={(f) => comprimirFoto(f, 720, 0.85)} onFonte={setFpFonte} onUsar={usarFp} onGuardar={guardarFp} onFechar={fecharFp} />}
         {fp.aberto && fp.erro && <div data-testid="produto-fp-erro-geral" role="alert" style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: 'var(--k-b0472d-text,#B0472D)' }}>{T(fp.erro)}</div>}
         {!fp.aberto && galeriaFp.length > 1 && (
           <div data-testid="produto-galeria" style={{ marginTop: 12 }}>

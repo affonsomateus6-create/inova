@@ -42,7 +42,7 @@ function pngRGB(arq, W, H, pixel) { const ih = Buffer.alloc(13); ih.writeUInt32B
   check((await tid(p, 'produto-fp-opcoes-modelo').count()) === 1 && (await tid(p, 'produto-fp-modo-modelo').getAttribute('aria-pressed')) === 'true', 'camiseta identificada: abre em "Em um modelo"');
   await tid(p, 'produto-fp-modo-produto').click();
   check((await tid(p, 'produto-fp-cat-vestuario').getAttribute('aria-pressed')) === 'true' && (await tid(p, 'produto-fp-estilo-cabide').getAttribute('aria-selected')) === 'true', 'produto da categoria "Roupas": já abre em Vestuário com "Roupa suspensa" marcada');
-  check((await tid(p, 'produto-fp-estilos').locator('button').count()) === 5 && (await tid(p, 'produto-fp-estilo-fantasma').count()) === 1 && (await tid(p, 'produto-fp-estilo-modelo_fem').count()) === 1, 'Vestuário mostra os 5 estilos (fantasma, suspensa, flat lay, modelo feminino e masculino)');
+  check((await tid(p, 'produto-fp-estilos').locator('button').count()) === 7 && (await tid(p, 'produto-fp-estilo-fantasma').count()) === 1 && (await tid(p, 'produto-fp-estilo-modelo_fem').count()) === 1, 'Vestuário mostra os 7 estilos (fantasma, suspensa, flat lay, modelo feminino e masculino, calçado nos pés e roupa dobrada)');
   await tid(p, 'produto-fp-cat-geral').click(); check((await tid(p, 'produto-fp-estilo-branco').getAttribute('aria-selected')) === 'true' && (await tid(p, 'produto-fp-estilo-cabide').count()) === 0, 'trocar para Geral: mostra os estilos gerais, com "Fundo branco" marcado');
   await tid(p, 'produto-fp-estilo-estudio').click(); check((await tid(p, 'produto-fp-estilo-estudio').getAttribute('aria-selected')) === 'true' && (await tid(p, 'produto-fp-estilo-branco').getAttribute('aria-selected')) === 'false', 'a pessoa escolhe outro estilo ("Luz de estúdio") e só ele fica marcado');
   await p.screenshot({ path: SAIDA + '/01b-estilos-geral.png' });
@@ -65,7 +65,7 @@ function pngRGB(arq, W, H, pixel) { const ih = Buffer.alloc(13); ih.writeUInt32B
   // gerar outra
   await tid(p, 'produto-fp-outra').click(); await tid(p, 'produto-fp-gerando').waitFor({ timeout: 4000 }); await tid(p, 'produto-fp-resultado').waitFor({ timeout: 12000 });
   check(FP.chamadas.length === 2 && FP.chamadas[1].variacao === 1 && FP.chamadas[1].estilo === 'fantasma' && FP.chamadas[1].prompt !== FP.chamadas[0].prompt, '"Gerar outra" pede uma variação diferente');
-  check(/\b(\d+) foto\(s\) hoje/.test(await tid(p, 'produto-fp-painel').innerText()) && /Imagem feita por IA/.test(await tid(p, 'produto-fp-painel').innerText()), 'avisa que é imagem de IA e quantas fotos ainda restam hoje');
+  check(!/foto\(s\) hoje|créditos de imagem/.test(await tid(p, 'produto-fp-painel').innerText()) && /Imagem feita por IA/.test(await tid(p, 'produto-fp-painel').innerText()), 'avisa que é imagem de IA; plano Avançado não mostra contagem de créditos');
   // usar
   await tid(p, 'produto-fp-usar').click(); await tid(p, 'produto-fp-painel').waitFor({ state: 'detached', timeout: 6000 });
   await p.waitForFunction(() => /^data:image\/jpeg/.test(document.querySelector('[data-testid="produto-foto-preview"]')?.getAttribute('src') || ''), null, { timeout: 6000 });
@@ -78,7 +78,7 @@ function pngRGB(arq, W, H, pixel) { const ih = Buffer.alloc(13); ih.writeUInt32B
   // limite diário e erros
   FP.limite = 2; FP.usos.clear(); await btn(p, 'Produto').click(); await campo(p, 'Nome').fill('Caneca'); await tid(p, 'produto-foto-input').setInputFiles(SAIDA + '/camiseta-na-cama.png'); await tid(p, 'produto-foto-info').waitFor({ timeout: 12000 });
   await tid(p, 'produto-fp-abrir').click(); await tid(p, 'produto-fp-painel').waitFor(); await tid(p, 'produto-fp-tipo-objeto').click(); check((await tid(p, 'produto-fp-cat-geral').getAttribute('aria-pressed')) === 'true' && (await tid(p, 'produto-fp-estilo-branco').getAttribute('aria-selected')) === 'true', 'produto "Caneca": abre em Geral com "Fundo branco"');
-  await tid(p, 'produto-fp-cat-alimentos').click(); check((await tid(p, 'produto-fp-estilo-rustico').getAttribute('aria-selected')) === 'true' && (await tid(p, 'produto-fp-estilos').locator('button').count()) === 4, 'categoria Alimentos: 4 estilos, "Mesa de madeira rústica" marcada'); await tid(p, 'produto-fp-cat-geral').click();
+  await tid(p, 'produto-fp-cat-alimentos').click(); check((await tid(p, 'produto-fp-estilo-rustico').getAttribute('aria-selected')) === 'true' && (await tid(p, 'produto-fp-estilos').locator('button').count()) === 6, 'categoria Alimentos: 6 estilos, "Mesa de madeira rústica" marcada'); await tid(p, 'produto-fp-cat-geral').click();
   await tid(p, 'produto-fp-gerar').click(); await tid(p, 'produto-fp-resultado').waitFor({ timeout: 12000 }); await tid(p, 'produto-fp-outra').click(); await tid(p, 'produto-fp-resultado').waitFor({ timeout: 12000 });
   await tid(p, 'produto-fp-outra').click(); await tid(p, 'produto-fp-erro').waitFor({ timeout: 8000 });
   check(/2 fotos profissionais de hoje/.test(await tid(p, 'produto-fp-erro').innerText()), 'passou do limite diário do plano: mensagem clara com o limite (a trava real é no servidor)');

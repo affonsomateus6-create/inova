@@ -15,8 +15,8 @@ export async function gerarFotoProfissional(dataUrl, { estilo = "branco", variac
     const { data, error } = await Promise.race([chamada, limite]);
     if (error && error.demorou) return { ok: false, erro: "demorou" };
     if (error) return { ok: false, erro: "rede" };
-    if (!data || data.ok !== true || typeof data.imagem !== "string" || !data.imagem.startsWith("data:image/")) return { ok: false, erro: (data && data.erro) || "ia_falhou", limite: data && data.limite };
-    return { ok: true, imagem: data.imagem, restantes: data.restantes, limite: data.limite };
+    if (!data || data.ok !== true || typeof data.imagem !== "string" || !data.imagem.startsWith("data:image/")) return { ok: false, erro: (data && data.erro) || "ia_falhou", limite: data && data.limite, total: data && data.total };
+    return { ok: true, imagem: data.imagem, restantes: typeof data.restantes === "number" ? data.restantes : null, total: typeof data.total === "number" ? data.total : null };
   } catch (e) { return { ok: false, erro: "rede" }; }
 }
 
@@ -49,4 +49,16 @@ export function reduzirParaProduto(dataUrl, lado = 640, qualidade = 0.86) {   //
     img.onerror = () => resolve(null);
     img.src = dataUrl;
   });
+}
+
+// Saldo de créditos da IA de Imagens: { ok, total (null = sem total), restantes (null = sem total) }. Não gasta nada. Falhou? { ok:false } e o painel só não mostra o saldo.
+export async function consultarCreditosIA({ limiteMs = 15000 } = {}) {
+  try {
+    if (!supabaseConfigurado || !supabase) return { ok: false, erro: "rede" };
+    const chamada = supabase.functions.invoke("foto-produto", { body: { acao: "creditos" } });
+    const limite = new Promise((res) => setTimeout(() => res({ data: null, error: { demorou: true } }), limiteMs));
+    const { data, error } = await Promise.race([chamada, limite]);
+    if (error || !data || data.ok !== true) return { ok: false, erro: "rede" };
+    return { ok: true, total: typeof data.total === "number" ? data.total : null, restantes: typeof data.restantes === "number" ? data.restantes : null };
+  } catch (e) { return { ok: false, erro: "rede" }; }
 }
